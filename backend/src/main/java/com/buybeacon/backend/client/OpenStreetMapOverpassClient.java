@@ -1,9 +1,8 @@
 package com.buybeacon.backend.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.restclient.RestTemplateBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -24,7 +23,6 @@ public class OpenStreetMapOverpassClient {
                 .connectTimeout(Duration.ofSeconds(5))
                 .readTimeout(Duration.ofSeconds(12))
                 .defaultHeader("User-Agent", "BuyBeacon/1.0")
-                .messageConverters(new MappingJackson2HttpMessageConverter())
                 .build();
         this.endpoint = endpoint;
     }

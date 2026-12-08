@@ -3,7 +3,7 @@ package com.buybeacon.backend.controller;
 import com.buybeacon.backend.exception.GlobalExceptionHandler;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.service.ProductCategoryService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

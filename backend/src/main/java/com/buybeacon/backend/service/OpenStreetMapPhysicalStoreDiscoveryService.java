@@ -1,7 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.OpenStreetMapOverpassClient;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -130,8 +130,8 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 continue;
             }
 
-            String elementType = element.path("type").asText();
-            String elementId = element.path("id").asText();
+            String elementType = element.path("type").asString();
+            String elementId = element.path("id").asString();
             if (elementType.isBlank() || elementId.isBlank()) {
                 continue;
             }
@@ -139,9 +139,9 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
             String storeType = storeType(tags);
             String sourceId = "osm:" + elementType + ":" + elementId;
             String name = firstNonBlank(
-                    tags.path("name").asText(),
-                    tags.path("brand").asText(),
-                    tags.path("operator").asText(),
+                    tags.path("name").asString(),
+                    tags.path("brand").asString(),
+                    tags.path("operator").asString(),
                     fallbackName(storeType));
             unique.putIfAbsent(sourceId, new PhysicalStoreCandidate(
                     sourceId, name, latitude, longitude, storeType, "openstreetmap"));
@@ -158,14 +158,14 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         if (!tags.isObject()) {
             return false;
         }
-        String shopType = tags.path("shop").asText().toLowerCase(Locale.ROOT);
+        String shopType = tags.path("shop").asString().toLowerCase(Locale.ROOT);
         boolean mappedShop = allowedShopTypes.contains(shopType);
-        boolean mappedPharmacy = "pharmacy".equals(tags.path("amenity").asText());
+        boolean mappedPharmacy = "pharmacy".equals(tags.path("amenity").asString());
         if (!mappedShop && !mappedPharmacy) {
             return false;
         }
         if (REJECTED_SHOP_TYPES.contains(shopType)
-                || REJECTED_ACCESS.contains(tags.path("access").asText().toLowerCase(Locale.ROOT))) {
+                || REJECTED_ACCESS.contains(tags.path("access").asString().toLowerCase(Locale.ROOT))) {
             return false;
         }
         return !hasTruthyTag(tags, "disused")
@@ -176,17 +176,17 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 && !tags.has("abandoned:shop")
                 && !tags.has("office")
                 && !tags.has("warehouse")
-                && !"yes".equalsIgnoreCase(tags.path("online_only").asText());
+                && !"yes".equalsIgnoreCase(tags.path("online_only").asString());
     }
 
     private boolean hasTruthyTag(JsonNode tags, String key) {
-        String value = tags.path(key).asText();
+        String value = tags.path(key).asString();
         return "yes".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value);
     }
 
     private String storeType(JsonNode tags) {
-        String shop = tags.path("shop").asText();
-        return shop.isBlank() ? tags.path("amenity").asText() : shop;
+        String shop = tags.path("shop").asString();
+        return shop.isBlank() ? tags.path("amenity").asString() : shop;
     }
 
     private Double coordinate(JsonNode element, String field) {

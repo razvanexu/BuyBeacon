@@ -1,7 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -198,7 +198,7 @@ public class WebSearchServiceImp implements WebSearchService {
         try {
             logger.info("Performing Places nearby search for product '{}' with type: {}", product, type);
             JsonNode response = googlePlacesClient.findNearbyPlaces(type, latitude, longitude);
-            String status = response.path("status").asText();
+            String status = response.path("status").asString();
 
             if (!"OK".equals(status)) {
                 logger.warn("Places API returned status '{}' for product '{}' (type: {})", status, product, type);
@@ -207,8 +207,8 @@ public class WebSearchServiceImp implements WebSearchService {
 
             List<DiscoveredShop> shops = new ArrayList<>();
             for (JsonNode result : response.path("results")) {
-                String name = result.path("name").asText();
-                String placeId = result.path("place_id").asText(null);
+                String name = result.path("name").asString();
+                String placeId = result.path("place_id").asString(null);
                 JsonNode location = result.path("geometry").path("location");
                 shops.add(new DiscoveredShop(name, location.path("lat").asDouble(), location.path("lng").asDouble(), placeId));
             }
@@ -223,7 +223,7 @@ public class WebSearchServiceImp implements WebSearchService {
         try {
             logger.info("Performing Places nearby search for product '{}' with keyword: {}", product, keyword);
             JsonNode response = googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude);
-            String status = response.path("status").asText();
+            String status = response.path("status").asString();
 
             if (!"OK".equals(status)) {
                 logger.warn("Places API returned status '{}' for product '{}' (keyword: {})", status, product, keyword);
@@ -232,8 +232,8 @@ public class WebSearchServiceImp implements WebSearchService {
 
             List<DiscoveredShop> shops = new ArrayList<>();
             for (JsonNode result : response.path("results")) {
-                String name = result.path("name").asText();
-                String placeId = result.path("place_id").asText(null);
+                String name = result.path("name").asString();
+                String placeId = result.path("place_id").asString(null);
                 JsonNode location = result.path("geometry").path("location");
                 shops.add(new DiscoveredShop(name, location.path("lat").asDouble(), location.path("lng").asDouble(), placeId));
             }
