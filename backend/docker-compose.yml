@@ -32,6 +32,7 @@ services:
       - DB_USERNAME=${DB_USERNAME:-buybeacon}
       - DB_PASSWORD=${DB_PASSWORD}
       - DEBUG_LOG_TOKEN=${DEBUG_LOG_TOKEN:-}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
       - OVERPASS_URL=http://overpass/api/interpreter
     # No depends_on for overpass: OSM discovery is optional, and the backend
     # degrades to Places-only while the Overpass import is still running.
