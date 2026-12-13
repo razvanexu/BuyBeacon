@@ -87,4 +87,8 @@ public class User {
     public int getTokenVersion() {
         return tokenVersion;
     }
+
+    public void revokeTokens() {
+        tokenVersion++;
+    }
 }

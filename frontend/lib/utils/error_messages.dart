@@ -30,6 +30,7 @@ String _messageForCode(String? code) {
     'PASSWORD_UNCHANGED' => 'Parola nouă trebuie să fie diferită de cea actuală.',
     'WRONG_CURRENT_PASSWORD' => 'Parola actuală este greșită.',
     'INVALID_CREDENTIALS' => 'Email sau parolă greșită.',
+    'ACCOUNT_DISABLED' => 'Contul este dezactivat.',
     'EMAIL_ALREADY_USED' => 'Emailul este deja folosit.',
     'TOO_MANY_ATTEMPTS' => 'Prea multe încercări. Încearcă din nou peste 15 minute.',
     ApiException.productAlreadyInList => 'Produsul este deja în listă.',

@@ -62,6 +62,8 @@ This monorepo has two halves:
 | POST   | `/api/me/list`                | Add a product to the account's list       |
 | PUT    | `/api/me/list/{id}`           | Rename a product or mark it as bought     |
 | DELETE | `/api/me/list/{id}`           | Remove a product from the account's list  |
+| GET    | `/api/admin/users`            | List the accounts, admins only            |
+| PUT    | `/api/admin/users/{id}`       | Change a role, disable or enable, admins  |
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

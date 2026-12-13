@@ -116,7 +116,13 @@ class AuthIntegrationTest {
         user.setEnabled(false);
         userRepository.saveAndFlush(user);
 
-        login(EMAIL, PASSWORD).andExpect(status().isUnauthorized());
+        login(EMAIL, PASSWORD)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
+                .andExpect(jsonPath("$.token").doesNotExist());
+        login(EMAIL, "parola-gresita")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 
     @Test
