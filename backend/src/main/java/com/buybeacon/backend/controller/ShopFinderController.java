@@ -2,6 +2,7 @@ package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.ProductSearchRequestDto;
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.service.ProductLimitService;
 import com.buybeacon.backend.service.ShopFinderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.util.List;
 
 /**
@@ -27,9 +29,11 @@ public class ShopFinderController {
     private static final Logger logger = LoggerFactory.getLogger(ShopFinderController.class);
 
     private final ShopFinderService shopFinderService;
+    private final ProductLimitService productLimitService;
 
-    public ShopFinderController(ShopFinderService shopFinderService) {
+    public ShopFinderController(ShopFinderService shopFinderService, ProductLimitService productLimitService) {
         this.shopFinderService = shopFinderService;
+        this.productLimitService = productLimitService;
     }
 
     /**
@@ -46,18 +50,30 @@ public class ShopFinderController {
             description = "For each product, resolves its crowdsourced category and searches nearby via Google Places. Returns deduplicated shops, each with the subset of requested products it's expected to carry.")
     @ApiResponse(responseCode = "200", description = "Shops found (possibly empty list)")
     @ApiResponse(responseCode = "400", description = "Empty or missing product list")
-    public ResponseEntity<List<ShopResponseDto>> findShops(@RequestBody ProductSearchRequestDto requestDto) {
-        // In the final implementation app, with a database, save requestDto.getProducts() for the user.
-        // Then, a GET /api/shops endpoint would trigger the findShops logic.
-        // For now, the execution of the logic is directly here.
-        if (requestDto == null || requestDto.products() == null || requestDto.products().isEmpty()) {
+    @ApiResponse(responseCode = "403", description = "More products than the caller's limit")
+    public ResponseEntity<List<ShopResponseDto>> findShops(@RequestBody ProductSearchRequestDto requestDto,
+                                                           Principal principal) {
+        List<String> products = distinctProducts(requestDto);
+        if (products.isEmpty()) {
             logger.warn("Received an empty or invalid product search request");
             return ResponseEntity.badRequest().build();
         }
 
+        productLimitService.checkLimit(products.size(), principal != null);
+
         logger.info("Handling POST request on api/shops/find");
         List<ShopResponseDto> shopLocations = shopFinderService.findShops(
-                requestDto.products(), requestDto.latitude(), requestDto.longitude());
+                products, requestDto.latitude(), requestDto.longitude());
         return ResponseEntity.ok(shopLocations);
+    }
+
+    private List<String> distinctProducts(ProductSearchRequestDto request) {
+        if (request == null || request.products() == null) {
+            return List.of();
+        }
+        return request.products().stream()
+                .filter(product -> product != null && !product.isBlank())
+                .distinct()
+                .toList();
     }
 }

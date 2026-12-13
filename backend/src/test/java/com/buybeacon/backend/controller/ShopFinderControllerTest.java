@@ -1,6 +1,7 @@
 package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.service.ProductLimitService;
 import com.buybeacon.backend.service.ShopFinderService;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,8 @@ class ShopFinderControllerTest {
 
     @Mock
     private ShopFinderService shopFinderService;
+    @Mock
+    private ProductLimitService productLimitService;
     @Autowired
     private MockMvc mockMvc;
     @InjectMocks
