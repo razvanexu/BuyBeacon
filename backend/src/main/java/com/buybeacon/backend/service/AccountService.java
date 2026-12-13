@@ -12,4 +12,10 @@ public interface AccountService {
     Optional<User> findByEmail(String email);
 
     Optional<User> findByCredentials(String email, String password);
+
+    Optional<User> findById(long userId);
+
+    void validateNewPassword(String currentPassword, String newPassword);
+
+    User changePassword(long userId, String currentPassword, String newPassword);
 }

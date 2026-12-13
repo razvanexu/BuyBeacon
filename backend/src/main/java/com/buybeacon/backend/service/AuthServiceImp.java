@@ -3,8 +3,8 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.dto.AuthResponseDto;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.UserRole;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -32,21 +32,41 @@ public class AuthServiceImp implements AuthService {
     @Override
     public AuthResponseDto login(String email, String password, String clientIp) {
         if (email == null || email.isBlank() || password == null || password.isEmpty()) {
-            throw new ApiException("Email and password are required.", HttpStatus.BAD_REQUEST);
+            throw new ApiException(ErrorCode.CREDENTIALS_REQUIRED);
         }
         if (email.length() > MAX_EMAIL_LENGTH) {
             throw invalidCredentials();
         }
-        if (!loginAttemptLimiter.tryAcquire(email, clientIp)) {
-            throw new ApiException("Too many login attempts. Try again later.", HttpStatus.TOO_MANY_REQUESTS);
-        }
+        countAttempt(email, clientIp);
 
         User user = accountService.findByCredentials(email, password).orElseThrow(this::invalidCredentials);
         loginAttemptLimiter.reset(email, clientIp);
         return jwtTokenService.issueToken(user);
     }
 
+    @Override
+    public AuthResponseDto changePassword(long userId, String currentPassword, String newPassword, String clientIp) {
+        accountService.validateNewPassword(currentPassword, newPassword);
+        if (currentPassword == null || currentPassword.isEmpty()) {
+            throw new ApiException(ErrorCode.WRONG_CURRENT_PASSWORD);
+        }
+        String email = accountService.findById(userId)
+                .map(User::getEmail)
+                .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
+        countAttempt(email, clientIp);
+
+        User user = accountService.changePassword(userId, currentPassword, newPassword);
+        loginAttemptLimiter.reset(email, clientIp);
+        return jwtTokenService.issueToken(user);
+    }
+
+    private void countAttempt(String email, String clientIp) {
+        if (!loginAttemptLimiter.tryAcquire(email, clientIp)) {
+            throw new ApiException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
+    }
+
     private ApiException invalidCredentials() {
-        return new ApiException("Invalid email or password.", HttpStatus.UNAUTHORIZED);
+        return new ApiException(ErrorCode.INVALID_CREDENTIALS);
     }
 }

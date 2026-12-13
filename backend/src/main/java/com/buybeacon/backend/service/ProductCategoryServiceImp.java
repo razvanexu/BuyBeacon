@@ -1,8 +1,8 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.PlacesCategory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
@@ -33,10 +33,11 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
     @Override
     public void saveCategory(String product, String placesTypeCode) {
         if (product == null || product.isBlank()) {
-            throw new ApiException("Product name must not be blank", HttpStatus.BAD_REQUEST);
+            throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
         }
         PlacesCategory category = PlacesCategory.fromCode(placesTypeCode)
-                .orElseThrow(() -> new ApiException("Unknown category code: " + placesTypeCode, HttpStatus.BAD_REQUEST));
+                .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY,
+                        "Unknown category code: " + placesTypeCode));
         productCategoryStore.save(normalize(product), category.getCode());
     }
 

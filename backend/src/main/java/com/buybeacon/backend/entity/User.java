@@ -39,6 +39,9 @@ public class User {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @Column(nullable = false)
+    private int tokenVersion;
+
     protected User() {
     }
 
@@ -79,5 +82,9 @@ public class User {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
     }
 }

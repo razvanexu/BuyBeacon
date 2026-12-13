@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 public class JwtTokenService {
 
     public static final String ROLE_CLAIM = "role";
+    public static final String TOKEN_VERSION_CLAIM = "ver";
 
     private final JwtEncoder jwtEncoder;
     private final JwtProperties properties;
@@ -35,6 +36,7 @@ public class JwtTokenService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(user.getId().toString())
                 .claim(ROLE_CLAIM, user.getRole().name())
+                .claim(TOKEN_VERSION_CLAIM, user.getTokenVersion())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .build();

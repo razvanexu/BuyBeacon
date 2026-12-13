@@ -2,13 +2,13 @@ package com.buybeacon.backend.config;
 
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.UserRole;
 import com.buybeacon.backend.service.AccountService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -60,7 +60,7 @@ class AdminAccountInitializerTest {
     void anInvalidPasswordDoesNotStopTheApplication() {
         when(accountService.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(accountService.create(EMAIL, "scurta", UserRole.ADMIN))
-                .thenThrow(new ApiException("Password must have at least 8 characters.", HttpStatus.BAD_REQUEST));
+                .thenThrow(new ApiException(ErrorCode.PASSWORD_TOO_SHORT));
 
         assertThatCode(() -> run(EMAIL, "scurta")).doesNotThrowAnyException();
     }
