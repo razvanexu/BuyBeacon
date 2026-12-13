@@ -44,6 +44,7 @@ void main() {
     test('addProduct should call DatabaseService.addProduct', () async {
       //ARRANGE
       final product = Product(id: 1, name: 'Test product');
+      when(mockDatabaseService.getProducts()).thenAnswer((_) async => []);
       when(mockDatabaseService.addProduct(product)).thenAnswer((_) async => 1);
 
       //ACT

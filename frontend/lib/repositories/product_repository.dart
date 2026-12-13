@@ -44,6 +44,11 @@ class ProductRepository {
 
   Future<void> addProduct(Product product) async {
     if (_sessionService?.listOwner == null) {
+      final products = await _databaseService.getProducts();
+      final name = _nameKey(product.name);
+      if (products.any((saved) => _nameKey(saved.name) == name)) {
+        throw ApiException('Duplicate product', code: ApiException.productAlreadyInList);
+      }
       await _requireGuestSpace();
       await _databaseService.addProduct(product);
       return;
@@ -202,7 +207,7 @@ class ProductRepository {
   }
 
   Future<String> _resolveCategory(String product) async {
-    final key = _categoryKey(product);
+    final key = _nameKey(product);
     final cached = _categoryCache[key];
     if (cached != null) return cached;
 
@@ -227,10 +232,10 @@ class ProductRepository {
 
   Future<void> saveProductCategory(String product, String category) async {
     await _apiService.saveProductCategory(product, category);
-    _categoryCache.remove(_categoryKey(product));
+    _categoryCache.remove(_nameKey(product));
   }
 
-  String _categoryKey(String product) => Product.normalizeName(product).toLowerCase();
+  String _nameKey(String product) => Product.normalizeName(product).toLowerCase();
 
   Future<List<CategoryOption>> getCategoryOptions() {
     return _apiService.getCategoryOptions();

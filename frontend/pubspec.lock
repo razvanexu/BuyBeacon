@@ -335,10 +335,10 @@ packages:
     dependency: transitive
     description:
       name: flutter_rust_bridge
-      sha256: e87d6b9ee934dcd24a128ccb2bd91905d2d5fe5c06245d6a8f5477d4907a437a
+      sha256: ec69331e2335ab4d456c0a9fc700892c2c85b72b9c0cb39df3ecfe8833d5d5c8
       url: "https://pub.dev"
     source: hosted
-    version: "2.12.0"
+    version: "2.13.0"
   flutter_secure_storage:
     dependency: "direct main"
     description:
@@ -984,42 +984,42 @@ packages:
     dependency: "direct main"
     description:
       name: tracelet
-      sha256: "74fa90552799860799b673f02be4ed18653c34686f228afe58dc1c2d3619cf2e"
+      sha256: ea9496fd4112bef2f6a99fd6a605b2fc1139b09d81e3bf0cbc4d3d566260a533
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.4"
+    version: "3.8.10"
   tracelet_android:
     dependency: transitive
     description:
       name: tracelet_android
-      sha256: "11e2047b7da5821dbbc4e9018d5b5d265b471aa57f827268ad5bc31f36e6b910"
+      sha256: "7154567866c5f9a34b527d7bb3aee652d370e14b81ef32ac4bb24f2ba07ddb80"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.4"
+    version: "3.8.10"
   tracelet_ios:
     dependency: transitive
     description:
       name: tracelet_ios
-      sha256: "150dcd7c799d7647d301a44ae50786d291cc78ce6e361ee80e0743034587177c"
+      sha256: "548db9069690ae1a74c84cf451864ff514b12d64aa2448b6f6df5e91475d0b41"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.4"
+    version: "3.8.10"
   tracelet_platform_interface:
     dependency: transitive
     description:
       name: tracelet_platform_interface
-      sha256: "35b9f8da12f7960f9b1b4ebcea924c2048a37341ae0596a664184d517ac627f0"
+      sha256: "69aeb0611985c5721e46240d62287542debc42b066f6b64769987610a6c64267"
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.4"
+    version: "3.8.10"
   tracelet_web:
     dependency: transitive
     description:
       name: tracelet_web
-      sha256: "08489ac6bb6fed73fc70e485bf6c71fe09ccc6f521ad1cb2e5cc1fede56a3be7"
+      sha256: c6ada9be0be5fc7c2360c16841508be27b00ec4b9096bf659ac9963f2bdeddb6
       url: "https://pub.dev"
     source: hosted
-    version: "3.8.4"
+    version: "3.8.10"
   typed_data:
     dependency: transitive
     description:

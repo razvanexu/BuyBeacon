@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // via showPowerManager() -- re-check so the banner clears itself if
     // they whitelisted the app.
     if (state == AppLifecycleState.resumed) {
+      _locationService?.startIfPermitted();
       _locationService?.refreshSettingsHealth();
       Provider.of<ProductProvider>(context, listen: false).refresh();
     }

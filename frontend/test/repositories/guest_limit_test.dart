@@ -129,6 +129,18 @@ void main() {
     verifyNever(database.addProduct(any));
   });
 
+  test('a product already saved on the phone is refused', () async {
+    for (final name in ['p1', ' P1 ']) {
+      await expectLater(
+        repository.addProduct(Product(name: name)),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', ApiException.productAlreadyInList),
+        ),
+      );
+    }
+    verifyNever(database.addProduct(any));
+  });
+
   test('the guest limit does not apply to an account', () async {
     when(session.listOwner).thenReturn('ana@example.com');
     when(database.getProducts()).thenAnswer((_) async => products);
