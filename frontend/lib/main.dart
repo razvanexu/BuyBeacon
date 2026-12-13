@@ -46,6 +46,7 @@ void main() async {
     geofenceService: geofenceService,
     notificationService: notificationService,
     locationService: locationService,
+    productRepository: productRepository,
   );
 
   final shoppingOrchestrator = ShoppingOrchestrator(

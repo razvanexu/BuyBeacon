@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../utils/closest_shops.dart';
 import '../utils/location_utils.dart';
 
 class MapScreen extends StatefulWidget {
@@ -51,6 +52,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Set<Marker> _createShopMarkers(
     List<ShopLocation> allLocations,
+    Map<String, String> productCategories,
     AppLocation? userLocation,
   ) {
     final Set<Marker> markers = {};
@@ -81,8 +83,10 @@ class _MapScreenState extends State<MapScreen> {
       return markers;
     }
 
-    final closest = shopsWithDistance.reduce(
-      (a, b) => a.distance < b.distance ? a : b,
+    final highlighted = highlightedShops(
+      shops: shopsWithDistance.map((entry) => entry.shop),
+      productCategories: productCategories,
+      userPosition: userLatLng,
     );
 
     for (final entry in shopsWithDistance) {
@@ -99,15 +103,11 @@ class _MapScreenState extends State<MapScreen> {
           : 'No products listed';
       final evidenceSnippet = shop.evidenceLabel;
 
-      final bool isClosest =
-          shop.latitude == closest.shop.latitude &&
-          shop.longitude == closest.shop.longitude;
-
-      final double hue = isClosest
-          ? BitmapDescriptor.hueGreen
-          : (distance <= _nearRadiusMeters
-                ? BitmapDescriptor.hueYellow
-                : BitmapDescriptor.hueRed);
+      final double hue =
+          highlighted[shop]?.markerHue ??
+          (distance <= _nearRadiusMeters
+              ? BitmapDescriptor.hueYellow
+              : BitmapDescriptor.hueRed);
 
       markers.add(
         Marker(
@@ -163,6 +163,7 @@ class _MapScreenState extends State<MapScreen> {
 
             final Set<Marker> currentMarkers = _createShopMarkers(
               allShopLocations,
+              snapshot.data?.productCategories ?? const {},
               userLocation,
             );
 

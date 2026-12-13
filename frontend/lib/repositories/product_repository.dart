@@ -1,4 +1,7 @@
+import 'dart:developer';
+
 import 'package:buy_beacon/models/category_option.dart';
+import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/services/api_service.dart';
@@ -7,6 +10,9 @@ import 'package:buy_beacon/services/database_service.dart';
 class ProductRepository {
   final DatabaseService _databaseService;
   final ApiService _apiService;
+  final Map<String, String> _categoryCache = {};
+
+  static const Duration _categoryLookupTimeout = Duration(seconds: 5);
 
   ProductRepository({DatabaseService? databaseService, ApiService? apiService})
     : _databaseService = databaseService ?? DatabaseService(),
@@ -39,9 +45,42 @@ class ProductRepository {
     return _apiService.getProductCategory(product);
   }
 
-  Future<void> saveProductCategory(String product, String category) {
-    return _apiService.saveProductCategory(product, category);
+  Future<Map<String, String>> resolveCategories(Iterable<String> products) async {
+    final names = products.toSet().toList();
+    final categories = await Future.wait(names.map(_resolveCategory));
+    return Map.fromIterables(names, categories);
   }
+
+  Future<String> _resolveCategory(String product) async {
+    final key = _categoryKey(product);
+    final cached = _categoryCache[key];
+    if (cached != null) return cached;
+
+    try {
+      final category = await _apiService
+          .getProductCategory(product)
+          .timeout(_categoryLookupTimeout);
+      if (category != null) {
+        _categoryCache[key] = category;
+        return category;
+      }
+    } catch (e, s) {
+      log(
+        'Category lookup failed for "$product".',
+        name: 'ProductRepository',
+        error: e,
+        stackTrace: s,
+      );
+    }
+    return CategoryStyle.store.code;
+  }
+
+  Future<void> saveProductCategory(String product, String category) async {
+    await _apiService.saveProductCategory(product, category);
+    _categoryCache.remove(_categoryKey(product));
+  }
+
+  String _categoryKey(String product) => Product.normalizeName(product).toLowerCase();
 
   Future<List<CategoryOption>> getCategoryOptions() {
     return _apiService.getCategoryOptions();

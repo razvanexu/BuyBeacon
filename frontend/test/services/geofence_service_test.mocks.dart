@@ -4,10 +4,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _i3;
-import 'dart:ui' as _i7;
+import 'dart:ui' as _i5;
 
-import 'package:buy_beacon/models/app_location.dart' as _i6;
-import 'package:buy_beacon/services/location_service.dart' as _i5;
+import 'package:buy_beacon/models/app_location.dart' as _i7;
+import 'package:buy_beacon/services/location_service.dart' as _i6;
 import 'package:buy_beacon/services/notification_service.dart' as _i2;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     as _i4;
@@ -60,14 +60,20 @@ class MockNotificationService extends _i1.Mock
 
   @override
   _i3.Future<void> showNotification({
+    required int? id,
     required String? title,
     required String? body,
+    required _i5.Color? color,
+    bool? silent = false,
     String? payload,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#showNotification, [], {
+              #id: id,
               #title: title,
               #body: body,
+              #color: color,
+              #silent: silent,
               #payload: payload,
             }),
             returnValue: _i3.Future<void>.value(),
@@ -79,7 +85,7 @@ class MockNotificationService extends _i1.Mock
 /// A class which mocks [LocationService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockLocationService extends _i1.Mock implements _i5.LocationService {
+class MockLocationService extends _i1.Mock implements _i6.LocationService {
   MockLocationService() {
     _i1.throwOnMissingStub(this);
   }
@@ -136,21 +142,21 @@ class MockLocationService extends _i1.Mock implements _i5.LocationService {
           as _i3.Future<void>);
 
   @override
-  _i3.Future<_i6.AppLocation?> getCurrentLocation() =>
+  _i3.Future<_i7.AppLocation?> getCurrentLocation() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentLocation, []),
-            returnValue: _i3.Future<_i6.AppLocation?>.value(),
+            returnValue: _i3.Future<_i7.AppLocation?>.value(),
           )
-          as _i3.Future<_i6.AppLocation?>);
+          as _i3.Future<_i7.AppLocation?>);
 
   @override
-  void addListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i5.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i5.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );
