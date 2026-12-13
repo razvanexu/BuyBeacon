@@ -130,8 +130,8 @@ class NotificationDecisionService {
 
     _notificationService.showNotification(
       id: style.notificationId,
-      title: 'Buy Beacon reminder',
-      body: 'You are near ${shop.name} which might have ${products.join(', ')}',
+      title: 'BuyBeacon',
+      body: 'Ești lângă ${shop.name}. S-ar putea să găsești: ${products.join(', ')}',
       color: style.notificationColor,
       silent: silent,
       payload: shop.name,

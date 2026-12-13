@@ -92,7 +92,7 @@ class _MapScreenState extends State<MapScreen> {
     for (final entry in shopsWithDistance) {
       final shop = entry.shop;
       final distance = entry.distance;
-      final distanceSnippet = '${(distance / 1000).toStringAsFixed(2)} km away';
+      final distanceSnippet = 'La ${(distance / 1000).toStringAsFixed(2).replaceAll('.', ',')} km';
 
       String productsDisplayString = shop.products.join(', ');
       if (productsDisplayString.length > 200) {
@@ -100,7 +100,7 @@ class _MapScreenState extends State<MapScreen> {
       }
       final String productSnippet = shop.products.isNotEmpty
           ? productsDisplayString
-          : 'No products listed';
+          : 'Niciun produs';
       final evidenceSnippet = shop.evidenceLabel;
 
       final double hue =
@@ -137,10 +137,10 @@ class _MapScreenState extends State<MapScreen> {
         if (userLocation == null) {
           return Scaffold(
             appBar: AppBar(
-              title: const Text('Nearest Shops'),
+              title: const Text('Magazine apropiate'),
               actions: const [StopAppButton()],
             ),
-            body: const Center(child: Text("Waiting for your location...")),
+            body: const Center(child: Text('Se caută poziția ta...')),
           );
         }
 
@@ -169,7 +169,7 @@ class _MapScreenState extends State<MapScreen> {
 
             return Scaffold(
               appBar: AppBar(
-                title: const Text('Nearest Shops'),
+                title: const Text('Magazine apropiate'),
                 actions: const [StopAppButton()],
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(4.0),

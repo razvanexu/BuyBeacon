@@ -93,8 +93,8 @@ void main() {
     verify(
       notificationService.showNotification(
         id: style.notificationId,
-        title: 'Buy Beacon reminder',
-        body: 'You are near $shop which might have $products',
+        title: 'BuyBeacon',
+        body: 'Ești lângă $shop. S-ar putea să găsești: $products',
         color: style.notificationColor,
         silent: silent,
         payload: shop,
