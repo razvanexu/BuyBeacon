@@ -8,17 +8,25 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
+@Transactional
 class SchemaMigrationIntegrationTest {
 
     @Autowired
     private Flyway flyway;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Value("${spring.jpa.hibernate.ddl-auto}")
     private String ddlAuto;
@@ -30,14 +38,102 @@ class SchemaMigrationIntegrationTest {
     private GooglePlacesClient googlePlacesClient;
 
     @Test
-    void baselineMigrationIsApplied() {
+    void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1");
+                .contains("1", "2");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
     @Test
     void hibernateOnlyValidatesTheSchema() {
         assertThat(ddlAuto).isEqualTo("validate");
+    }
+
+    @Test
+    void productLimitsHaveDefaultValues() {
+        assertThat(setting("guest.max-products")).isEqualTo("3");
+        assertThat(setting("user.max-products")).isEqualTo("50");
+    }
+
+    @Test
+    void newAccountIsEnabledByDefault() {
+        long userId = insertUser("ana@example.com", "USER");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM users WHERE id = ?", Boolean.class, userId))
+                .isTrue();
+    }
+
+    @Test
+    void emailIsUnique() {
+        insertUser("ana@example.com", "USER");
+
+        assertThatThrownBy(() -> insertUser("ana@example.com", "USER"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void emailMustBeLowercase() {
+        assertThatThrownBy(() -> insertUser("Ana@example.com", "USER"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void unknownRoleIsRejected() {
+        assertThatThrownBy(() -> insertUser("ana@example.com", "OWNER"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void sameProductIsRejectedTwiceForOneUserButAllowedForAnother() {
+        long ana = insertUser("ana@example.com", "USER");
+        long dan = insertUser("dan@example.com", "USER");
+        insertItem(ana, "Pâine", "paine");
+        insertItem(dan, "Pâine", "paine");
+
+        assertThat(itemCount()).isEqualTo(2);
+        assertThatThrownBy(() -> insertItem(ana, "paine", "paine"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void itemNeedsAnExistingUser() {
+        assertThatThrownBy(() -> insertItem(-1, "Pâine", "paine"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void deletingAUserDeletesOnlyTheirList() {
+        long ana = insertUser("ana@example.com", "USER");
+        long dan = insertUser("dan@example.com", "USER");
+        insertItem(ana, "Pâine", "paine");
+        insertItem(dan, "Lapte", "lapte");
+
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", ana);
+
+        assertThat(jdbcTemplate.queryForList("SELECT user_id FROM shopping_list_items", Long.class))
+                .containsExactly(dan);
+    }
+
+    private String setting(String key) {
+        return jdbcTemplate.queryForObject(
+                "SELECT setting_value FROM app_settings WHERE setting_key = ?", String.class, key);
+    }
+
+    private long insertUser(String email, String role) {
+        jdbcTemplate.update(
+                "INSERT INTO users (email, password_hash, role, created_at) VALUES (?, 'hash', ?, CURRENT_TIMESTAMP)",
+                email, role);
+        return jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+    }
+
+    private void insertItem(long userId, String name, String normalizedName) {
+        jdbcTemplate.update(
+                "INSERT INTO shopping_list_items (user_id, name, normalized_name, created_at) "
+                        + "VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+                userId, name, normalizedName);
+    }
+
+    private int itemCount() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shopping_list_items", Integer.class);
     }
 }
