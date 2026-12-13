@@ -1,16 +1,18 @@
 package com.buybeacon.backend.exception;
 
-import org.springframework.http.HttpStatus;
-
 public class ApiException extends RuntimeException {
-    private final HttpStatus httpStatus;
+    private final ErrorCode code;
 
-    public ApiException(String message, HttpStatus httpStatus) {
-        super(message);
-        this.httpStatus = httpStatus;
+    public ApiException(ErrorCode code) {
+        this(code, code.getMessage());
     }
 
-    public HttpStatus getHttpStatus() {
-        return httpStatus;
+    public ApiException(ErrorCode code, String message) {
+        super(message);
+        this.code = code;
+    }
+
+    public ErrorCode getCode() {
+        return code;
     }
 }

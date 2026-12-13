@@ -40,7 +40,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2");
+                .contains("1", "2", "3");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -61,6 +61,14 @@ class SchemaMigrationIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM users WHERE id = ?", Boolean.class, userId))
                 .isTrue();
+    }
+
+    @Test
+    void newAccountStartsAtTokenVersionZero() {
+        long userId = insertUser("ana@example.com", "USER");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT token_version FROM users WHERE id = ?", Integer.class, userId))
+                .isZero();
     }
 
     @Test

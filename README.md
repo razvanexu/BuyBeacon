@@ -56,6 +56,7 @@ This monorepo has two halves:
 | GET    | `/api/products/categories`    | List pickable categories                  |
 | POST   | `/api/auth/register`          | Create an account and get a token         |
 | POST   | `/api/auth/login`             | Log in and get a token                    |
+| PUT    | `/api/me/password`            | Change the password, needs a token        |
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

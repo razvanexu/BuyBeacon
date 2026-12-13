@@ -19,12 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Authentication", description = "Account registration and login")
 public class AuthController {
 
-    private static final String CLOUDFLARE_IP_HEADER = "CF-Connecting-IP";
-
     private final AuthService authService;
+    private final ClientIpResolver clientIpResolver;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, ClientIpResolver clientIpResolver) {
         this.authService = authService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/register")
@@ -45,11 +45,7 @@ public class AuthController {
     @ApiResponse(responseCode = "429", description = "Too many failed attempts")
     public ResponseEntity<AuthResponseDto> login(@RequestBody CredentialsRequestDto request,
                                                  HttpServletRequest httpRequest) {
-        return ResponseEntity.ok(authService.login(request.email(), request.password(), clientIp(httpRequest)));
-    }
-
-    private String clientIp(HttpServletRequest request) {
-        String cloudflareIp = request.getHeader(CLOUDFLARE_IP_HEADER);
-        return cloudflareIp == null || cloudflareIp.isBlank() ? request.getRemoteAddr() : cloudflareIp;
+        return ResponseEntity.ok(authService.login(
+                request.email(), request.password(), clientIpResolver.resolve(httpRequest)));
     }
 }

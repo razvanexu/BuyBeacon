@@ -4,12 +4,12 @@ import com.buybeacon.backend.dto.CategoryLookupResponseDto;
 import com.buybeacon.backend.dto.CategoryOptionDto;
 import com.buybeacon.backend.dto.SaveCategoryRequestDto;
 import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.service.ProductCategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,7 +48,7 @@ public class ProductCategoryController {
     @ApiResponse(responseCode = "400", description = "Blank product name")
     public ResponseEntity<Void> saveCategory(@RequestBody SaveCategoryRequestDto requestDto) {
         if (requestDto == null || requestDto.product() == null || requestDto.product().isBlank()) {
-            throw new ApiException("Product name must not be blank", HttpStatus.BAD_REQUEST);
+            throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
         }
         productCategoryService.saveCategory(requestDto.product(), requestDto.category());
         return ResponseEntity.ok().build();

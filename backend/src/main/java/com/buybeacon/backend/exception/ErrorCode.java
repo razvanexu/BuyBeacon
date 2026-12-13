@@ -1,0 +1,37 @@
+package com.buybeacon.backend.exception;
+
+import org.springframework.http.HttpStatus;
+
+public enum ErrorCode {
+    MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed or missing request body."),
+    PRODUCT_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "Product name must not be blank"),
+    UNKNOWN_CATEGORY(HttpStatus.BAD_REQUEST, "Unknown category code"),
+    CREDENTIALS_REQUIRED(HttpStatus.BAD_REQUEST, "Email and password are required."),
+    INVALID_EMAIL(HttpStatus.BAD_REQUEST, "Email address is not valid."),
+    PASSWORD_TOO_SHORT(HttpStatus.BAD_REQUEST, "Password must have at least 8 characters."),
+    PASSWORD_TOO_LONG(HttpStatus.BAD_REQUEST, "Password must have at most 72 bytes."),
+    PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "The new password must be different from the current one."),
+    WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
+    LOGIN_REQUIRED(HttpStatus.UNAUTHORIZED, "Login required or session expired."),
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
+    EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "An account with this email already exists."),
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
+
+    private final HttpStatus httpStatus;
+    private final String message;
+
+    ErrorCode(HttpStatus httpStatus, String message) {
+        this.httpStatus = httpStatus;
+        this.message = message;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}
