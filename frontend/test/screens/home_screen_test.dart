@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
@@ -7,6 +8,7 @@ import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/home_screen.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +36,7 @@ void main() {
 
     // Set up default behaviors for the mocks.
     when(mockProductProvider.isInitialized).thenReturn(true);
+    when(mockProductProvider.movableGuestProducts).thenReturn(0);
     when(mockProductProvider.products).thenReturn(UnmodifiableListView<Product>([]));
     when(
       mockShoppingOrchestrator.onStateChanged,
@@ -80,7 +83,7 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.text('Your shopping list is empty.'), findsOneWidget);
+    expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
   });
 
   testWidgets('should display a list of products when products exist', (
@@ -179,7 +182,7 @@ void main() {
 
     // ASSERT
     expect(find.byType(MaterialBanner), findsOneWidget);
-    expect(find.text('Fix settings'), findsOneWidget);
+    expect(find.text('Deschide setările'), findsOneWidget);
   });
 
   testWidgets('dismissing the power manager banner hides it', (WidgetTester tester,) async {
@@ -189,7 +192,7 @@ void main() {
     expect(find.byType(MaterialBanner), findsOneWidget);
 
     // ACT
-    await tester.tap(find.text('Dismiss'));
+    await tester.tap(find.text('Închide'));
     await tester.pump();
 
     // ASSERT
@@ -203,6 +206,183 @@ void main() {
 
     // ASSERT
     expect(find.byType(MaterialBanner), findsNothing);
+  });
+
+  group('messages', () {
+    Future<void> add(WidgetTester tester, String name) async {
+      await tester.pumpWidget(createHomeScreen());
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+    }
+
+    String typed(WidgetTester tester) {
+      return tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    }
+
+    testWidgets('an added product is confirmed and the field is emptied', (tester) async {
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => 'supermarket');
+      when(mockProductProvider.addProduct(any)).thenAnswer((_) async {});
+
+      await add(tester, 'lapte');
+
+      expect(find.text('Produsul a fost adăugat.'), findsOneWidget);
+      expect(typed(tester), isEmpty);
+    });
+
+    testWidgets('a refused product shows the reason and stays in the field', (tester) async {
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => 'supermarket');
+      when(mockProductProvider.addProduct(any)).thenAnswer(
+        (_) async => throw ApiException('x', code: ApiException.productAlreadyInList),
+      );
+
+      await add(tester, 'lapte');
+
+      expect(find.text('Produsul este deja în listă.'), findsOneWidget);
+      expect(typed(tester), 'lapte');
+    });
+
+    testWidgets('adding without internet names the problem', (tester) async {
+      when(
+        mockProductProvider.lookupCategory(any),
+      ).thenAnswer((_) async => throw const SocketException('x'));
+
+      await add(tester, 'lapte');
+
+      expect(find.textContaining('Verifică internetul'), findsOneWidget);
+      expect(typed(tester), 'lapte');
+    });
+
+    testWidgets('closing the category picker adds nothing and shows nothing', (tester) async {
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => null);
+      when(mockProductProvider.getCategoryOptions()).thenAnswer(
+        (_) async => [CategoryOption(code: 'store', label: 'Altele')],
+      );
+
+      await add(tester, 'lapte');
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+      verifyNever(mockProductProvider.addProductWithCategory(any, any));
+      expect(typed(tester), 'lapte');
+    });
+
+    testWidgets('a second tap does not add twice', (tester) async {
+      final lookup = Completer<String?>();
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) => lookup.future);
+      when(mockProductProvider.addProduct(any)).thenAnswer((_) async {});
+      await tester.pumpWidget(createHomeScreen());
+      await tester.enterText(find.byType(TextField), 'lapte');
+
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.add));
+      lookup.complete('supermarket');
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.addProduct('lapte')).called(1);
+    });
+
+    testWidgets('deleting is confirmed, or the reason is shown', (tester) async {
+      when(
+        mockProductProvider.products,
+      ).thenReturn(UnmodifiableListView([Product(id: 5, name: 'lapte')]));
+      when(mockProductProvider.deleteProduct(5)).thenAnswer((_) async {});
+      await tester.pumpWidget(createHomeScreen());
+
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.pumpAndSettle();
+      expect(find.text('Produsul a fost șters.'), findsOneWidget);
+
+      when(
+        mockProductProvider.deleteProduct(5),
+      ).thenAnswer((_) async => throw const SocketException('x'));
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Verifică internetul'), findsOneWidget);
+    });
+  });
+
+  group('phone products after login', () {
+    Future<void> ask(WidgetTester tester, int count) async {
+      var movable = count;
+      when(mockProductProvider.movableGuestProducts).thenAnswer((_) => movable);
+      when(mockProductProvider.keepGuestProductsOnPhone()).thenAnswer((_) => movable = 0);
+      await tester.pumpWidget(createHomeScreen());
+      await tester.pumpAndSettle();
+    }
+
+    void answerMove(Future<List<ApiException>> Function() answer) {
+      when(mockProductProvider.moveGuestProducts()).thenAnswer((_) {
+        when(mockProductProvider.movableGuestProducts).thenReturn(0);
+        return answer();
+      });
+    }
+
+    testWidgets('are moved when the user agrees', (tester) async {
+      answerMove(() async => []);
+      await ask(tester, 5);
+      expect(find.text('Muți în cont cele 5 produse de pe telefon?'), findsOneWidget);
+
+      await tester.tap(find.text('Da'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Produsele au fost mutate în cont.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('stay on the phone when the user refuses', (tester) async {
+      await ask(tester, 1);
+      expect(find.text('Muți în cont produsul de pe telefon?'), findsOneWidget);
+
+      await tester.tap(find.text('Nu'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.keepGuestProductsOnPhone()).called(1);
+      verifyNever(mockProductProvider.moveGuestProducts());
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('that did not fit are counted', (tester) async {
+      final refusal = ApiException('x', code: 'PRODUCT_LIMIT_EXCEEDED');
+      answerMove(() async => [refusal, refusal]);
+      await ask(tester, 20);
+      expect(find.text('Muți în cont cele 20 de produse de pe telefon?'), findsOneWidget);
+
+      await tester.tap(find.text('Da'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Ai atins numărul maxim de produse. Rămase pe telefon: 2.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a failed move shows the reason', (tester) async {
+      answerMove(() async => throw const SocketException('x'));
+      await ask(tester, 2);
+
+      await tester.tap(find.text('Da'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Nu toate produsele au fost mutate.'), findsOneWidget);
+    });
+
+    testWidgets('are not asked about over another screen', (tester) async {
+      await tester.pumpWidget(createHomeScreen());
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const Text('Conectare')));
+      await tester.pumpAndSettle();
+
+      when(mockProductProvider.movableGuestProducts).thenReturn(3);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
   });
 
   group('stop button', () {

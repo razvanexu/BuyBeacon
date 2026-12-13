@@ -4,6 +4,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/services/account_list_api_service.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
 import 'package:buy_beacon/services/database_service.dart';
@@ -12,30 +13,111 @@ import 'package:buy_beacon/services/session_service.dart';
 class ProductRepository {
   final DatabaseService _databaseService;
   final ApiService _apiService;
+  final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
   final Map<String, String> _categoryCache = {};
+  Future<void> _lastAccountOperation = Future.value();
 
   static const Duration _categoryLookupTimeout = Duration(seconds: 5);
 
   ProductRepository({
     DatabaseService? databaseService,
     ApiService? apiService,
+    AccountListApiService? accountListApiService,
     SessionService? sessionService,
-  })
-    : _databaseService = databaseService ?? DatabaseService(),
+  }) : _databaseService = databaseService ?? DatabaseService(),
       _apiService = apiService ?? ApiService(),
+      _accountListApiService = accountListApiService ?? AccountListApiService(),
       _sessionService = sessionService;
 
   Future<List<Product>> getAllProducts() {
-    return _databaseService.getProducts();
+    final owner = _sessionService?.listOwner;
+    return owner == null
+        ? _databaseService.getProducts()
+        : _databaseService.getAccountProducts(owner);
   }
 
-  Future<void> addProduct(Product product) {
-    return _databaseService.addProduct(product);
+  Future<void> addProduct(Product product) async {
+    if (_sessionService?.listOwner == null) {
+      await _databaseService.addProduct(product);
+      return;
+    }
+    await _withAccount((token, owner) async {
+      try {
+        final added = await _accountListApiService.addProduct(token, product.name);
+        if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, added);
+      } on ApiException catch (e) {
+        if (e.code == ApiException.productAlreadyInList) await _download(token, owner);
+        rethrow;
+      }
+    });
   }
 
-  Future<void> deleteProduct(int id) {
-    return _databaseService.deleteProduct(id);
+  Future<void> deleteProduct(int id) async {
+    if (_sessionService?.listOwner == null) {
+      await _databaseService.deleteProduct(id);
+      return;
+    }
+    await _withAccount((token, owner) async {
+      try {
+        await _accountListApiService.deleteProduct(token, id);
+      } on ApiException catch (e) {
+        if (e.code != ApiException.productNotFound) rethrow;
+      }
+      await _databaseService.deleteAccountProduct(id);
+    });
+  }
+
+  Future<List<Product>> getGuestProducts() => _databaseService.getProducts();
+
+  Future<List<ApiException>> moveGuestListToAccount() async {
+    final refusals = <ApiException>[];
+    await _withAccount((token, owner) async {
+      for (final product in await _databaseService.getProducts()) {
+        if (!_isOwner(owner)) return;
+        try {
+          await _accountListApiService.addProduct(token, product.name);
+        } on ApiException catch (e) {
+          final status = e.statusCode ?? 500;
+          if (status == 401 || status == 429 || status >= 500) rethrow;
+          if (e.code != ApiException.productAlreadyInList) {
+            refusals.add(e);
+            continue;
+          }
+        }
+        await _databaseService.deleteProduct(product.id!);
+      }
+    });
+    return refusals;
+  }
+
+  Future<void> refreshAccountList() => _withAccount(_download);
+
+  Future<void> clearAccountList() => _databaseService.clearAccountProducts();
+
+  Future<void> _download(String token, String owner) async {
+    final products = await _accountListApiService.getProducts(token);
+    if (_isOwner(owner)) await _databaseService.replaceAccountProducts(owner, products);
+  }
+
+  bool _isOwner(String owner) => _sessionService?.listOwner == owner;
+
+  Future<void> _withAccount(Future<void> Function(String token, String owner) action) {
+    final owner = _sessionService?.listOwner;
+    final operation = _lastAccountOperation.then((_) async {
+      final token = _sessionService?.token;
+      if (token == null || owner == null || !_isOwner(owner)) {
+        throw ApiException('Not logged in', statusCode: 401, code: ApiException.loginRequired);
+      }
+      try {
+        await action(token, owner);
+      } on ApiException catch (e) {
+        if (e.statusCode == 401) await _sessionService?.expire(token);
+        rethrow;
+      }
+    });
+    _lastAccountOperation = operation.catchError((_) {});
+    return operation;
   }
 
   Future<List<ShopLocation>> findShopsForProducts(

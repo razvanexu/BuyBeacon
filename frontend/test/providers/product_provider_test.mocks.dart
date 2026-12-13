@@ -5,10 +5,11 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _i3;
 
-import 'package:buy_beacon/models/category_option.dart' as _i6;
+import 'package:buy_beacon/models/category_option.dart' as _i7;
 import 'package:buy_beacon/models/product.dart' as _i4;
-import 'package:buy_beacon/models/shop_location.dart' as _i5;
+import 'package:buy_beacon/models/shop_location.dart' as _i6;
 import 'package:buy_beacon/repositories/product_repository.dart' as _i2;
+import 'package:buy_beacon/services/api_exception.dart' as _i5;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -62,7 +63,43 @@ class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
           as _i3.Future<void>);
 
   @override
-  _i3.Future<List<_i5.ShopLocation>> findShopsForProducts(
+  _i3.Future<List<_i4.Product>> getGuestProducts() =>
+      (super.noSuchMethod(
+            Invocation.method(#getGuestProducts, []),
+            returnValue: _i3.Future<List<_i4.Product>>.value(<_i4.Product>[]),
+          )
+          as _i3.Future<List<_i4.Product>>);
+
+  @override
+  _i3.Future<List<_i5.ApiException>> moveGuestListToAccount() =>
+      (super.noSuchMethod(
+            Invocation.method(#moveGuestListToAccount, []),
+            returnValue: _i3.Future<List<_i5.ApiException>>.value(
+              <_i5.ApiException>[],
+            ),
+          )
+          as _i3.Future<List<_i5.ApiException>>);
+
+  @override
+  _i3.Future<void> refreshAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#refreshAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> clearAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#clearAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<List<_i6.ShopLocation>> findShopsForProducts(
     List<_i4.Product>? products, {
     double? latitude,
     double? longitude,
@@ -73,11 +110,11 @@ class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
               [products],
               {#latitude: latitude, #longitude: longitude},
             ),
-            returnValue: _i3.Future<List<_i5.ShopLocation>>.value(
-              <_i5.ShopLocation>[],
+            returnValue: _i3.Future<List<_i6.ShopLocation>>.value(
+              <_i6.ShopLocation>[],
             ),
           )
-          as _i3.Future<List<_i5.ShopLocation>>);
+          as _i3.Future<List<_i6.ShopLocation>>);
 
   @override
   _i3.Future<String?> getProductCategory(String? product) =>
@@ -109,12 +146,12 @@ class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
           as _i3.Future<void>);
 
   @override
-  _i3.Future<List<_i6.CategoryOption>> getCategoryOptions() =>
+  _i3.Future<List<_i7.CategoryOption>> getCategoryOptions() =>
       (super.noSuchMethod(
             Invocation.method(#getCategoryOptions, []),
-            returnValue: _i3.Future<List<_i6.CategoryOption>>.value(
-              <_i6.CategoryOption>[],
+            returnValue: _i3.Future<List<_i7.CategoryOption>>.value(
+              <_i7.CategoryOption>[],
             ),
           )
-          as _i3.Future<List<_i6.CategoryOption>>);
+          as _i3.Future<List<_i7.CategoryOption>>);
 }

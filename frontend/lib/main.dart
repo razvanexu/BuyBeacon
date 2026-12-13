@@ -42,7 +42,10 @@ void main() async {
 
   final productRepository = ProductRepository(sessionService: sessionService);
 
-  final productProvider = ProductProvider(productRepository: productRepository);
+  final productProvider = ProductProvider(
+    productRepository: productRepository,
+    sessionService: sessionService,
+  );
 
   final geofenceService = GeofenceService(locationService: locationService);
 
@@ -100,6 +103,7 @@ void main() async {
     await sessionReady;
     log('[main] Loading initial product data...', name: 'MyAppMain');
     await productProvider.loadInitialData();
+    await productProvider.refresh();
     log('[main] Initial product data LOADED.', name: 'MyAppMain');
   } catch (e, s) {
     log(

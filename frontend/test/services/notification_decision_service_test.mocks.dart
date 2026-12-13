@@ -8,10 +8,11 @@ import 'dart:ui' as _i6;
 
 import 'package:buy_beacon/models/app_geofence_event.dart' as _i4;
 import 'package:buy_beacon/models/app_location.dart' as _i10;
-import 'package:buy_beacon/models/category_option.dart' as _i13;
+import 'package:buy_beacon/models/category_option.dart' as _i14;
 import 'package:buy_beacon/models/product.dart' as _i12;
 import 'package:buy_beacon/models/shop_location.dart' as _i5;
 import 'package:buy_beacon/repositories/product_repository.dart' as _i11;
+import 'package:buy_beacon/services/api_exception.dart' as _i13;
 import 'package:buy_beacon/services/geofence_service.dart' as _i2;
 import 'package:buy_beacon/services/location_service.dart' as _i9;
 import 'package:buy_beacon/services/notification_service.dart' as _i7;
@@ -299,6 +300,42 @@ class MockProductRepository extends _i1.Mock implements _i11.ProductRepository {
           as _i3.Future<void>);
 
   @override
+  _i3.Future<List<_i12.Product>> getGuestProducts() =>
+      (super.noSuchMethod(
+            Invocation.method(#getGuestProducts, []),
+            returnValue: _i3.Future<List<_i12.Product>>.value(<_i12.Product>[]),
+          )
+          as _i3.Future<List<_i12.Product>>);
+
+  @override
+  _i3.Future<List<_i13.ApiException>> moveGuestListToAccount() =>
+      (super.noSuchMethod(
+            Invocation.method(#moveGuestListToAccount, []),
+            returnValue: _i3.Future<List<_i13.ApiException>>.value(
+              <_i13.ApiException>[],
+            ),
+          )
+          as _i3.Future<List<_i13.ApiException>>);
+
+  @override
+  _i3.Future<void> refreshAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#refreshAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> clearAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#clearAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<List<_i5.ShopLocation>> findShopsForProducts(
     List<_i12.Product>? products, {
     double? latitude,
@@ -346,12 +383,12 @@ class MockProductRepository extends _i1.Mock implements _i11.ProductRepository {
           as _i3.Future<void>);
 
   @override
-  _i3.Future<List<_i13.CategoryOption>> getCategoryOptions() =>
+  _i3.Future<List<_i14.CategoryOption>> getCategoryOptions() =>
       (super.noSuchMethod(
             Invocation.method(#getCategoryOptions, []),
-            returnValue: _i3.Future<List<_i13.CategoryOption>>.value(
-              <_i13.CategoryOption>[],
+            returnValue: _i3.Future<List<_i14.CategoryOption>>.value(
+              <_i14.CategoryOption>[],
             ),
           )
-          as _i3.Future<List<_i13.CategoryOption>>);
+          as _i3.Future<List<_i14.CategoryOption>>);
 }

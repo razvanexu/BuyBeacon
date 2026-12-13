@@ -7,7 +7,10 @@ import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/utils/error_messages.dart';
+import 'package:buy_beacon/utils/messages.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
+import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // reports the app isn't whitelisted next time the app is opened, the
   // banner reappears rather than being silenced forever.
   bool _powerManagerBannerDismissed = false;
+  bool _isAdding = false;
 
   @override
   void initState() {
@@ -66,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // they whitelisted the app.
     if (state == AppLifecycleState.resumed) {
       _locationService?.refreshSettingsHealth();
+      Provider.of<ProductProvider>(context, listen: false).refresh();
     }
   }
 
@@ -93,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
     _scaffoldMessengerKey.currentState?.showSnackBar(
       const SnackBar(
-        content: Text('Connection error. Please check your internet connection.'),
+        content: Text('Magazinele nu au putut fi actualizate. Verifică internetul.'),
         duration: Duration(seconds: 5),
       ),
     );
@@ -148,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         body: Column(
           children: [
+            const GuestListPrompt(),
             const SessionExpiredBanner(),
             if (_locationService?.needsPowerManagerPrompt == true &&
                 !_powerManagerBannerDismissed)
@@ -163,9 +169,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildPowerManagerBanner() {
     return MaterialBanner(
       content: const Text(
-        'Your phone\'s manufacturer may kill BuyBeacon in the background, stopping '
-        'notifications. Battery settings alone often aren\'t enough -- also enable '
-        '"Autostart" and lock the app in Recent Apps.',
+        'Telefonul poate opri BuyBeacon în fundal și nu mai primești notificări. '
+        'Setările de baterie nu sunt mereu de ajuns: activează și pornirea automată '
+        'și blochează aplicația în lista de aplicații recente.',
       ),
       leading: const Icon(Icons.battery_alert),
       actions: [
@@ -173,11 +179,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onPressed: () {
             setState(() => _powerManagerBannerDismissed = true);
           },
-          child: const Text('Dismiss'),
+          child: const Text('Închide'),
         ),
         TextButton(
           onPressed: () => _locationService?.openPowerManager(),
-          child: const Text('Fix settings'),
+          child: const Text('Deschide setările'),
         ),
       ],
     );
@@ -193,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: TextField(
               controller: _textController,
               decoration: const InputDecoration(
-                labelText: 'Add product',
+                labelText: 'Adaugă un produs',
                 border: OutlineInputBorder(),
               ),
               onSubmitted: (value) {
@@ -203,9 +209,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 16.0),
           ElevatedButton(
-            onPressed: () {
-              _addProduct();
-            },
+            onPressed: _isAdding ? null : _addProduct,
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16.0),
             ),
@@ -225,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return const Expanded(child: Center(child: CircularProgressIndicator()));
         } else if (provider.products.isEmpty) {
           return const Expanded(
-            child: Center(child: Text('Your shopping list is empty.')),
+            child: Center(child: Text('Lista ta de cumpărături este goală.')),
           );
         }
         return Expanded(
@@ -237,22 +241,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 title: Text(product.name),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  onPressed: () {
-                    try {
-                      Provider.of<ProductProvider>(
-                        context,
-                        listen: false,
-                      ).deleteProduct(product.id!);
-                    } catch (e, s) {
-                      log(
-                        'Error deleting product',
-                        name: 'HomeScreen',
-                        error: e,
-                        stackTrace: s,
-                      );
-                    }
-                    // Call the provider's delete method
-                  },
+                  tooltip: 'Șterge',
+                  onPressed: () => _deleteProduct(product.id!),
                 ),
               );
             },
@@ -262,47 +252,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _addProduct() async {
-    log('[1] _addProduct called.', name: 'HomeScreen');
-    final name = _textController.text;
-    if (name.isEmpty) {
-      log('[!] Text field is empty. Aborting.', name: 'HomeScreen');
-      return;
-    }
+  void _showMessage(String message) {
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (messenger != null) showMessageOn(messenger, message);
+  }
+
+  Future<void> _deleteProduct(int id) async {
     try {
-      log('[2] Getting ProductProvider.', name: 'HomeScreen');
-      final provider = Provider.of<ProductProvider>(context, listen: false);
-
-      log('[3] Looking up category for "$name".', name: 'HomeScreen');
-      final category = await provider.lookupCategory(name);
-
-      if (category != null) {
-        log('[4] Category known ("$category"). Adding product directly.', name: 'HomeScreen');
-        await provider.addProduct(name);
-      } else {
-        log('[4] Category unknown. Prompting user to pick one.', name: 'HomeScreen');
-        if (!mounted) return;
-        final options = await provider.getCategoryOptions();
-        if (!mounted) return;
-        final selected = await _showCategoryPicker(context, options);
-        if (selected != null) {
-          await provider.addProductWithCategory(name, selected.code);
-        } else {
-          log('[!] User dismissed category picker without selecting.', name: 'HomeScreen');
-          return;
-        }
-      }
-
-      log('[5] Clearing text controller.', name: 'HomeScreen');
-      _textController.clear();
+      await context.read<ProductProvider>().deleteProduct(id);
+      _showMessage('Produsul a fost șters.');
     } catch (e, s) {
-      log(
-        '[!] CRITICAL ERROR in _addProduct.',
-        name: 'HomeScreen',
-        error: e,
-        stackTrace: s,
-      );
+      log('Could not delete the product.', name: 'HomeScreen', error: e, stackTrace: s);
+      _showMessage(errorMessage(e));
     }
+  }
+
+  Future<void> _addProduct() async {
+    if (_isAdding) return;
+    setState(() => _isAdding = true);
+    final name = _textController.text;
+    try {
+      if (!await _saveProduct(name)) return;
+      if (mounted && _textController.text == name) _textController.clear();
+      _showMessage('Produsul a fost adăugat.');
+    } catch (e, s) {
+      log('Could not add the product.', name: 'HomeScreen', error: e, stackTrace: s);
+      _showMessage(errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isAdding = false);
+    }
+  }
+
+  Future<bool> _saveProduct(String name) async {
+    final provider = context.read<ProductProvider>();
+    if (await provider.lookupCategory(name) != null) {
+      await provider.addProduct(name);
+      return true;
+    }
+    final options = await provider.getCategoryOptions();
+    if (!mounted) return false;
+    final selected = await _showCategoryPicker(context, options);
+    if (selected == null) return false;
+    await provider.addProductWithCategory(name, selected.code);
+    return true;
   }
 
   Future<CategoryOption?> _showCategoryPicker(

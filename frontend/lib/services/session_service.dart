@@ -11,7 +11,8 @@ class SessionService extends ChangeNotifier {
   final SessionStore _sessionStore;
 
   Session? _session;
-  bool _hasExpired = false;
+  String? _expiredEmail;
+  bool _isNewAccount = false;
 
   SessionService({AuthApiService? authApiService, SessionStore? sessionStore})
     : _authApiService = authApiService ?? AuthApiService(),
@@ -23,14 +24,18 @@ class SessionService extends ChangeNotifier {
 
   String? get token => _session?.token;
 
-  bool get hasExpired => _hasExpired;
+  bool get isNewAccount => _isNewAccount;
+
+  bool get hasExpired => _expiredEmail != null;
+
+  String? get listOwner => _session?.email ?? _expiredEmail;
 
   Future<void> initialize() async {
     try {
       final stored = await _sessionStore.load();
       if (_session != null) return;
       _session = stored.session;
-      _hasExpired = stored.expired;
+      _expiredEmail = stored.expiredEmail;
       notifyListeners();
     } catch (e, s) {
       log('Could not read the saved session.', name: 'SessionService', error: e, stackTrace: s);
@@ -40,12 +45,14 @@ class SessionService extends ChangeNotifier {
   Future<void> register(String email, String password) async {
     final cleanEmail = email.trim().toLowerCase();
     final token = await _authApiService.register(cleanEmail, password);
+    _isNewAccount = true;
     await _start(cleanEmail, token);
   }
 
   Future<void> login(String email, String password) async {
     final cleanEmail = email.trim().toLowerCase();
     final token = await _authApiService.login(cleanEmail, password);
+    _isNewAccount = false;
     await _start(cleanEmail, token);
   }
 
@@ -69,22 +76,23 @@ class SessionService extends ChangeNotifier {
 
   Future<void> logout() async {
     _session = null;
-    _hasExpired = false;
+    _expiredEmail = null;
     notifyListeners();
     await _persist(_sessionStore.clear);
   }
 
   Future<void> expire(String rejectedToken) async {
-    if (_session?.token != rejectedToken) return;
+    final current = _session;
+    if (current == null || current.token != rejectedToken) return;
     _session = null;
-    _hasExpired = true;
+    _expiredEmail = current.email;
     notifyListeners();
-    await _persist(_sessionStore.saveExpired);
+    await _persist(() => _sessionStore.saveExpired(current.email));
   }
 
   Future<void> acknowledgeExpired() async {
-    if (!_hasExpired) return;
-    _hasExpired = false;
+    if (!hasExpired) return;
+    _expiredEmail = null;
     notifyListeners();
     await _persist(_sessionStore.clear);
   }
@@ -92,7 +100,7 @@ class SessionService extends ChangeNotifier {
   Future<void> _start(String email, AuthToken token) async {
     final session = Session(token: token.value, email: email, expiresAt: token.expiresAt);
     _session = session;
-    _hasExpired = false;
+    _expiredEmail = null;
     notifyListeners();
     await _persist(() => _sessionStore.save(session));
   }

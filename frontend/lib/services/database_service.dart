@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/product.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -21,7 +22,12 @@ class DatabaseService {
   Future<Database> _initDb() async {
     final dbPath = await getDatabasesPath();
     final path = p.join(dbPath, 'buybeacon.db');
-    return await openDatabase(path, version: 1, onCreate: _onCreate);
+    return await openDatabase(
+      path,
+      version: 2,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
   }
 
   //creates DB
@@ -30,6 +36,25 @@ class DatabaseService {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL)
     ''');
+    await _createAccountProducts(db);
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) await _createAccountProducts(db);
+  }
+
+  Future<void> _createAccountProducts(Database db) async {
+    await db.execute('''CREATE TABLE account_products(
+      id INTEGER PRIMARY KEY,
+      owner TEXT NOT NULL,
+      name TEXT NOT NULL)
+    ''');
+  }
+
+  @visibleForTesting
+  Future<void> close() async {
+    await _database?.close();
+    _database = null;
   }
 
   //Create / insert product
@@ -51,5 +76,45 @@ class DatabaseService {
   Future<int> deleteProduct(int id) async {
     final db = await database;
     return await db.delete('products', where: 'id =?', whereArgs: [id]);
+  }
+
+  Future<List<Product>> getAccountProducts(String owner) async {
+    final db = await database;
+    final rows = await db.query(
+      'account_products',
+      columns: ['id', 'name'],
+      where: 'owner = ?',
+      whereArgs: [owner],
+      orderBy: 'id',
+    );
+    return rows.map(Product.fromMap).toList();
+  }
+
+  Future<void> replaceAccountProducts(String owner, List<Product> products) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('account_products');
+      for (final product in products) {
+        await txn.insert('account_products', {...product.toMap(), 'owner': owner});
+      }
+    });
+  }
+
+  Future<void> addAccountProduct(String owner, Product product) async {
+    final db = await database;
+    await db.insert('account_products', {
+      ...product.toMap(),
+      'owner': owner,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteAccountProduct(int id) async {
+    final db = await database;
+    await db.delete('account_products', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearAccountProducts() async {
+    final db = await database;
+    await db.delete('account_products');
   }
 }
