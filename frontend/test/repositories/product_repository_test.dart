@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
 import 'package:buy_beacon/services/database_service.dart';
+import 'package:buy_beacon/services/session_service.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
@@ -11,7 +14,7 @@ import 'package:mockito/mockito.dart';
 
 import 'product_repository_test.mocks.dart';
 
-@GenerateMocks([DatabaseService, ApiService])
+@GenerateMocks([DatabaseService, ApiService, SessionService])
 void main() {
   late ProductRepository productRepository;
   late MockDatabaseService mockDatabaseService;
@@ -80,6 +83,61 @@ void main() {
       //ASSERT
       expect(result, isEmpty);
       verifyNever(mockApiService.findShops(any));
+    });
+  });
+
+  group('findShopsForProducts with an account', () {
+    final products = [Product(id: 1, name: 'paine')];
+    late MockSessionService mockSessionService;
+
+    setUp(() {
+      mockSessionService = MockSessionService();
+      productRepository = ProductRepository(
+        databaseService: mockDatabaseService,
+        apiService: mockApiService,
+        sessionService: mockSessionService,
+      );
+      when(mockSessionService.token).thenReturn('jwt');
+      when(mockSessionService.expire(any)).thenAnswer((_) async {});
+    });
+
+    test('sends the token', () async {
+      when(mockApiService.findShops(any, token: 'jwt')).thenAnswer((_) async => []);
+
+      await productRepository.findShopsForProducts(products);
+
+      verify(mockApiService.findShops(products, token: 'jwt')).called(1);
+      verifyNever(mockSessionService.expire(any));
+    });
+
+    test('expires a rejected session and searches again as a guest', () async {
+      final shop = ShopLocation(name: 'Mega', latitude: 1, longitude: 2, products: ['paine']);
+      when(
+        mockApiService.findShops(any, latitude: 1, longitude: 2, token: 'jwt'),
+      ).thenAnswer((_) async => throw ApiException('expired', statusCode: 401));
+      when(mockApiService.findShops(any, latitude: 1, longitude: 2)).thenAnswer((_) async => [shop]);
+
+      final result = await productRepository.findShopsForProducts(
+        products,
+        latitude: 1,
+        longitude: 2,
+      );
+
+      expect(result, [shop]);
+      verify(mockSessionService.expire('jwt')).called(1);
+    });
+
+    test('keeps the session when the search fails for another reason', () async {
+      when(
+        mockApiService.findShops(any, token: 'jwt'),
+      ).thenAnswer((_) async => throw ApiException('limit', statusCode: 403));
+
+      await expectLater(
+        productRepository.findShopsForProducts(products),
+        throwsA(isA<ApiException>()),
+      );
+      verifyNever(mockSessionService.expire(any));
+      verify(mockApiService.findShops(any, token: 'jwt')).called(1);
     });
   });
 

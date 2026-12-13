@@ -4,6 +4,7 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -22,7 +23,7 @@ class ApiService {
   // editing this default (e.g. 10.0.2.2 is the Android emulator's alias
   // for the host machine's localhost; a physical device needs the host's
   // LAN IP).
-  static const String _baseUrl = String.fromEnvironment(
+  static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://192.168.0.180:8080',
   );
@@ -31,13 +32,14 @@ class ApiService {
     List<Product> products, {
     double? latitude,
     double? longitude,
+    String? token,
   }) async {
     if (products.isEmpty) {
       log('findShops called with no products. Returning empty list.', name: 'ApiService');
       return [];
     }
     //endpoint
-    final url = Uri.parse('$_baseUrl/api/shops/find');
+    final url = Uri.parse('$baseUrl/api/shops/find');
 
     //extract product names
     final productNames = products.map((p) => p.name).toList();
@@ -56,7 +58,14 @@ class ApiService {
 
     try {
       final response = await http
-          .post(url, headers: {'Content-type': 'application/json'}, body: body)
+          .post(
+            url,
+            headers: {
+              'Content-type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: body,
+          )
           .timeout(const Duration(seconds: 30));
 
       log(
@@ -111,7 +120,7 @@ class ApiService {
           name: 'ApiService',
           error: 'Response body: ${response.body}',
         );
-        throw ApiException('API request failed with status: ${response.statusCode}');
+        throw ApiException.fromResponse('findShops', response);
       }
     } on TimeoutException catch (e, stackTrace) {
       log(
@@ -136,7 +145,7 @@ class ApiService {
   /// to pick one via [saveProductCategory]).
   Future<String?> getProductCategory(String product) async {
     final url = Uri.parse(
-      '$_baseUrl/api/products/category',
+      '$baseUrl/api/products/category',
     ).replace(queryParameters: {'product': product});
 
     log('Sending GET ${url.path} for product "$product".', name: 'ApiService');
@@ -144,7 +153,7 @@ class ApiService {
     final response = await http.get(url).timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
-      throw ApiException('getProductCategory failed with status: ${response.statusCode}');
+      throw ApiException.fromResponse('getProductCategory', response);
     }
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
@@ -156,7 +165,7 @@ class ApiService {
   /// submission and resolves the active category by majority vote, so this
   /// never overwrites a previous submission outright.
   Future<void> saveProductCategory(String product, String category) async {
-    final url = Uri.parse('$_baseUrl/api/products/category');
+    final url = Uri.parse('$baseUrl/api/products/category');
     final body = jsonEncode({'product': product, 'category': category});
 
     log('Sending POST ${url.path} for product "$product" -> "$category".', name: 'ApiService');
@@ -166,32 +175,23 @@ class ApiService {
         .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
-      throw ApiException('saveProductCategory failed with status: ${response.statusCode}');
+      throw ApiException.fromResponse('saveProductCategory', response);
     }
   }
 
   /// Fetches the fixed, closed list of categories a user can pick from.
   Future<List<CategoryOption>> getCategoryOptions() async {
-    final url = Uri.parse('$_baseUrl/api/products/categories');
+    final url = Uri.parse('$baseUrl/api/products/categories');
 
     log('Sending GET ${url.path}.', name: 'ApiService');
 
     final response = await http.get(url).timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
-      throw ApiException('getCategoryOptions failed with status: ${response.statusCode}');
+      throw ApiException.fromResponse('getCategoryOptions', response);
     }
 
     final List<dynamic> decoded = jsonDecode(response.body);
     return decoded.map((json) => CategoryOption.fromMap(json)).toList();
   }
-}
-
-class ApiException implements Exception {
-  final String message;
-
-  ApiException(this.message);
-
-  @override
-  String toString() => 'ApiException: $message';
 }

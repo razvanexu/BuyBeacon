@@ -7,6 +7,8 @@ import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/widgets/account_button.dart';
+import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -126,6 +128,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 );
               },
             ),
+            const AccountButton(),
             const StopAppButton(),
           ],
           //progress indicator
@@ -145,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         body: Column(
           children: [
+            const SessionExpiredBanner(),
             if (_locationService?.needsPowerManagerPrompt == true &&
                 !_powerManagerBannerDismissed)
               _buildPowerManagerBanner(),

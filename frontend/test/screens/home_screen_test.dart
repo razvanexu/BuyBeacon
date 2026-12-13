@@ -8,6 +8,7 @@ import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/home_screen.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,7 @@ void main() {
         ChangeNotifierProvider<ProductProvider>.value(value: mockProductProvider),
         Provider<ShoppingOrchestrator>.value(value: mockShoppingOrchestrator),
         ChangeNotifierProvider<LocationService>.value(value: mockLocationService),
+        ChangeNotifierProvider<SessionService>(create: (_) => SessionService()),
       ],
       child: const MaterialApp(home: HomeScreen()),
     );

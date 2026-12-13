@@ -1,0 +1,107 @@
+import 'dart:developer';
+
+import 'package:buy_beacon/models/session.dart';
+import 'package:buy_beacon/services/api_exception.dart';
+import 'package:buy_beacon/services/auth_api_service.dart';
+import 'package:buy_beacon/services/session_store.dart';
+import 'package:flutter/foundation.dart';
+
+class SessionService extends ChangeNotifier {
+  final AuthApiService _authApiService;
+  final SessionStore _sessionStore;
+
+  Session? _session;
+  bool _hasExpired = false;
+
+  SessionService({AuthApiService? authApiService, SessionStore? sessionStore})
+    : _authApiService = authApiService ?? AuthApiService(),
+      _sessionStore = sessionStore ?? SessionStore();
+
+  bool get isLoggedIn => _session != null;
+
+  String? get email => _session?.email;
+
+  String? get token => _session?.token;
+
+  bool get hasExpired => _hasExpired;
+
+  Future<void> initialize() async {
+    try {
+      final stored = await _sessionStore.load();
+      if (_session != null) return;
+      _session = stored.session;
+      _hasExpired = stored.expired;
+      notifyListeners();
+    } catch (e, s) {
+      log('Could not read the saved session.', name: 'SessionService', error: e, stackTrace: s);
+    }
+  }
+
+  Future<void> register(String email, String password) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final token = await _authApiService.register(cleanEmail, password);
+    await _start(cleanEmail, token);
+  }
+
+  Future<void> login(String email, String password) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final token = await _authApiService.login(cleanEmail, password);
+    await _start(cleanEmail, token);
+  }
+
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    final current = _session;
+    if (current == null) {
+      throw ApiException('Not logged in', statusCode: 401, code: ApiException.loginRequired);
+    }
+    try {
+      final token = await _authApiService.changePassword(
+        token: current.token,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      await _start(current.email, token);
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) await expire(current.token);
+      rethrow;
+    }
+  }
+
+  Future<void> logout() async {
+    _session = null;
+    _hasExpired = false;
+    notifyListeners();
+    await _persist(_sessionStore.clear);
+  }
+
+  Future<void> expire(String rejectedToken) async {
+    if (_session?.token != rejectedToken) return;
+    _session = null;
+    _hasExpired = true;
+    notifyListeners();
+    await _persist(_sessionStore.saveExpired);
+  }
+
+  Future<void> acknowledgeExpired() async {
+    if (!_hasExpired) return;
+    _hasExpired = false;
+    notifyListeners();
+    await _persist(_sessionStore.clear);
+  }
+
+  Future<void> _start(String email, AuthToken token) async {
+    final session = Session(token: token.value, email: email, expiresAt: token.expiresAt);
+    _session = session;
+    _hasExpired = false;
+    notifyListeners();
+    await _persist(() => _sessionStore.save(session));
+  }
+
+  Future<void> _persist(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (e, s) {
+      log('Could not save the session.', name: 'SessionService', error: e, stackTrace: s);
+    }
+  }
+}
