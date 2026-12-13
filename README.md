@@ -54,6 +54,8 @@ This monorepo has two halves:
 | GET    | `/api/products/category`      | Look up a product's known category        |
 | POST   | `/api/products/category`      | Save the user's category pick             |
 | GET    | `/api/products/categories`    | List pickable categories                  |
+| POST   | `/api/auth/register`          | Create an account and get a token         |
+| POST   | `/api/auth/login`             | Log in and get a token                    |
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).
@@ -67,6 +69,7 @@ GOOGLE_MAPS_API_KEY=...
 DB_PASSWORD=...
 # optional
 DB_USERNAME=buybeacon
+JWT_SECRET=...               # required, at least 32 bytes
 DEBUG_LOG_TOKEN=...          # enables the temporary /api/debug/log sink
 OVERPASS_URL=...             # default: https://overpass-api.de/api/interpreter
 OVERPASS_ENABLED=true
