@@ -54,6 +54,7 @@ This monorepo has two halves:
 | GET    | `/api/products/category`      | Look up a product's known category        |
 | POST   | `/api/products/category`      | Save the user's category pick             |
 | GET    | `/api/products/categories`    | List pickable categories                  |
+| GET    | `/api/limits`                 | The caller's product limit                |
 | POST   | `/api/auth/register`          | Create an account and get a token         |
 | POST   | `/api/auth/login`             | Log in and get a token                    |
 | PUT    | `/api/me/password`            | Change the password, needs a token        |

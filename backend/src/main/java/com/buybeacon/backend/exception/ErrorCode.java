@@ -15,6 +15,7 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
     LOGIN_REQUIRED(HttpStatus.UNAUTHORIZED, "Login required or session expired."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
+    PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "An account with this email already exists."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
