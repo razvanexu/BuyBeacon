@@ -1,3 +1,7 @@
 # IDE settings
 .idea/
 .vscode/
+
+# Local files
+/Log_buffer.txt
+/New Text Document.txt
