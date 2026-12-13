@@ -119,6 +119,18 @@ class AuthIntegrationTest {
         login(EMAIL, PASSWORD).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void tooManyFailedLoginsAreBlockedPerAddress() throws Exception {
+        String email = "blocked@example.com";
+        register(email, PASSWORD);
+        for (int i = 0; i < 10; i++) {
+            loginFrom("203.0.113.1", email, "parola-gresita").andExpect(status().isUnauthorized());
+        }
+
+        loginFrom("203.0.113.1", email, PASSWORD).andExpect(status().isTooManyRequests());
+        loginFrom("203.0.113.2", email, PASSWORD).andExpect(status().isOk());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "ana", "ana@example", "ana@@example.com", "ana maria@example.com"})
     void invalidEmailIsRejected(String email) throws Exception {
@@ -183,6 +195,13 @@ class AuthIntegrationTest {
 
     private ResultActions login(String email, String password) throws Exception {
         return send("/api/auth/login", email, password);
+    }
+
+    private ResultActions loginFrom(String ip, String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                .header("CF-Connecting-IP", ip)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))));
     }
 
     private ResultActions send(String path, String email, String password) throws Exception {

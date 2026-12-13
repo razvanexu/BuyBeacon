@@ -70,6 +70,8 @@ DB_PASSWORD=...
 # optional
 DB_USERNAME=buybeacon
 JWT_SECRET=...               # required, at least 32 bytes
+ADMIN_EMAIL=...              # optional, admin account created at startup
+ADMIN_PASSWORD=...           # used only when that account is created
 DEBUG_LOG_TOKEN=...          # enables the temporary /api/debug/log sink
 OVERPASS_URL=...             # default: https://overpass-api.de/api/interpreter
 OVERPASS_ENABLED=true
