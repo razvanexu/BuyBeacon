@@ -128,18 +128,22 @@ class ShoppingOrchestrator {
           ? cachedLocation
           : await _locationService.getCurrentLocation() ?? cachedLocation;
 
-      if (currentLocation != null) {
-        _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
-        _lastFetchTime = DateTime.now();
+      if (currentLocation == null) {
+        DebugFileLogger().log(
+          'ShoppingOrchestrator._fetchProductsAndShops is waiting for a location',
+        );
+        return;
       }
+      _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
+      _lastFetchTime = DateTime.now();
 
       final categoriesLookup = _productRepository.resolveCategories(
         products.map((product) => product.name).toList(),
       );
       final shopLocations = await _productRepository.findShopsForProducts(
         products.toList(),
-        latitude: currentLocation?.latitude,
-        longitude: currentLocation?.longitude,
+        latitude: currentLocation.latitude,
+        longitude: currentLocation.longitude,
       );
       log(
         '[ShoppingOrchestrator] Fetched ${shopLocations.length} shop locations. Now adding geofences.',
@@ -147,7 +151,7 @@ class ShoppingOrchestrator {
       );
       DebugFileLogger().log(
         'ShoppingOrchestrator._fetchProductsAndShops fetched ${shopLocations.length} shops '
-        'at lat=${currentLocation?.latitude} lng=${currentLocation?.longitude}: '
+        'at lat=${currentLocation.latitude} lng=${currentLocation.longitude}: '
         '${shopLocations.map((s) => s.name).join(', ')}',
       );
       await _geofenceService.addGeofences(shopLocations);

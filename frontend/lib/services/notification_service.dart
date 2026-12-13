@@ -14,6 +14,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _localNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
+  static const Duration _permissionTimeout = Duration(seconds: 30);
+
   static const AndroidNotificationChannel androidChannel =
       NotificationChannelService.androidReminderChannel;
 
@@ -23,12 +25,6 @@ class NotificationService {
   }) async {
     final androidPlugin = _localNotificationsPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-
-    final granted = await androidPlugin?.requestNotificationsPermission();
-    log(
-      '[NotificationService] POST_NOTIFICATIONS permission granted: $granted',
-      name: 'NotificationService',
-    );
 
     for (final channel in channels) {
       await androidPlugin?.createNotificationChannel(channel);
@@ -75,6 +71,14 @@ class NotificationService {
       );
     }
     log('NotificationService initialized.', name: 'NotificationService');
+
+    final granted = await androidPlugin?.requestNotificationsPermission().timeout(
+      _permissionTimeout,
+    );
+    log(
+      '[NotificationService] POST_NOTIFICATIONS permission granted: $granted',
+      name: 'NotificationService',
+    );
   }
 
   Future<void> showNotification({

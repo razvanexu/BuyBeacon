@@ -206,6 +206,15 @@ class MockLocationService extends _i1.Mock implements _i9.LocationService {
           as _i3.Future<void>);
 
   @override
+  _i3.Future<void> startIfPermitted() =>
+      (super.noSuchMethod(
+            Invocation.method(#startIfPermitted, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<void> openPowerManager() =>
       (super.noSuchMethod(
             Invocation.method(#openPowerManager, []),

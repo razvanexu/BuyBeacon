@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
@@ -11,6 +12,7 @@ import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/utils/startup_step.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:provider/provider.dart';
@@ -85,43 +87,31 @@ void main() async {
     ),
   );
 
-  await geofenceService.initialize();
-  log('[main] GeofenceService initialized.', name: 'MyAppMain');
-
   notificationDecisionService.initialize();
-  log('[main] GeofenceService initialized.', name: 'MyAppMain');
-
-  await notificationService.initialize(
-    onNotificationTap: onNotificationTap,
-    channels: channelService.notificationChannels,
+  await runStartupStep(
+    'geofences',
+    geofenceService.initialize,
+    timeout: const Duration(seconds: 5),
   );
-  log('[main] NotificationService initialized.', name: 'MyAppMain');
-
-  await locationService.initialize(
-    channel: NotificationChannelService.androidForegroundServiceChannel,
-  );
-  log('[main] LocationService initialized.', name: 'MyAppMain');
-
-  // geofenceService.initialize();
-  // log('[main] GeofenceService initialized.', name: 'MyAppMain');
-
-  log('[main] Initialization complete. Running app...', name: 'MyAppMain');
-
-  try {
+  await runStartupStep('list', () async {
     await sessionReady;
     await guestReady;
-    log('[main] Loading initial product data...', name: 'MyAppMain');
     await productProvider.loadInitialData();
-    await productProvider.refresh();
-    log('[main] Initial product data LOADED.', name: 'MyAppMain');
-  } catch (e, s) {
-    log(
-      '[main] ERROR loading initial product data: $e',
-      name: 'MyAppMain',
-      error: e,
-      stackTrace: s,
-    );
-  }
+  });
+  unawaited(runStartupStep('account list', productProvider.refresh));
+  await runStartupStep(
+    'notifications',
+    () => notificationService.initialize(
+      onNotificationTap: onNotificationTap,
+      channels: channelService.notificationChannels,
+    ),
+  );
+  await runStartupStep(
+    'location',
+    () => locationService.initialize(
+      channel: NotificationChannelService.androidForegroundServiceChannel,
+    ),
+  );
 }
 
 class BuyBeaconApp extends StatelessWidget {

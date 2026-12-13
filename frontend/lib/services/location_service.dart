@@ -1,6 +1,7 @@
 import 'dart:developer';
 
 import 'package:buy_beacon/models/app_location.dart';
+import 'package:buy_beacon/services/tracking_starter.dart';
 import 'package:buy_beacon/utils/debug_file_logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -27,6 +28,11 @@ class LocationService extends ChangeNotifier {
   // OEMs known to aggressively kill background apps (MIUI/HyperOS, etc.) that
   // haven't yet exempted the app from battery optimization.
   bool _needsPowerManagerPrompt = false;
+  late final TrackingStarter _starter = TrackingStarter(
+    isPermitted: () async => _allowsTracking(await tl.Tracelet.getLocationAuthorization()),
+    requestPermission: _requestPermission,
+    start: _startTracking,
+  );
 
   bool get needsPowerManagerPrompt => _needsPowerManagerPrompt;
 
@@ -46,29 +52,47 @@ class LocationService extends ChangeNotifier {
     log('[LocationService] Initializing...', name: 'LocationService');
     tl.Tracelet.onLocation(_onLocation);
 
-    // Must request (and get at least "when in use") location permission
-    // *before* calling ready()/start(): on Android 14+, starting Tracelet's
-    // location-type foreground service without the permission already
-    // granted makes the OS reject the notification and force-kill the whole
-    // app (CannotPostForegroundServiceNotificationException), not just log
-    // an error. requestLocationAuthorization() escalates automatically
-    // (notDetermined -> when-in-use -> always) across repeated calls.
-    final authStatus = await tl.Tracelet.requestLocationAuthorization();
-    log('[LocationService] Location authorization status: $authStatus', name: 'LocationService');
-    await tl.Tracelet.requestNotificationAuthorization();
+    // Must have (at least "when in use") location permission *before* calling
+    // ready()/start(): on Android 14+, starting Tracelet's location-type
+    // foreground service without the permission already granted makes the OS
+    // reject the notification and force-kill the whole app
+    // (CannotPostForegroundServiceNotificationException), not just log an
+    // error.
+    await _starter.start();
 
-    if (authStatus == tl.AuthorizationStatus.denied) {
-      log(
-        '[LocationService] Location permission denied; skipping Tracelet startup to avoid the '
-        'foreground-service crash. Tracking will stay off until permission is granted.',
-        name: 'LocationService',
-      );
-      DebugFileLogger().log(
-        'LocationService.initialize aborted: location permission denied ($authStatus)',
-      );
-      return;
+    if (await tl.Tracelet.getLocationAuthorization() == tl.AuthorizationStatus.whenInUse) {
+      _requestPermission();
     }
+  }
 
+  Future<void> startIfPermitted() async {
+    try {
+      await _starter.retry();
+    } catch (e) {
+      log('[LocationService] Could not check the permission: $e', name: 'LocationService', error: e);
+      DebugFileLogger().log('LocationService.startIfPermitted failed: $e');
+    }
+  }
+
+  bool _allowsTracking(tl.AuthorizationStatus status) {
+    return status == tl.AuthorizationStatus.whenInUse || status == tl.AuthorizationStatus.always;
+  }
+
+  Future<bool> _requestPermission() async {
+    try {
+      DebugFileLogger().log('LocationService asking for the location permission');
+      final status = await tl.Tracelet.requestLocationAuthorization();
+      DebugFileLogger().log('LocationService permission=${status.name}');
+      return _allowsTracking(status);
+    } catch (e) {
+      log('[LocationService] Permission request failed: $e', name: 'LocationService', error: e);
+      DebugFileLogger().log('LocationService permission request failed: $e');
+      return false;
+    }
+  }
+
+  Future<bool> _startTracking() async {
+    DebugFileLogger().log('LocationService starting');
     try {
       final state = await tl.Tracelet.ready(
         tl.Config.balanced().copyWith(
@@ -102,10 +126,11 @@ class LocationService extends ChangeNotifier {
         await tl.Tracelet.start();
         log('[LocationService] Tracelet.start() called and completed.', name: 'LocationService');
       }
+      DebugFileLogger().log('LocationService started');
     } catch (e) {
       log('[LocationService] Tracelet ready/start failed: $e', name: 'LocationService', error: e);
       DebugFileLogger().log('LocationService.initialize ready/start failed: $e');
-      return;
+      return false;
     }
 
     // A safety net: on some devices/OEMs the plugin's automatic
@@ -121,6 +146,7 @@ class LocationService extends ChangeNotifier {
     }
 
     await _checkSettingsHealth();
+    return true;
   }
 
   // Some OEMs (Xiaomi/HyperOS, Huawei, etc.) kill the app's process in the
@@ -179,6 +205,7 @@ class LocationService extends ChangeNotifier {
   Future<void> refreshSettingsHealth() => _checkSettingsHealth();
 
   Future<void> stopTracking() async {
+    _starter.stop();
     try {
       await tl.Tracelet.setConfig(const tl.Config(app: tl.AppConfig(startOnBoot: false)));
     } catch (e) {
