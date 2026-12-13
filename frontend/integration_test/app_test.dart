@@ -43,7 +43,7 @@ void main() {
         log.info('Finished clearing list');
       }
       //Verify clean state - list is cleared
-      expect(find.text('Your shopping list is empty.'), findsOneWidget);
+      expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
 
       //ACT & Assert
       //Simulate user input
@@ -61,7 +61,7 @@ void main() {
       //Verify final state. New product should be visible in listview
       expect(find.byType(ListView), findsOneWidget);
       expect(find.text(newProductText), findsOneWidget);
-      expect(find.text('Your shopping list is empty.'), findsNothing);
+      expect(find.text('Lista ta de cumpărături este goală.'), findsNothing);
 
       //ACT & ASSERT: Attempt to add duplicate
       await tester.enterText(textField, newProductText);
@@ -83,7 +83,7 @@ void main() {
       await tester.pump();
 
       //verify the list is empty again
-      expect(find.text('Your shopping list is empty.'), findsOneWidget);
+      expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
       expect(find.byType(ListView), findsNothing);
     });
   });
@@ -105,7 +105,7 @@ void main() {
       // ASSERT: Verify that the error snackbar is displayed.
       expect(find.byType(SnackBar), findsOneWidget);
       expect(
-        find.text('Connection error. Please check your internet connection.'),
+        find.text('Nu s-a putut face legătura cu serverul. Verifică internetul.'),
         findsOneWidget,
       );
     });

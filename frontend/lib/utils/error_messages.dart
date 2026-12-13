@@ -27,6 +27,11 @@ String _messageForCode(String? code) {
     'INVALID_CREDENTIALS' => 'Email sau parolă greșită.',
     'EMAIL_ALREADY_USED' => 'Emailul este deja folosit.',
     'TOO_MANY_ATTEMPTS' => 'Prea multe încercări. Încearcă din nou peste 15 minute.',
+    ApiException.productAlreadyInList => 'Produsul este deja în listă.',
+    ApiException.productNotFound => 'Produsul nu mai este în listă.',
+    ApiException.productNameRequired => 'Scrie numele produsului.',
+    'PRODUCT_NAME_TOO_LONG' => 'Numele produsului este prea lung.',
+    'PRODUCT_LIMIT_EXCEEDED' => 'Ai atins numărul maxim de produse.',
     ApiException.loginRequired => 'Sesiunea a expirat. Conectează-te din nou.',
     _ => _genericMessage,
   };

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 void showMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
+  showMessageOn(ScaffoldMessenger.of(context), message);
+}
+
+void showMessageOn(ScaffoldMessengerState messenger, String message) {
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 }

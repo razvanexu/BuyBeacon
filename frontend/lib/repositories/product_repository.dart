@@ -68,8 +68,11 @@ class ProductRepository {
     });
   }
 
-  Future<void> moveGuestListToAccount() {
-    return _withAccount((token, owner) async {
+  Future<List<Product>> getGuestProducts() => _databaseService.getProducts();
+
+  Future<List<ApiException>> moveGuestListToAccount() async {
+    final refusals = <ApiException>[];
+    await _withAccount((token, owner) async {
       for (final product in await _databaseService.getProducts()) {
         if (!_isOwner(owner)) return;
         try {
@@ -77,11 +80,15 @@ class ProductRepository {
         } on ApiException catch (e) {
           final status = e.statusCode ?? 500;
           if (status == 401 || status == 429 || status >= 500) rethrow;
-          if (e.code != ApiException.productAlreadyInList) continue;
+          if (e.code != ApiException.productAlreadyInList) {
+            refusals.add(e);
+            continue;
+          }
         }
         await _databaseService.deleteProduct(product.id!);
       }
     });
+    return refusals;
   }
 
   Future<void> refreshAccountList() => _withAccount(_download);

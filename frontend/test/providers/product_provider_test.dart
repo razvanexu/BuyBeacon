@@ -1,6 +1,7 @@
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -99,7 +100,12 @@ void main() {
 
       // ACT
       // Attempt to add the same product again (case-insensitive).
-      await productProvider.addProduct('? test coffee. :');
+      await expectLater(
+        productProvider.addProduct('? test coffee. :'),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', ApiException.productAlreadyInList),
+        ),
+      );
 
       // ASSERT
       // Verify that addProduct was NEVER called on the repository.
@@ -139,6 +145,16 @@ void main() {
     // Verify the product list in the provider is updated with the normalized name
     expect(productProvider.products.length, 1);
     expect(productProvider.products.first.name, expectedNormalizedName);
+  });
+
+  test('a name without letters is refused before asking for a category', () async {
+    await expectLater(
+      productProvider.lookupCategory(' 12 ?'),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', ApiException.productNameRequired),
+      ),
+    );
+    verifyNever(mockProductRepository.getProductCategory(any));
   });
 
   group('Category lookup and categorized add', () {

@@ -251,6 +251,109 @@ void main() {
     });
   });
 
+  group('moving the phone list after login', () {
+    setUp(() async {
+      await provider.addProduct('paine');
+      await provider.addProduct('lapte');
+      server.put('Pâine');
+    });
+
+    test('counts only the products missing from the account', () async {
+      await login();
+
+      expect(provider.movableGuestProducts, 1);
+    });
+
+    test('adds them to the account and empties the phone list', () async {
+      server.items.clear();
+      server.put('paine');
+      await login();
+
+      final refusals = await provider.moveGuestProducts();
+
+      expect(refusals, isEmpty);
+      expect(shown(), ['paine', 'lapte']);
+      expect(onPhone(), isEmpty);
+      expect(provider.movableGuestProducts, 0);
+    });
+
+    test('reports the products that did not fit', () async {
+      server.limit = 1;
+      await login();
+
+      final refusals = await provider.moveGuestProducts();
+
+      expect(refusals.map((e) => e.code).toSet(), {'PRODUCT_LIMIT_EXCEEDED'});
+      expect(onPhone(), hasLength(refusals.length));
+    });
+
+    test('an interrupted move shows what was moved and keeps the rest', () async {
+      server.items.clear();
+      await login();
+      server.offlineAfter = 1;
+
+      await expectLater(provider.moveGuestProducts(), throwsA(isA<SocketException>()));
+      server.offlineAfter = null;
+      await provider.refresh();
+
+      expect(shown(), ['paine']);
+      expect(onPhone(), ['lapte']);
+    });
+
+    test('refusing keeps the phone list and asks again at the next login', () async {
+      await login();
+      provider.keepGuestProductsOnPhone();
+      expect(provider.movableGuestProducts, 0);
+      expect(onPhone(), ['paine', 'lapte']);
+
+      await session.logout();
+      await settle();
+      await login();
+      expect(provider.movableGuestProducts, 1);
+    });
+
+    test('is not offered after creating an account or after a restart', () async {
+      await register();
+      expect(provider.movableGuestProducts, 0);
+
+      await database.addProduct(Product(name: 'unt'));
+      await open();
+      await settle();
+      expect(provider.movableGuestProducts, 0);
+    });
+
+    test('is offered again when an expired session is renewed', () async {
+      await login();
+      provider.keepGuestProductsOnPhone();
+      await session.expire(session.token!);
+      await settle();
+      expect(provider.movableGuestProducts, 0);
+
+      await login();
+      expect(provider.movableGuestProducts, 1);
+    });
+  });
+
+  test('an account created before the list is loaded keeps the phone products', () async {
+    await database.addProduct(Product(name: 'paine'));
+    session = SessionService(authApiService: FakeAuthApi());
+    provider = ProductProvider(
+      productRepository: ProductRepository(
+        databaseService: database,
+        accountListApiService: server,
+        sessionService: session,
+      ),
+      sessionService: session,
+    );
+    await session.register(email, 'parola-buna');
+
+    await provider.loadInitialData();
+    await provider.refresh();
+
+    expect(shown(), ['paine']);
+    expect(onPhone(), isEmpty);
+  });
+
   group('the account list', () {
     setUp(() async {
       server.put('cafea');
@@ -271,8 +374,11 @@ void main() {
     test('is not changed without internet', () async {
       server.offline = true;
 
-      await provider.addProduct('lapte');
-      await provider.deleteProduct(provider.products.first.id!);
+      await expectLater(provider.addProduct('lapte'), throwsA(isA<SocketException>()));
+      await expectLater(
+        provider.deleteProduct(provider.products.first.id!),
+        throwsA(isA<SocketException>()),
+      );
 
       expect(shown(), ['cafea']);
       expect(onPhone(), isEmpty);
@@ -295,6 +401,14 @@ void main() {
 
       await provider.refresh();
       expect(searches, 1);
+    });
+
+    test('a product added on another phone appears when it is refused', () async {
+      server.put('ceai');
+
+      await expectLater(provider.addProduct('ceai'), throwsA(isA<ApiException>()));
+
+      expect(shown(), ['cafea', 'ceai']);
     });
 
     test('a product already deleted elsewhere disappears', () async {

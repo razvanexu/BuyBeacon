@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:flutter/foundation.dart';
 
@@ -24,6 +25,7 @@ class ProductProvider extends ChangeNotifier {
   String? _listOwner;
   bool _wasLoggedIn = false;
   bool _mustMoveGuestList = false;
+  int _movableGuestProducts = 0;
 
   VoidCallback? onProductsChanged;
 
@@ -32,6 +34,8 @@ class ProductProvider extends ChangeNotifier {
   UnmodifiableListView<Product> get products => UnmodifiableListView(_products);
 
   bool get isInitialized => _isInitialized;
+
+  int get movableGuestProducts => _movableGuestProducts;
 
   ProductProvider({
     required ProductRepository productRepository,
@@ -51,6 +55,7 @@ class ProductProvider extends ChangeNotifier {
     if (_loadStarted) return;
     _loadStarted = true;
     _rememberSession();
+    _mustMoveGuestList = _sessionService?.isNewAccount ?? false;
     final version = _listVersion;
     final products = await _productRepository.getAllProducts();
     if (version == _listVersion) _showList(products);
@@ -60,9 +65,7 @@ class ProductProvider extends ChangeNotifier {
     if (!_isInitialized || !_wasLoggedIn) return;
     final version = _listVersion;
     await _downloadAccountList();
-    final products = await _productRepository.getAllProducts();
-    if (version != _listVersion || _hasSameProducts(products)) return;
-    _showList(products);
+    await _reload(version);
   }
 
   void _onSessionChanged() {
@@ -72,9 +75,28 @@ class ProductProvider extends ChangeNotifier {
     _rememberSession();
     if (_listOwner != previousOwner) {
       _mustMoveGuestList = previousOwner == null && (_sessionService?.isNewAccount ?? false);
-      _switchList();
+      _movableGuestProducts = 0;
+      _openList(_switchList());
     } else if (_wasLoggedIn && !wasLoggedIn) {
-      refresh();
+      _openList(refresh());
+    }
+  }
+
+  Future<void> _openList(Future<void> opening) async {
+    final version = _listVersion;
+    final askToMove = _wasLoggedIn && !_mustMoveGuestList;
+    try {
+      await opening;
+      if (!askToMove) return;
+      final guestProducts = await _productRepository.getGuestProducts();
+      if (version != _listVersion || !_wasLoggedIn) return;
+      final accountNames = _products.map(_nameKey).toSet();
+      _movableGuestProducts = guestProducts
+          .where((product) => !accountNames.contains(_nameKey(product)))
+          .length;
+      if (_movableGuestProducts > 0) notifyListeners();
+    } catch (e, s) {
+      log('Could not open the list.', name: 'ProductProvider', error: e, stackTrace: s);
     }
   }
 
@@ -144,39 +166,60 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> addProduct(String name) async {
+    final product = Product(name: _validName(name));
+    await _changeList(() => _productRepository.addProduct(product));
+  }
+
+  String _validName(String name) {
     final normalizedName = Product.normalizeName(name);
     if (normalizedName.isEmpty) {
-      return;
+      throw ApiException('Empty product name', code: ApiException.productNameRequired);
     }
-
-    final isDuplicate = _products.any(
-      (p) => Product.normalizeName(p.name.toLowerCase()) == normalizedName.toLowerCase(),
-    );
-
-    if (isDuplicate) {
-      log('Product "$name" (normalized: "$normalizedName") already exists in the list.');
-      return;
+    if (_products.any((product) => _nameKey(product) == normalizedName.toLowerCase())) {
+      throw ApiException('Duplicate product', code: ApiException.productAlreadyInList);
     }
+    return normalizedName;
+  }
+
+  String _nameKey(Product product) => Product.normalizeName(product.name).toLowerCase();
+
+  Future<void> _changeList(Future<void> Function() change) async {
     final version = _listVersion;
     try {
-      final newProduct = Product(name: normalizedName.trim());
-      await _productRepository.addProduct(newProduct);
-      final products = await _productRepository.getAllProducts();
-      if (version == _listVersion) _showList(products);
-    } catch (e, s) {
-      log(
-        'Error in addProduct.',
-        name: 'ProductProvider',
-        error: e,
-        stackTrace: s,
-      );
+      await change();
+    } on ApiException {
+      await _reload(version);
+      rethrow;
     }
+    await _reload(version);
+  }
+
+  Future<void> _reload(int version) async {
+    final products = await _productRepository.getAllProducts();
+    if (version == _listVersion && !_hasSameProducts(products)) _showList(products);
+  }
+
+  Future<List<ApiException>> moveGuestProducts() async {
+    final version = _listVersion;
+    _movableGuestProducts = 0;
+    try {
+      return await _productRepository.moveGuestListToAccount();
+    } finally {
+      await _downloadAccountList();
+      await _reload(version);
+    }
+  }
+
+  void keepGuestProductsOnPhone() {
+    _movableGuestProducts = 0;
+    notifyListeners();
   }
 
   /// Looks up the crowdsourced category for a product name. Returns null if
   /// the product isn't categorized yet — the caller should prompt the user
   /// with [getCategoryOptions] and then call [addProductWithCategory].
-  Future<String?> lookupCategory(String name) {
+  Future<String?> lookupCategory(String name) async {
+    _validName(name);
     return _productRepository.getProductCategory(name);
   }
 
@@ -193,20 +236,7 @@ class ProductProvider extends ChangeNotifier {
     await addProduct(name);
   }
 
-  Future<void> deleteProduct(int id) async {
-    final version = _listVersion;
-    try {
-      await _productRepository.deleteProduct(id);
-      log('Deleted product with id: $id', name: 'ProductProvider');
-      final products = await _productRepository.getAllProducts();
-      if (version == _listVersion) _showList(products);
-    } catch (e, s) {
-      log(
-        'Error in deleteProduct.',
-        name: 'ProductProvider',
-        error: e,
-        stackTrace: s,
-      );
-    }
+  Future<void> deleteProduct(int id) {
+    return _changeList(() => _productRepository.deleteProduct(id));
   }
 }
