@@ -58,6 +58,10 @@ This monorepo has two halves:
 | POST   | `/api/auth/register`          | Create an account and get a token         |
 | POST   | `/api/auth/login`             | Log in and get a token                    |
 | PUT    | `/api/me/password`            | Change the password, needs a token        |
+| GET    | `/api/me/list`                | Get the account's list, needs a token     |
+| POST   | `/api/me/list`                | Add a product to the account's list       |
+| PUT    | `/api/me/list/{id}`           | Rename a product or mark it as bought     |
+| DELETE | `/api/me/list/{id}`           | Remove a product from the account's list  |
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

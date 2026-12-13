@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed or missing request body."),
     PRODUCT_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "Product name must not be blank"),
+    PRODUCT_NAME_TOO_LONG(HttpStatus.BAD_REQUEST, "Product name must have at most 255 characters."),
     UNKNOWN_CATEGORY(HttpStatus.BAD_REQUEST, "Unknown category code"),
     CREDENTIALS_REQUIRED(HttpStatus.BAD_REQUEST, "Email and password are required."),
     INVALID_EMAIL(HttpStatus.BAD_REQUEST, "Email address is not valid."),
@@ -16,6 +17,8 @@ public enum ErrorCode {
     LOGIN_REQUIRED(HttpStatus.UNAUTHORIZED, "Login required or session expired."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
+    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
+    PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),
     EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "An account with this email already exists."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
