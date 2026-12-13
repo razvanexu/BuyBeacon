@@ -1,0 +1,43 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:buy_beacon/services/api_exception.dart';
+import 'package:buy_beacon/utils/error_messages.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+void main() {
+  test('each account error has its own message', () {
+    const codes = [
+      'CREDENTIALS_REQUIRED',
+      'INVALID_EMAIL',
+      'PASSWORD_TOO_SHORT',
+      'PASSWORD_TOO_LONG',
+      'PASSWORD_UNCHANGED',
+      'WRONG_CURRENT_PASSWORD',
+      'INVALID_CREDENTIALS',
+      'EMAIL_ALREADY_USED',
+      'TOO_MANY_ATTEMPTS',
+      'LOGIN_REQUIRED',
+      'SOMETHING_NEW',
+    ];
+
+    final messages = codes.map((code) => errorMessage(ApiException('x', code: code))).toSet();
+
+    expect(messages, hasLength(codes.length));
+  });
+
+  test('unknown errors get a general message', () {
+    final general = errorMessage(Exception('x'));
+
+    expect(errorMessage(ApiException('x', statusCode: 502)), general);
+    expect(errorMessage(ApiException('x', code: 'SOMETHING_NEW')), general);
+    expect(general, isNot(contains('Exception')));
+  });
+
+  test('network problems are named', () {
+    expect(errorMessage(const SocketException('x')), contains('internetul'));
+    expect(errorMessage(http.ClientException('x')), contains('internetul'));
+    expect(errorMessage(TimeoutException('x')), contains('nu răspunde'));
+  });
+}

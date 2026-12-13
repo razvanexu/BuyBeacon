@@ -4,12 +4,14 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _i4;
+import 'dart:ui' as _i10;
 
 import 'package:buy_beacon/models/category_option.dart' as _i8;
 import 'package:buy_beacon/models/product.dart' as _i5;
 import 'package:buy_beacon/models/shop_location.dart' as _i7;
 import 'package:buy_beacon/services/api_service.dart' as _i6;
 import 'package:buy_beacon/services/database_service.dart' as _i3;
+import 'package:buy_beacon/services/session_service.dart' as _i9;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:sqflite/sqflite.dart' as _i2;
 
@@ -90,12 +92,13 @@ class MockApiService extends _i1.Mock implements _i6.ApiService {
     List<_i5.Product>? products, {
     double? latitude,
     double? longitude,
+    String? token,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
               #findShops,
               [products],
-              {#latitude: latitude, #longitude: longitude},
+              {#latitude: latitude, #longitude: longitude, #token: token},
             ),
             returnValue: _i4.Future<List<_i7.ShopLocation>>.value(
               <_i7.ShopLocation>[],
@@ -129,4 +132,118 @@ class MockApiService extends _i1.Mock implements _i6.ApiService {
             ),
           )
           as _i4.Future<List<_i8.CategoryOption>>);
+}
+
+/// A class which mocks [SessionService].
+///
+/// See the documentation for Mockito's code generation for more information.
+class MockSessionService extends _i1.Mock implements _i9.SessionService {
+  MockSessionService() {
+    _i1.throwOnMissingStub(this);
+  }
+
+  @override
+  bool get isLoggedIn =>
+      (super.noSuchMethod(Invocation.getter(#isLoggedIn), returnValue: false)
+          as bool);
+
+  @override
+  bool get hasExpired =>
+      (super.noSuchMethod(Invocation.getter(#hasExpired), returnValue: false)
+          as bool);
+
+  @override
+  bool get hasListeners =>
+      (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
+          as bool);
+
+  @override
+  _i4.Future<void> initialize() =>
+      (super.noSuchMethod(
+            Invocation.method(#initialize, []),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> register(String? email, String? password) =>
+      (super.noSuchMethod(
+            Invocation.method(#register, [email, password]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> login(String? email, String? password) =>
+      (super.noSuchMethod(
+            Invocation.method(#login, [email, password]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> changePassword(
+    String? currentPassword,
+    String? newPassword,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#changePassword, [currentPassword, newPassword]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> logout() =>
+      (super.noSuchMethod(
+            Invocation.method(#logout, []),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> expire(String? rejectedToken) =>
+      (super.noSuchMethod(
+            Invocation.method(#expire, [rejectedToken]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> acknowledgeExpired() =>
+      (super.noSuchMethod(
+            Invocation.method(#acknowledgeExpired, []),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  void addListener(_i10.VoidCallback? listener) => super.noSuchMethod(
+    Invocation.method(#addListener, [listener]),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void removeListener(_i10.VoidCallback? listener) => super.noSuchMethod(
+    Invocation.method(#removeListener, [listener]),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void dispose() => super.noSuchMethod(
+    Invocation.method(#dispose, []),
+    returnValueForMissingStub: null,
+  );
+
+  @override
+  void notifyListeners() => super.noSuchMethod(
+    Invocation.method(#notifyListeners, []),
+    returnValueForMissingStub: null,
+  );
 }

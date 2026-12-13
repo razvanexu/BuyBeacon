@@ -1,0 +1,34 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  static const String loginRequired = 'LOGIN_REQUIRED';
+
+  final String message;
+  final int? statusCode;
+  final String? code;
+
+  ApiException(this.message, {this.statusCode, this.code});
+
+  factory ApiException.fromResponse(String operation, http.Response response) {
+    return ApiException(
+      '$operation failed with status: ${response.statusCode}',
+      statusCode: response.statusCode,
+      code: _readCode(response.body),
+    );
+  }
+
+  static String? _readCode(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      final code = decoded is Map<String, dynamic> ? decoded['code'] : null;
+      return code is String ? code : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  String toString() => 'ApiException: $message';
+}

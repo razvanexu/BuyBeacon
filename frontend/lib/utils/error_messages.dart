@@ -1,0 +1,33 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:buy_beacon/services/api_exception.dart';
+import 'package:http/http.dart' as http;
+
+const String _genericMessage = 'Ceva nu a mers. Încearcă din nou.';
+
+String errorMessage(Object error) {
+  return switch (error) {
+    ApiException(:final code) => _messageForCode(code),
+    TimeoutException() => 'Serverul nu răspunde. Încearcă din nou.',
+    SocketException() ||
+    http.ClientException() => 'Nu s-a putut face legătura cu serverul. Verifică internetul.',
+    _ => _genericMessage,
+  };
+}
+
+String _messageForCode(String? code) {
+  return switch (code) {
+    'CREDENTIALS_REQUIRED' => 'Completează emailul și parola.',
+    'INVALID_EMAIL' => 'Adresa de email nu este validă.',
+    'PASSWORD_TOO_SHORT' => 'Parola trebuie să aibă cel puțin 8 caractere.',
+    'PASSWORD_TOO_LONG' => 'Parola este prea lungă.',
+    'PASSWORD_UNCHANGED' => 'Parola nouă trebuie să fie diferită de cea actuală.',
+    'WRONG_CURRENT_PASSWORD' => 'Parola actuală este greșită.',
+    'INVALID_CREDENTIALS' => 'Email sau parolă greșită.',
+    'EMAIL_ALREADY_USED' => 'Emailul este deja folosit.',
+    'TOO_MANY_ATTEMPTS' => 'Prea multe încercări. Încearcă din nou peste 15 minute.',
+    ApiException.loginRequired => 'Sesiunea a expirat. Conectează-te din nou.',
+    _ => _genericMessage,
+  };
+}

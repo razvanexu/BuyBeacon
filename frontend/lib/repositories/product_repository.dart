@@ -4,19 +4,27 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
 import 'package:buy_beacon/services/database_service.dart';
+import 'package:buy_beacon/services/session_service.dart';
 
 class ProductRepository {
   final DatabaseService _databaseService;
   final ApiService _apiService;
+  final SessionService? _sessionService;
   final Map<String, String> _categoryCache = {};
 
   static const Duration _categoryLookupTimeout = Duration(seconds: 5);
 
-  ProductRepository({DatabaseService? databaseService, ApiService? apiService})
+  ProductRepository({
+    DatabaseService? databaseService,
+    ApiService? apiService,
+    SessionService? sessionService,
+  })
     : _databaseService = databaseService ?? DatabaseService(),
-      _apiService = apiService ?? ApiService();
+      _apiService = apiService ?? ApiService(),
+      _sessionService = sessionService;
 
   Future<List<Product>> getAllProducts() {
     return _databaseService.getProducts();
@@ -34,11 +42,22 @@ class ProductRepository {
     List<Product> products, {
     double? latitude,
     double? longitude,
-  }) {
-    if (products.isEmpty) {
-      return Future.value([]);
+  }) async {
+    if (products.isEmpty) return [];
+
+    final token = _sessionService?.token;
+    try {
+      return await _apiService.findShops(
+        products,
+        latitude: latitude,
+        longitude: longitude,
+        token: token,
+      );
+    } on ApiException catch (e) {
+      if (token == null || e.statusCode != 401) rethrow;
+      await _sessionService?.expire(token);
+      return _apiService.findShops(products, latitude: latitude, longitude: longitude);
     }
-    return _apiService.findShops(products, latitude: latitude, longitude: longitude);
   }
 
   Future<String?> getProductCategory(String product) {

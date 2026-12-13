@@ -9,6 +9,7 @@ import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
+import 'package:buy_beacon/services/session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:provider/provider.dart';
@@ -36,7 +37,10 @@ void main() async {
 
   final locationService = LocationService();
 
-  final productRepository = ProductRepository();
+  final sessionService = SessionService();
+  final sessionReady = sessionService.initialize();
+
+  final productRepository = ProductRepository(sessionService: sessionService);
 
   final productProvider = ProductProvider(productRepository: productRepository);
 
@@ -64,6 +68,7 @@ void main() async {
         ChangeNotifierProvider.value(value: locationService),
         ChangeNotifierProvider.value(value: productProvider),
         ChangeNotifierProvider.value(value: geofenceService),
+        ChangeNotifierProvider.value(value: sessionService),
       ],
       child: const BuyBeaconApp(),
     ),
@@ -92,6 +97,7 @@ void main() async {
   log('[main] Initialization complete. Running app...', name: 'MyAppMain');
 
   try {
+    await sessionReady;
     log('[main] Loading initial product data...', name: 'MyAppMain');
     await productProvider.loadInitialData();
     log('[main] Initial product data LOADED.', name: 'MyAppMain');
