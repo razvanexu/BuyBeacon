@@ -6,5 +6,5 @@ public interface AuthService {
 
     AuthResponseDto register(String email, String password);
 
-    AuthResponseDto login(String email, String password);
+    AuthResponseDto login(String email, String password, String clientIp);
 }

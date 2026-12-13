@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -78,6 +79,7 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
     @Test
     void removedScrapeEndpointReturns404() throws Exception {
         mockMvc.perform(get("/api/scrape/products")
+                        .with(user("1"))
                         .param("query", "lapte")
                         .param("retailerName", "Carrefour"))
                 .andExpect(status().isNotFound());

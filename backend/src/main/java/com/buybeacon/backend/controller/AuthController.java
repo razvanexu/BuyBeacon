@@ -6,6 +6,7 @@ import com.buybeacon.backend.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 @Tag(name = "Authentication", description = "Account registration and login")
 public class AuthController {
+
+    private static final String CLOUDFLARE_IP_HEADER = "CF-Connecting-IP";
 
     private final AuthService authService;
 
@@ -39,7 +42,14 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Logged in")
     @ApiResponse(responseCode = "400", description = "Missing email or password")
     @ApiResponse(responseCode = "401", description = "Invalid email or password")
-    public ResponseEntity<AuthResponseDto> login(@RequestBody CredentialsRequestDto request) {
-        return ResponseEntity.ok(authService.login(request.email(), request.password()));
+    @ApiResponse(responseCode = "429", description = "Too many failed attempts")
+    public ResponseEntity<AuthResponseDto> login(@RequestBody CredentialsRequestDto request,
+                                                 HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(authService.login(request.email(), request.password(), clientIp(httpRequest)));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String cloudflareIp = request.getHeader(CLOUDFLARE_IP_HEADER);
+        return cloudflareIp == null || cloudflareIp.isBlank() ? request.getRemoteAddr() : cloudflareIp;
     }
 }
