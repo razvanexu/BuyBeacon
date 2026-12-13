@@ -5,6 +5,7 @@ import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
+import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
@@ -40,7 +41,13 @@ void main() async {
   final sessionService = SessionService();
   final sessionReady = sessionService.initialize();
 
-  final productRepository = ProductRepository(sessionService: sessionService);
+  final guestService = GuestService();
+  final guestReady = guestService.initialize();
+
+  final productRepository = ProductRepository(
+    sessionService: sessionService,
+    guestService: guestService,
+  );
 
   final productProvider = ProductProvider(
     productRepository: productRepository,
@@ -72,6 +79,7 @@ void main() async {
         ChangeNotifierProvider.value(value: productProvider),
         ChangeNotifierProvider.value(value: geofenceService),
         ChangeNotifierProvider.value(value: sessionService),
+        ChangeNotifierProvider.value(value: guestService),
       ],
       child: const BuyBeaconApp(),
     ),
@@ -101,6 +109,7 @@ void main() async {
 
   try {
     await sessionReady;
+    await guestReady;
     log('[main] Loading initial product data...', name: 'MyAppMain');
     await productProvider.loadInitialData();
     await productProvider.refresh();

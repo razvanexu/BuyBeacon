@@ -33,6 +33,7 @@ class ApiService {
     double? latitude,
     double? longitude,
     String? token,
+    String? guestId,
   }) async {
     if (products.isEmpty) {
       log('findShops called with no products. Returning empty list.', name: 'ApiService');
@@ -63,6 +64,7 @@ class ApiService {
             headers: {
               'Content-type': 'application/json',
               if (token != null) 'Authorization': 'Bearer $token',
+              'X-Guest-Id': ?guestId,
             },
             body: body,
           )
@@ -138,6 +140,16 @@ class ApiService {
       );
       rethrow;
     }
+  }
+
+  Future<int> getMaxGuestProducts() async {
+    final url = Uri.parse('$baseUrl/api/limits');
+    final response = await http.get(url).timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      throw ApiException.fromResponse('getMaxGuestProducts', response);
+    }
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return decoded['maxProducts'] as int;
   }
 
   /// Looks up the crowdsourced category for a product. Returns null if the

@@ -149,18 +149,32 @@ class MockApiService extends _i1.Mock implements _i6.ApiService {
     double? latitude,
     double? longitude,
     String? token,
+    String? guestId,
   }) =>
       (super.noSuchMethod(
             Invocation.method(
               #findShops,
               [products],
-              {#latitude: latitude, #longitude: longitude, #token: token},
+              {
+                #latitude: latitude,
+                #longitude: longitude,
+                #token: token,
+                #guestId: guestId,
+              },
             ),
             returnValue: _i4.Future<List<_i7.ShopLocation>>.value(
               <_i7.ShopLocation>[],
             ),
           )
           as _i4.Future<List<_i7.ShopLocation>>);
+
+  @override
+  _i4.Future<int> getMaxGuestProducts() =>
+      (super.noSuchMethod(
+            Invocation.method(#getMaxGuestProducts, []),
+            returnValue: _i4.Future<int>.value(0),
+          )
+          as _i4.Future<int>);
 
   @override
   _i4.Future<String?> getProductCategory(String? product) =>

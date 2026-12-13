@@ -1,6 +1,7 @@
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/utils/product_count.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -74,8 +75,6 @@ class _GuestListPromptState extends State<GuestListPrompt> {
 
   String _question(int count) {
     if (count == 1) return 'Muți în cont produsul de pe telefon?';
-    final lastDigits = count % 100;
-    final needsDe = lastDigits == 0 || lastDigits > 19;
-    return 'Muți în cont cele $count ${needsDe ? 'de ' : ''}produse de pe telefon?';
+    return 'Muți în cont cele ${productCount(count)} de pe telefon?';
   }
 }

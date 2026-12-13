@@ -81,8 +81,8 @@ class LocationService extends ChangeNotifier {
             locationUpdateInterval: 3000,
             fastestLocationUpdateInterval: 1000,
             foregroundService: const tl.ForegroundServiceConfig(
-              notificationTitle: 'BuyBeacon is running',
-              notificationText: 'Monitoring for nearby stores.',
+              notificationTitle: 'BuyBeacon rulează',
+              notificationText: 'Caută magazine din apropiere.',
               // Without an explicit flat/alpha-masked icon, Android rejects the
               // foreground-service notification outright (mipmap/ic_launcher is
               // full-color, invalid for a status-bar icon) and force-kills the

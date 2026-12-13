@@ -4,8 +4,8 @@ class NotificationChannelService {
   static const AndroidNotificationChannel androidReminderChannel =
       AndroidNotificationChannel(
         'buybeacon_reminders_channel_id',
-        'Nearby Stores Reminder',
-        description: 'Notifications for product reminders near stores',
+        'Magazine din apropiere',
+        description: 'Notificări când ajungi lângă un magazin potrivit pentru lista ta',
         importance: Importance.max,
         playSound: true,
       );
@@ -13,9 +13,9 @@ class NotificationChannelService {
   static const AndroidNotificationChannel
   androidForegroundServiceChannel = AndroidNotificationChannel(
     'buybeacon_service_channel_id',
-    'Background Service Status',
+    'Rulare în fundal',
     description:
-        'Persistent notification required by Android for background location tracking.',
+        'Notificare permanentă cerută de Android cât timp aplicația urmărește poziția.',
     importance: Importance.low,
     playSound: false,
   );

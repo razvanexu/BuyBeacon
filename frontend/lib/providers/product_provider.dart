@@ -220,6 +220,7 @@ class ProductProvider extends ChangeNotifier {
   /// with [getCategoryOptions] and then call [addProductWithCategory].
   Future<String?> lookupCategory(String name) async {
     _validName(name);
+    await _productRepository.checkGuestLimit();
     return _productRepository.getProductCategory(name);
   }
 

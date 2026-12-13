@@ -9,10 +9,13 @@ import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/home_screen.dart';
 import 'package:buy_beacon/services/api_exception.dart';
+import 'package:buy_beacon/services/guest_limit_exception.dart';
+import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -26,12 +29,15 @@ void main() {
   late MockProductProvider mockProductProvider;
   late MockShoppingOrchestrator mockShoppingOrchestrator;
   late MockLocationService mockLocationService;
+  late GuestService guestService;
   late StreamController<ShoppingState> orchestratorStreamController;
 
   setUp(() {
     mockProductProvider = MockProductProvider();
     mockShoppingOrchestrator = MockShoppingOrchestrator();
     mockLocationService = MockLocationService();
+    FlutterSecureStorage.setMockInitialValues({'guest_max_products': '3'});
+    guestService = GuestService();
     orchestratorStreamController = StreamController<ShoppingState>.broadcast();
 
     // Set up default behaviors for the mocks.
@@ -58,6 +64,7 @@ void main() {
         Provider<ShoppingOrchestrator>.value(value: mockShoppingOrchestrator),
         ChangeNotifierProvider<LocationService>.value(value: mockLocationService),
         ChangeNotifierProvider<SessionService>(create: (_) => SessionService()),
+        ChangeNotifierProvider<GuestService>.value(value: guestService),
       ],
       child: const MaterialApp(home: HomeScreen()),
     );
@@ -382,6 +389,54 @@ void main() {
       navigator.pop();
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  });
+
+  group('guest limit', () {
+    void showProducts(int count) {
+      when(mockProductProvider.products).thenReturn(
+        UnmodifiableListView([for (var i = 1; i <= count; i++) Product(id: i, name: 'p$i')]),
+      );
+    }
+
+    testWidgets('a product over the limit offers the login screen', (tester) async {
+      when(
+        mockProductProvider.lookupCategory(any),
+      ).thenAnswer((_) async => throw const GuestLimitException(3));
+      await tester.pumpWidget(createHomeScreen());
+      await tester.enterText(find.byType(TextField), 'lapte');
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Fără cont poți avea cel mult 3 produse. Conectează-te ca să adaugi mai multe.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Conectare'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continuă fără cont'), findsOneWidget);
+    });
+
+    testWidgets('a longer list explains which products are searched', (tester) async {
+      await guestService.initialize();
+      showProducts(4);
+      await tester.pumpWidget(createHomeScreen());
+
+      expect(find.textContaining('doar pentru primele 3 din listă'), findsOneWidget);
+      expect(find.text('p4'), findsOneWidget);
+    });
+
+    testWidgets('nothing is shown within the limit or before it is known', (tester) async {
+      showProducts(4);
+      await tester.pumpWidget(createHomeScreen());
+      expect(find.textContaining('Fără cont'), findsNothing);
+
+      showProducts(3);
+      await guestService.initialize();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Fără cont'), findsNothing);
     });
   });
 

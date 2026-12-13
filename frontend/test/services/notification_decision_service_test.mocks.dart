@@ -291,6 +291,15 @@ class MockProductRepository extends _i1.Mock implements _i11.ProductRepository {
           as _i3.Future<void>);
 
   @override
+  _i3.Future<void> checkGuestLimit() =>
+      (super.noSuchMethod(
+            Invocation.method(#checkGuestLimit, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<void> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),

@@ -4,10 +4,21 @@ void showMessage(BuildContext context, String message) {
   showMessageOn(ScaffoldMessenger.of(context), message);
 }
 
-void showMessageOn(ScaffoldMessengerState messenger, String message) {
+void showMessageOn(
+  ScaffoldMessengerState messenger,
+  String message, {
+  SnackBarAction? action,
+}) {
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: action,
+        persist: false,
+        duration: Duration(seconds: action == null ? 4 : 8),
+      ),
+    );
 }
 
 Future<void> openAndShowResult(BuildContext context, Widget screen) async {
