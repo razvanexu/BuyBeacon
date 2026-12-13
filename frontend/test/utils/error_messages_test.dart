@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:buy_beacon/services/api_exception.dart';
+import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -38,6 +39,13 @@ void main() {
     expect(errorMessage(ApiException('x', statusCode: 502)), general);
     expect(errorMessage(ApiException('x', code: 'SOMETHING_NEW')), general);
     expect(general, isNot(contains('Exception')));
+  });
+
+  test('the guest limit names the number of products', () {
+    expect(errorMessage(const GuestLimitException(1)), contains('cel mult un produs.'));
+    expect(errorMessage(const GuestLimitException(3)), contains('cel mult 3 produse.'));
+    expect(errorMessage(const GuestLimitException(50)), contains('cel mult 50 de produse.'));
+    expect(errorMessage(const GuestLimitException(103)), contains('cel mult 103 produse.'));
   });
 
   test('network problems are named', () {

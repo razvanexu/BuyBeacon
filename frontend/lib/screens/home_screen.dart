@@ -5,11 +5,14 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
+import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
+import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
+import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
@@ -159,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 !_powerManagerBannerDismissed)
               _buildPowerManagerBanner(),
             _buildProductInput(),
+            const GuestLimitNotice(),
             _buildProductList(),
           ],
         ),
@@ -252,9 +256,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String message, {SnackBarAction? action}) {
     final messenger = _scaffoldMessengerKey.currentState;
-    if (messenger != null) showMessageOn(messenger, message);
+    if (messenger != null) showMessageOn(messenger, message, action: action);
+  }
+
+  Future<void> _openLogin() async {
+    final message = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+    if (message != null) _showMessage(message);
   }
 
   Future<void> _deleteProduct(int id) async {
@@ -277,7 +289,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _showMessage('Produsul a fost adăugat.');
     } catch (e, s) {
       log('Could not add the product.', name: 'HomeScreen', error: e, stackTrace: s);
-      _showMessage(errorMessage(e));
+      _showMessage(
+        errorMessage(e),
+        action: e is GuestLimitException
+            ? SnackBarAction(label: 'Conectare', onPressed: _openLogin)
+            : null,
+      );
     } finally {
       if (mounted) setState(() => _isAdding = false);
     }

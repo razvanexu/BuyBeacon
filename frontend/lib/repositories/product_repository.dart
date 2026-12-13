@@ -8,6 +8,8 @@ import 'package:buy_beacon/services/account_list_api_service.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
 import 'package:buy_beacon/services/database_service.dart';
+import 'package:buy_beacon/services/guest_limit_exception.dart';
+import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 
 class ProductRepository {
@@ -15,6 +17,7 @@ class ProductRepository {
   final ApiService _apiService;
   final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
+  final GuestService? _guestService;
   final Map<String, String> _categoryCache = {};
   Future<void> _lastAccountOperation = Future.value();
 
@@ -25,10 +28,12 @@ class ProductRepository {
     ApiService? apiService,
     AccountListApiService? accountListApiService,
     SessionService? sessionService,
+    GuestService? guestService,
   }) : _databaseService = databaseService ?? DatabaseService(),
       _apiService = apiService ?? ApiService(),
       _accountListApiService = accountListApiService ?? AccountListApiService(),
-      _sessionService = sessionService;
+      _sessionService = sessionService,
+      _guestService = guestService;
 
   Future<List<Product>> getAllProducts() {
     final owner = _sessionService?.listOwner;
@@ -39,6 +44,7 @@ class ProductRepository {
 
   Future<void> addProduct(Product product) async {
     if (_sessionService?.listOwner == null) {
+      await _requireGuestSpace();
       await _databaseService.addProduct(product);
       return;
     }
@@ -51,6 +57,19 @@ class ProductRepository {
         rethrow;
       }
     });
+  }
+
+  Future<void> checkGuestLimit() async {
+    if (_sessionService?.listOwner != null) return;
+    await _guestService?.refreshLimit();
+    await _requireGuestSpace();
+  }
+
+  Future<void> _requireGuestSpace() async {
+    final guest = _guestService;
+    if (guest == null) return;
+    final products = await _databaseService.getProducts();
+    if (products.length >= guest.maxProducts) throw GuestLimitException(guest.maxProducts);
   }
 
   Future<void> deleteProduct(int id) async {
@@ -128,6 +147,7 @@ class ProductRepository {
     if (products.isEmpty) return [];
 
     final token = _sessionService?.token;
+    if (token == null) return _findShopsAsGuest(products, latitude, longitude);
     try {
       return await _apiService.findShops(
         products,
@@ -136,9 +156,38 @@ class ProductRepository {
         token: token,
       );
     } on ApiException catch (e) {
-      if (token == null || e.statusCode != 401) rethrow;
+      if (e.statusCode != 401) rethrow;
       await _sessionService?.expire(token);
-      return _apiService.findShops(products, latitude: latitude, longitude: longitude);
+      return _findShopsAsGuest(products, latitude, longitude);
+    }
+  }
+
+  Future<List<ShopLocation>> _findShopsAsGuest(
+    List<Product> products,
+    double? latitude,
+    double? longitude,
+  ) async {
+    final guest = _guestService;
+    final guestId = await guest?.id;
+    Future<List<ShopLocation>> search() {
+      return _apiService.findShops(
+        guest == null ? products : products.take(guest.maxProducts).toList(),
+        latitude: latitude,
+        longitude: longitude,
+        guestId: guestId,
+      );
+    }
+
+    if (guest == null) return search();
+    if (products.length > guest.maxProducts) await guest.refreshLimit();
+    final usedLimit = guest.maxProducts;
+    try {
+      return await search();
+    } on ApiException catch (e) {
+      if (e.code != ApiException.productLimitExceeded) rethrow;
+      await guest.refreshLimit();
+      if (guest.maxProducts >= usedLimit) rethrow;
+      return search();
     }
   }
 

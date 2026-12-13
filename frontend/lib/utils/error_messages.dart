@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:buy_beacon/services/api_exception.dart';
+import 'package:buy_beacon/services/guest_limit_exception.dart';
+import 'package:buy_beacon/utils/product_count.dart';
 import 'package:http/http.dart' as http;
 
 const String _genericMessage = 'Ceva nu a mers. Încearcă din nou.';
@@ -9,6 +11,9 @@ const String _genericMessage = 'Ceva nu a mers. Încearcă din nou.';
 String errorMessage(Object error) {
   return switch (error) {
     ApiException(:final code) => _messageForCode(code),
+    GuestLimitException(:final maxProducts) =>
+      'Fără cont poți avea cel mult ${productCount(maxProducts)}. '
+          'Conectează-te ca să adaugi mai multe.',
     TimeoutException() => 'Serverul nu răspunde. Încearcă din nou.',
     SocketException() ||
     http.ClientException() => 'Nu s-a putut face legătura cu serverul. Verifică internetul.',
@@ -31,7 +36,7 @@ String _messageForCode(String? code) {
     ApiException.productNotFound => 'Produsul nu mai este în listă.',
     ApiException.productNameRequired => 'Scrie numele produsului.',
     'PRODUCT_NAME_TOO_LONG' => 'Numele produsului este prea lung.',
-    'PRODUCT_LIMIT_EXCEEDED' => 'Ai atins numărul maxim de produse.',
+    ApiException.productLimitExceeded => 'Ai atins numărul maxim de produse.',
     ApiException.loginRequired => 'Sesiunea a expirat. Conectează-te din nou.',
     _ => _genericMessage,
   };
