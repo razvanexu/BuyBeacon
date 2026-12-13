@@ -1,4 +1,5 @@
 import 'dart:developer';
+import 'dart:ui';
 
 import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -77,12 +78,15 @@ class NotificationService {
   }
 
   Future<void> showNotification({
+    required int id,
     required String title,
     required String body,
+    required Color color,
+    bool silent = false,
     String? payload,
   }) async {
     log(
-      '[NotificationService] showNotification called. Title: "$title", Body: "$body", Payload: "$payload"',
+      '[NotificationService] showNotification called. Id: $id, Silent: $silent, Title: "$title", Body: "$body", Payload: "$payload"',
       name: 'NotificationService',
     );
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
@@ -92,6 +96,8 @@ class NotificationService {
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
+      silent: silent,
+      color: color,
       ticker: 'BuyBeacon notification',
       autoCancel: true,
       showWhen: true,
@@ -102,7 +108,7 @@ class NotificationService {
 
     try {
       await _localNotificationsPlugin.show(
-        id: DateTime.now().millisecondsSinceEpoch % 2147483647,
+        id: id,
         title: title,
         body: body,
         notificationDetails: notificationDetails,
