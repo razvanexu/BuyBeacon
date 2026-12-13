@@ -15,11 +15,14 @@ public enum ErrorCode {
     WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
     LOGIN_REQUIRED(HttpStatus.UNAUTHORIZED, "Login required or session expired."),
+    ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "This account is disabled."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
     PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),
     EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "An account with this email already exists."),
+    CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT, "Admins cannot change their own role or status."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
 

@@ -41,6 +41,9 @@ public class AuthServiceImp implements AuthService {
 
         User user = accountService.findByCredentials(email, password).orElseThrow(this::invalidCredentials);
         loginAttemptLimiter.reset(email, clientIp);
+        if (!user.isEnabled()) {
+            throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
+        }
         return jwtTokenService.issueToken(user);
     }
 

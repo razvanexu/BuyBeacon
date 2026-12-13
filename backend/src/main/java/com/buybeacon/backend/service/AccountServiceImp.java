@@ -63,7 +63,7 @@ public class AccountServiceImp implements AccountService {
         Optional<User> user = findByEmail(email);
         String hash = user.map(User::getPasswordHash).orElse(unknownUserHash);
         boolean passwordMatches = matches(password, hash);
-        return user.filter(found -> passwordMatches && found.isEnabled());
+        return user.filter(found -> passwordMatches);
     }
 
     @Override

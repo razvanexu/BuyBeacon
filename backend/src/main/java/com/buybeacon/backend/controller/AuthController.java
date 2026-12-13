@@ -42,6 +42,7 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Logged in")
     @ApiResponse(responseCode = "400", description = "Missing email or password")
     @ApiResponse(responseCode = "401", description = "Invalid email or password")
+    @ApiResponse(responseCode = "403", description = "Account disabled")
     @ApiResponse(responseCode = "429", description = "Too many failed attempts")
     public ResponseEntity<AuthResponseDto> login(@RequestBody CredentialsRequestDto request,
                                                  HttpServletRequest httpRequest) {
