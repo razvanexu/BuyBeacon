@@ -133,6 +133,9 @@ class ShoppingOrchestrator {
         _lastFetchTime = DateTime.now();
       }
 
+      final categoriesLookup = _productRepository.resolveCategories(
+        products.map((product) => product.name).toList(),
+      );
       final shopLocations = await _productRepository.findShopsForProducts(
         products.toList(),
         latitude: currentLocation?.latitude,
@@ -154,7 +157,12 @@ class ShoppingOrchestrator {
         name: 'ShoppingOrchestrator',
       );
 
-      _state = _state.copyWith(shopLocations: shopLocations, hasConnectionError: false);
+      final productCategories = await categoriesLookup;
+      _state = _state.copyWith(
+        shopLocations: shopLocations,
+        productCategories: productCategories,
+        hasConnectionError: false,
+      );
       _cancelRetryTimer();
     } catch (e, s) {
       log(

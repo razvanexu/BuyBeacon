@@ -43,6 +43,7 @@ void main() {
     log('TEST_DEBUG: setUp - getAllProducts STUBBED');
     when(mockProductRepository.findShopsForProducts(any)).thenAnswer((_) async => []);
     log('TEST_DEBUG: setUp - findShopsForProducts STUBBED');
+    when(mockProductRepository.resolveCategories(any)).thenAnswer((_) async => {});
     when(mockGeofenceService.addGeofences(any)).thenAnswer((_) async {});
     log('TEST_DEBUG: setUp - addGeofences STUBBED');
 
@@ -122,6 +123,22 @@ void main() {
       // This is line 74 in your original file structure:
       verify(mockProductRepository.findShopsForProducts(products)).called(1);
       verify(mockGeofenceService.addGeofences(shopLocations)).called(1);
+    });
+
+    test('adds the category of each product to the state', () async {
+      customMockProductProvider.productsInternal = [
+        Product(name: 'paine'),
+        Product(name: 'baterie'),
+      ];
+      const categories = {'paine': 'supermarket', 'baterie': 'electronics_store'};
+      when(
+        mockProductRepository.resolveCategories(['paine', 'baterie']),
+      ).thenAnswer((_) async => categories);
+
+      customMockProductProvider.triggerOnProductsChanged();
+      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+
+      expect(state.productCategories, categories);
     });
 
     test('when fetch fails, it emits an error state and eventually retries successfully', () {

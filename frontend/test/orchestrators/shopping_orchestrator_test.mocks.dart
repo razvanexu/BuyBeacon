@@ -95,6 +95,18 @@ class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
           as _i3.Future<String?>);
 
   @override
+  _i3.Future<Map<String, String>> resolveCategories(
+    Iterable<String>? products,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#resolveCategories, [products]),
+            returnValue: _i3.Future<Map<String, String>>.value(
+              <String, String>{},
+            ),
+          )
+          as _i3.Future<Map<String, String>>);
+
+  @override
   _i3.Future<void> saveProductCategory(String? product, String? category) =>
       (super.noSuchMethod(
             Invocation.method(#saveProductCategory, [product, category]),
