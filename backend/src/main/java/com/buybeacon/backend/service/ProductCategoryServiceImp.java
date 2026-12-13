@@ -5,16 +5,12 @@ import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.PlacesCategory;
 import org.springframework.stereotype.Service;
 
-import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 @Service
 public class ProductCategoryServiceImp implements ProductCategoryService {
-
-    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}");
 
     private final ProductCategoryStore productCategoryStore;
 
@@ -27,7 +23,7 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
         if (product == null || product.isBlank()) {
             return Optional.empty();
         }
-        return productCategoryStore.findCategory(normalize(product));
+        return productCategoryStore.findCategory(ProductNames.normalize(product));
     }
 
     @Override
@@ -38,16 +34,11 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
         PlacesCategory category = PlacesCategory.fromCode(placesTypeCode)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY,
                         "Unknown category code: " + placesTypeCode));
-        productCategoryStore.save(normalize(product), category.getCode());
+        productCategoryStore.save(ProductNames.normalize(product), category.getCode());
     }
 
     @Override
     public List<PlacesCategory> listCategories() {
         return Arrays.asList(PlacesCategory.values());
-    }
-
-    private String normalize(String product) {
-        String stripped = DIACRITICS.matcher(Normalizer.normalize(product, Normalizer.Form.NFD)).replaceAll("");
-        return stripped.trim().toLowerCase();
     }
 }

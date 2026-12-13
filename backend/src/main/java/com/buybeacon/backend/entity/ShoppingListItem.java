@@ -1,0 +1,77 @@
+package com.buybeacon.backend.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "shopping_list_items")
+public class ShoppingListItem {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, updatable = false)
+    private Long userId;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(nullable = false)
+    private String normalizedName;
+
+    @Column(nullable = false)
+    private boolean resolved;
+
+    @Column(nullable = false, updatable = false)
+    private Instant createdAt;
+
+    protected ShoppingListItem() {
+    }
+
+    public ShoppingListItem(Long userId, String name, String normalizedName, Instant createdAt) {
+        this.userId = userId;
+        this.name = name;
+        this.normalizedName = normalizedName;
+        this.createdAt = createdAt;
+    }
+
+    public void rename(String newName, String newNormalizedName) {
+        this.name = newName;
+        this.normalizedName = newNormalizedName;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getNormalizedName() {
+        return normalizedName;
+    }
+
+    public boolean isResolved() {
+        return resolved;
+    }
+
+    public void setResolved(boolean resolved) {
+        this.resolved = resolved;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}
