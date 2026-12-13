@@ -299,6 +299,33 @@ class MockProductRepository extends _i1.Mock implements _i11.ProductRepository {
           as _i3.Future<void>);
 
   @override
+  _i3.Future<void> moveGuestListToAccount() =>
+      (super.noSuchMethod(
+            Invocation.method(#moveGuestListToAccount, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> refreshAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#refreshAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> clearAccountList() =>
+      (super.noSuchMethod(
+            Invocation.method(#clearAccountList, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<List<_i5.ShopLocation>> findShopsForProducts(
     List<_i12.Product>? products, {
     double? latitude,

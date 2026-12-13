@@ -55,6 +55,15 @@ class MockDatabaseService extends _i1.Mock implements _i3.DatabaseService {
           as _i4.Future<_i2.Database>);
 
   @override
+  _i4.Future<void> close() =>
+      (super.noSuchMethod(
+            Invocation.method(#close, []),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
   _i4.Future<int> addProduct(_i5.Product? product) =>
       (super.noSuchMethod(
             Invocation.method(#addProduct, [product]),
@@ -77,6 +86,53 @@ class MockDatabaseService extends _i1.Mock implements _i3.DatabaseService {
             returnValue: _i4.Future<int>.value(0),
           )
           as _i4.Future<int>);
+
+  @override
+  _i4.Future<List<_i5.Product>> getAccountProducts(String? owner) =>
+      (super.noSuchMethod(
+            Invocation.method(#getAccountProducts, [owner]),
+            returnValue: _i4.Future<List<_i5.Product>>.value(<_i5.Product>[]),
+          )
+          as _i4.Future<List<_i5.Product>>);
+
+  @override
+  _i4.Future<void> replaceAccountProducts(
+    String? owner,
+    List<_i5.Product>? products,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#replaceAccountProducts, [owner, products]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> addAccountProduct(String? owner, _i5.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#addAccountProduct, [owner, product]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> deleteAccountProduct(int? id) =>
+      (super.noSuchMethod(
+            Invocation.method(#deleteAccountProduct, [id]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<void> clearAccountProducts() =>
+      (super.noSuchMethod(
+            Invocation.method(#clearAccountProducts, []),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
 }
 
 /// A class which mocks [ApiService].
@@ -145,6 +201,11 @@ class MockSessionService extends _i1.Mock implements _i9.SessionService {
   @override
   bool get isLoggedIn =>
       (super.noSuchMethod(Invocation.getter(#isLoggedIn), returnValue: false)
+          as bool);
+
+  @override
+  bool get isNewAccount =>
+      (super.noSuchMethod(Invocation.getter(#isNewAccount), returnValue: false)
           as bool);
 
   @override

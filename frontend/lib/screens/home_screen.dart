@@ -66,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // they whitelisted the app.
     if (state == AppLifecycleState.resumed) {
       _locationService?.refreshSettingsHealth();
+      Provider.of<ProductProvider>(context, listen: false).refresh();
     }
   }
 

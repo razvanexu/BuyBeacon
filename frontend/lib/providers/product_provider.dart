@@ -4,7 +4,8 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:buy_beacon/services/session_service.dart';
+import 'package:flutter/foundation.dart';
 
 /// Manages the application state for the product list.
 ///
@@ -14,9 +15,15 @@ import 'package:flutter/cupertino.dart';
 class ProductProvider extends ChangeNotifier {
   //instantiate our repository
   final ProductRepository _productRepository;
+  final SessionService? _sessionService;
 
   List<Product> _products = [];
   bool _isInitialized = false;
+  bool _loadStarted = false;
+  int _listVersion = 0;
+  String? _listOwner;
+  bool _wasLoggedIn = false;
+  bool _mustMoveGuestList = false;
 
   VoidCallback? onProductsChanged;
 
@@ -26,12 +33,111 @@ class ProductProvider extends ChangeNotifier {
 
   bool get isInitialized => _isInitialized;
 
-  ProductProvider({required ProductRepository productRepository})
-    : _productRepository = productRepository;
+  ProductProvider({
+    required ProductRepository productRepository,
+    SessionService? sessionService,
+  }) : _productRepository = productRepository,
+       _sessionService = sessionService {
+    _sessionService?.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    _sessionService?.removeListener(_onSessionChanged);
+    super.dispose();
+  }
 
   Future<void> loadInitialData() async {
-    if (_isInitialized) return; // Prevent multiple initializations
-    _products = await _productRepository.getAllProducts();
+    if (_loadStarted) return;
+    _loadStarted = true;
+    _rememberSession();
+    final version = _listVersion;
+    final products = await _productRepository.getAllProducts();
+    if (version == _listVersion) _showList(products);
+  }
+
+  Future<void> refresh() async {
+    if (!_isInitialized || !_wasLoggedIn) return;
+    final version = _listVersion;
+    await _downloadAccountList();
+    final products = await _productRepository.getAllProducts();
+    if (version != _listVersion || _hasSameProducts(products)) return;
+    _showList(products);
+  }
+
+  void _onSessionChanged() {
+    if (!_loadStarted) return;
+    final previousOwner = _listOwner;
+    final wasLoggedIn = _wasLoggedIn;
+    _rememberSession();
+    if (_listOwner != previousOwner) {
+      _mustMoveGuestList = previousOwner == null && (_sessionService?.isNewAccount ?? false);
+      _switchList();
+    } else if (_wasLoggedIn && !wasLoggedIn) {
+      refresh();
+    }
+  }
+
+  void _rememberSession() {
+    _listOwner = _sessionService?.listOwner;
+    _wasLoggedIn = _sessionService?.isLoggedIn ?? false;
+  }
+
+  Future<void> _switchList() async {
+    final version = ++_listVersion;
+    _products = [];
+    _isInitialized = false;
+    notifyListeners();
+
+    var products = <Product>[];
+    try {
+      if (_listOwner == null) {
+        await _productRepository.clearAccountList();
+      } else {
+        await _downloadAccountList();
+      }
+      products = await _productRepository.getAllProducts();
+    } catch (e, s) {
+      log('Could not switch the list.', name: 'ProductProvider', error: e, stackTrace: s);
+    }
+    if (version == _listVersion) _showList(products);
+  }
+
+  Future<void> _downloadAccountList() async {
+    try {
+      if (_mustMoveGuestList) {
+        await _productRepository.moveGuestListToAccount();
+        _mustMoveGuestList = false;
+      }
+    } catch (e, s) {
+      log(
+        'Could not move the whole phone list to the new account, will try again.',
+        name: 'ProductProvider',
+        error: e,
+        stackTrace: s,
+      );
+    }
+    try {
+      await _productRepository.refreshAccountList();
+    } catch (e, s) {
+      log(
+        'Could not download the account list, using the saved one.',
+        name: 'ProductProvider',
+        error: e,
+        stackTrace: s,
+      );
+    }
+  }
+
+  bool _hasSameProducts(List<Product> products) {
+    return listEquals(
+      products.map((product) => (product.id, product.name)).toList(),
+      _products.map((product) => (product.id, product.name)).toList(),
+    );
+  }
+
+  void _showList(List<Product> products) {
+    _products = products;
     _isInitialized = true;
     notifyListeners();
     onProductsChanged?.call();
@@ -51,16 +157,15 @@ class ProductProvider extends ChangeNotifier {
       log('Product "$name" (normalized: "$normalizedName") already exists in the list.');
       return;
     }
+    final version = _listVersion;
     try {
       final newProduct = Product(name: normalizedName.trim());
       await _productRepository.addProduct(newProduct);
-      _products = await _productRepository
-          .getAllProducts(); // Re-fetch the list from the DB to get the new ID.
-      notifyListeners();
-      onProductsChanged?.call();
+      final products = await _productRepository.getAllProducts();
+      if (version == _listVersion) _showList(products);
     } catch (e, s) {
       log(
-        'Error in addProduct. The product was saved locally, but failed to update geofences.',
+        'Error in addProduct.',
         name: 'ProductProvider',
         error: e,
         stackTrace: s,
@@ -89,16 +194,15 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> deleteProduct(int id) async {
+    final version = _listVersion;
     try {
       await _productRepository.deleteProduct(id);
       log('Deleted product with id: $id', name: 'ProductProvider');
-      _products = await _productRepository
-          .getAllProducts(); // Re-fetch the list to reflect the deletion.
-      notifyListeners();
-      onProductsChanged?.call();
+      final products = await _productRepository.getAllProducts();
+      if (version == _listVersion) _showList(products);
     } catch (e, s) {
       log(
-        'Error in deleteProduct. The product was deleted locally, but failed to update geofences.',
+        'Error in deleteProduct.',
         name: 'ProductProvider',
         error: e,
         stackTrace: s,

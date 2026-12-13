@@ -5,14 +5,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class StoredSession {
   final Session? session;
-  final bool expired;
+  final String? expiredEmail;
 
-  const StoredSession({this.session, this.expired = false});
+  const StoredSession({this.session, this.expiredEmail});
 }
 
 class SessionStore {
   static const String _key = 'session';
-  static const String _expiredField = 'expired';
+  static const String _expiredField = 'expiredEmail';
 
   final FlutterSecureStorage _storage;
 
@@ -24,7 +24,8 @@ class SessionStore {
     if (value == null) return const StoredSession();
 
     final map = jsonDecode(value) as Map<String, dynamic>;
-    if (map[_expiredField] == true) return const StoredSession(expired: true);
+    final expiredEmail = map[_expiredField];
+    if (expiredEmail is String) return StoredSession(expiredEmail: expiredEmail);
     return StoredSession(session: Session.fromMap(map));
   }
 
@@ -32,8 +33,8 @@ class SessionStore {
     return _storage.write(key: _key, value: jsonEncode(session.toMap()));
   }
 
-  Future<void> saveExpired() {
-    return _storage.write(key: _key, value: jsonEncode({_expiredField: true}));
+  Future<void> saveExpired(String email) {
+    return _storage.write(key: _key, value: jsonEncode({_expiredField: email}));
   }
 
   Future<void> clear() => _storage.delete(key: _key);

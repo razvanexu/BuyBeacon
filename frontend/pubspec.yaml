@@ -68,6 +68,7 @@ dev_dependencies:
     sdk: flutter
 
   flutter_launcher_icons: ^0.14.4
+  sqflite_common_ffi: ^2.4.8
 
 flutter_launcher_icons:
   android: "ic_launcher"

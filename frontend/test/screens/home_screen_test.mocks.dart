@@ -81,9 +81,24 @@ class MockProductProvider extends _i1.Mock implements _i4.ProductProvider {
           as bool);
 
   @override
+  void dispose() => super.noSuchMethod(
+    Invocation.method(#dispose, []),
+    returnValueForMissingStub: null,
+  );
+
+  @override
   _i7.Future<void> loadInitialData() =>
       (super.noSuchMethod(
             Invocation.method(#loadInitialData, []),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
+          )
+          as _i7.Future<void>);
+
+  @override
+  _i7.Future<void> refresh() =>
+      (super.noSuchMethod(
+            Invocation.method(#refresh, []),
             returnValue: _i7.Future<void>.value(),
             returnValueForMissingStub: _i7.Future<void>.value(),
           )
@@ -143,12 +158,6 @@ class MockProductProvider extends _i1.Mock implements _i4.ProductProvider {
   @override
   void removeListener(_i6.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
-    returnValueForMissingStub: null,
-  );
-
-  @override
-  void dispose() => super.noSuchMethod(
-    Invocation.method(#dispose, []),
     returnValueForMissingStub: null,
   );
 

@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 
 class ApiException implements Exception {
   static const String loginRequired = 'LOGIN_REQUIRED';
+  static const String productAlreadyInList = 'PRODUCT_ALREADY_IN_LIST';
+  static const String productNotFound = 'PRODUCT_NOT_FOUND';
 
   final String message;
   final int? statusCode;
