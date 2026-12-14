@@ -1,0 +1,85 @@
+category_id,searchable,osm_tags,places_types,places_keywords
+ap,true,shop=pet,pet_store,
+aa,true,"shop=clothes,shop=shoes,shop=boutique,shop=department_store,shop=second_hand",clothing_store,
+ae,true,"shop=craft,shop=art,shop=party,shop=gift",,hobby
+bt,true,"shop=baby_goods,shop=toys,shop=department_store",,magazin copii
+bu,true,"shop=general,shop=department_store,shop=variety_store",store,
+bi,true,"shop=trade,shop=doityourself,shop=hardware",hardware_store,
+co,true,"shop=camera,shop=photo,shop=electronics",electronics_store,
+el,true,"shop=electronics,shop=computer,shop=mobile_phone,shop=appliance,shop=hifi",electronics_store,
+fb,true,"shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,supermarket
+fr,true,"shop=furniture,shop=bed",furniture_store,
+gc,true,"shop=general,shop=department_store,shop=variety_store",store,
+ha,true,"shop=doityourself,shop=hardware,shop=trade,shop=building_materials",hardware_store,
+hb,true,"shop=chemist,shop=cosmetics,shop=supermarket",drugstore,
+hg,true,"shop=houseware,shop=interior_decoration,shop=doityourself,shop=department_store,shop=supermarket",home_goods_store,
+lb,true,"shop=bag,shop=clothes,shop=department_store",clothing_store,
+ma,true,shop=erotic,,sex shop
+me,true,shop=books,book_store,
+os,true,"shop=stationery,shop=books",,papetarie
+pa,false,,,
+rc,true,shop=religion,,magazin bisericesc
+se,false,,,
+so,false,,,
+sg,true,"shop=sports,shop=outdoor",,magazin sport
+tg,true,shop=toys,,jucarii
+na,true,"shop=general,shop=department_store,shop=variety_store",store,
+vp,true,"shop=car_parts,shop=tyres",,piese auto
+ap-2-2-1,true,"shop=pet,shop=supermarket","pet_store,supermarket",
+ap-2-3-3,true,"shop=pet,shop=supermarket","pet_store,supermarket",
+ap-2-2-4,true,"shop=pet,shop=supermarket","pet_store,supermarket",
+ap-2-34,true,"shop=pet,amenity=veterinary",pet_store,
+aa-2,true,"shop=fashion_accessories,shop=clothes,shop=department_store",clothing_store,
+aa-6,true,"shop=jewelry,shop=watches",jewelry_store,
+aa-8,true,"shop=shoes,shop=department_store",shoe_store,
+aa-1-25,true,"shop=clothes,shop=baby_goods",clothing_store,
+ae-2-8,true,shop=musical_instrument,,instrumente muzicale
+ae-3-1-3,true,shop=florist,florist,
+ae-3-2,true,"shop=party,shop=gift,shop=variety_store,shop=supermarket",,articole petrecere
+bt-9,true,"shop=supermarket,shop=chemist,shop=baby_goods","supermarket,drugstore",
+bt-10-1,true,"shop=supermarket,shop=chemist,shop=baby_goods,amenity=pharmacy","supermarket,pharmacy",
+bi-2,true,shop=agrarian,,fitofarmacie
+bi-19,true,"shop=medical_supply,amenity=pharmacy",pharmacy,
+bi-25,true,"shop=doityourself,shop=hardware,shop=trade",hardware_store,
+el-4-8,true,"shop=mobile_phone,shop=telecommunication,shop=mobile_phone_accessories,shop=electronics",electronics_store,
+el-7-15-1,true,"shop=supermarket,shop=electronics,shop=doityourself,shop=hardware","electronics_store,supermarket",
+fb-1-1,true,"shop=alcohol,shop=wine,shop=beverages,shop=supermarket,shop=convenience,shop=grocery,shop=general","liquor_store,supermarket",
+fb-1-3,true,"shop=coffee,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,
+fb-1-14,true,"shop=tea,shop=herbalist,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,
+fb-2-1,true,"shop=bakery,shop=pastry,shop=supermarket,shop=convenience,shop=grocery,shop=general","bakery,supermarket",
+fb-2-3,true,"shop=confectionery,shop=chocolate,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,
+fb-2-6,true,"shop=dairy,shop=cheese,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,
+fb-2-10,true,"shop=greengrocer,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,aprozar
+fb-2-12,true,"shop=butcher,shop=seafood,shop=supermarket,shop=convenience,shop=grocery,shop=general",supermarket,macelarie
+fb-3,true,"shop=tobacco,shop=kiosk,shop=supermarket,shop=convenience,shop=grocery,shop=general",convenience_store,tutungerie
+fb-3-7,true,"shop=e-cigarette,shop=tobacco",,tigari electronice
+ha-1-6,true,"shop=paint,shop=doityourself,shop=hardware,shop=trade",hardware_store,
+ha-2,true,"shop=doityourself,shop=hardware,shop=trade,shop=building_materials,shop=tiles,shop=flooring,shop=doors",hardware_store,
+ha-4-3,true,"shop=gas,amenity=fuel",gas_station,
+ha-10,true,"shop=bathroom_furnishing,shop=doityourself,shop=hardware,shop=trade",hardware_store,
+ha-11,true,"shop=electrical,shop=doityourself,shop=hardware",hardware_store,
+hb-1,true,"amenity=pharmacy,shop=medical_supply",pharmacy,
+hb-1-9-6,true,"amenity=pharmacy,shop=chemist,shop=herbalist,shop=nutrition_supplements",pharmacy,plafar
+hb-1-10,true,shop=hearing_aids,,aparate auditive
+hb-1-16,true,amenity=pharmacy,pharmacy,
+hb-3-19,true,shop=optician,,optica medicala
+hb-3-2-8,true,"shop=perfumery,shop=cosmetics",,parfumerie
+hg-3-57,true,"shop=carpet,shop=interior_decoration,shop=furniture,shop=doityourself",home_goods_store,
+hg-3-73,true,"shop=curtain,shop=fabric,shop=interior_decoration",home_goods_store,perdele
+hg-9,true,"shop=appliance,shop=electronics",electronics_store,
+hg-11-7,true,"shop=appliance,shop=electronics,shop=houseware,shop=supermarket","electronics_store,home_goods_store",
+hg-10,true,"shop=supermarket,shop=chemist,shop=variety_store","supermarket,drugstore",
+hg-12,true,"shop=garden_centre,shop=doityourself,shop=agrarian",hardware_store,centru de gradinarit
+hg-15,true,"shop=household_linen,shop=curtain,shop=fabric,shop=department_store,shop=supermarket",home_goods_store,
+hg-13,true,"shop=lighting,shop=electrical,shop=doityourself",hardware_store,corpuri de iluminat
+hg-13-7,true,"shop=doityourself,shop=electrical,shop=lighting,shop=supermarket","hardware_store,supermarket",
+hg-17,true,"shop=garden_centre,shop=florist",florist,
+ma-2,true,"shop=weapons,shop=hunting",,magazin arme
+me-2,true,"shop=newsagent,shop=kiosk,shop=books",book_store,chiosc ziare
+me-3,true,"shop=music,shop=books",book_store,
+so-3,true,"shop=video_games,shop=electronics",electronics_store,
+sg-4-4,true,"shop=bicycle,shop=sports",bicycle_store,
+sg-4-6,true,"shop=fishing,shop=outdoor",,magazin pescuit
+sg-4-9,true,"shop=hunting,shop=weapons,shop=outdoor",,magazin vanatoare
+vp-1-5-5,true,"shop=car_parts,amenity=fuel,shop=supermarket",gas_station,piese auto
+vp-2-2,true,"shop=car,shop=motorcycle",car_dealer,
