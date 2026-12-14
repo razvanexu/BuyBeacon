@@ -11,7 +11,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * A single user submission mapping a product to a Places category. Multiple submissions
+ * A single user submission mapping a product to a taxonomy category. Multiple submissions
  * per product are expected and intentional (see ProductCategoryStore) — the winning
  * category for a product is decided by majority vote across submissions, not by the
  * first one written, so a single bad-faith or mistaken entry can't permanently corrupt
@@ -28,8 +28,8 @@ public class ProductCategorySubmission {
     @Column(nullable = false)
     private String normalizedProduct;
 
-    @Column(nullable = false)
-    private String placesType;
+    @Column(nullable = false, length = 50)
+    private String categoryId;
 
     @Column(nullable = false)
     private Instant submittedAt;
@@ -38,9 +38,9 @@ public class ProductCategorySubmission {
         // JPA
     }
 
-    public ProductCategorySubmission(String normalizedProduct, String placesType, Instant submittedAt) {
+    public ProductCategorySubmission(String normalizedProduct, String categoryId, Instant submittedAt) {
         this.normalizedProduct = normalizedProduct;
-        this.placesType = placesType;
+        this.categoryId = categoryId;
         this.submittedAt = submittedAt;
     }
 
@@ -52,8 +52,8 @@ public class ProductCategorySubmission {
         return normalizedProduct;
     }
 
-    public String getPlacesType() {
-        return placesType;
+    public String getCategoryId() {
+        return categoryId;
     }
 
     public Instant getSubmittedAt() {

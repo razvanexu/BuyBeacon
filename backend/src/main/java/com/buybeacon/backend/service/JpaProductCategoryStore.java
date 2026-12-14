@@ -30,7 +30,7 @@ public class JpaProductCategoryStore implements ProductCategoryStore {
     }
 
     @Override
-    public void save(String normalizedProduct, String placesType) {
-        repository.save(new ProductCategorySubmission(normalizedProduct, placesType, Instant.now()));
+    public void save(String normalizedProduct, String categoryId) {
+        repository.save(new ProductCategorySubmission(normalizedProduct, categoryId, Instant.now()));
     }
 }

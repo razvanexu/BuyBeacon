@@ -24,12 +24,16 @@ class ProductCategoryServiceTest {
     @Mock
     private ProductCategoryStore productCategoryStore;
 
+    @Mock
+    private TaxonomyService taxonomyService;
+
     @InjectMocks
     private ProductCategoryServiceImp productCategoryService;
 
     @Test
     void lookupCategory_shouldReturnCategory_whenKnown() {
-        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("hardware_store"));
+        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("ha-15"));
+        when(taxonomyService.toPlacesCategory("ha-15")).thenReturn(PlacesCategory.HARDWARE_STORE);
 
         Optional<String> result = productCategoryService.lookupCategory("ciocan");
 
@@ -39,7 +43,8 @@ class ProductCategoryServiceTest {
 
     @Test
     void lookupCategory_shouldNormalize_beforeLookingUp() {
-        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("hardware_store"));
+        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("ha"));
+        when(taxonomyService.toPlacesCategory("ha")).thenReturn(PlacesCategory.HARDWARE_STORE);
 
         productCategoryService.lookupCategory("  Ciocan  ");
 
@@ -48,7 +53,8 @@ class ProductCategoryServiceTest {
 
     @Test
     void lookupCategory_shouldStripDiacritics_beforeLookingUp() {
-        when(productCategoryStore.findCategory("paine")).thenReturn(Optional.of("supermarket"));
+        when(productCategoryStore.findCategory("paine")).thenReturn(Optional.of("fb"));
+        when(taxonomyService.toPlacesCategory("fb")).thenReturn(PlacesCategory.SUPERMARKET);
 
         productCategoryService.lookupCategory("pâine");
 
@@ -72,11 +78,11 @@ class ProductCategoryServiceTest {
     }
 
     @Test
-    void saveCategory_shouldSaveNormalizedProduct_whenCategoryValid() {
+    void saveCategory_shouldSaveNormalizedProductWithTaxonomyId_whenCategoryValid() {
         productCategoryService.saveCategory("Ciocan", "hardware_store");
 
         ArgumentCaptor<String> productCaptor = ArgumentCaptor.forClass(String.class);
-        verify(productCategoryStore).save(productCaptor.capture(), org.mockito.ArgumentMatchers.eq("hardware_store"));
+        verify(productCategoryStore).save(productCaptor.capture(), org.mockito.ArgumentMatchers.eq("ha"));
         assertEquals("ciocan", productCaptor.getValue());
     }
 

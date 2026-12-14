@@ -13,9 +13,11 @@ import java.util.Optional;
 public class ProductCategoryServiceImp implements ProductCategoryService {
 
     private final ProductCategoryStore productCategoryStore;
+    private final TaxonomyService taxonomyService;
 
-    public ProductCategoryServiceImp(ProductCategoryStore productCategoryStore) {
+    public ProductCategoryServiceImp(ProductCategoryStore productCategoryStore, TaxonomyService taxonomyService) {
         this.productCategoryStore = productCategoryStore;
+        this.taxonomyService = taxonomyService;
     }
 
     @Override
@@ -23,18 +25,20 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
         if (product == null || product.isBlank()) {
             return Optional.empty();
         }
-        return productCategoryStore.findCategory(ProductNames.normalize(product));
+        return productCategoryStore.findCategory(ProductNames.normalize(product))
+                .map(taxonomyService::toPlacesCategory)
+                .map(PlacesCategory::getCode);
     }
 
     @Override
-    public void saveCategory(String product, String placesTypeCode) {
+    public void saveCategory(String product, String categoryCode) {
         if (product == null || product.isBlank()) {
             throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
         }
-        PlacesCategory category = PlacesCategory.fromCode(placesTypeCode)
+        PlacesCategory category = PlacesCategory.fromCode(categoryCode)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY,
-                        "Unknown category code: " + placesTypeCode));
-        productCategoryStore.save(ProductNames.normalize(product), category.getCode());
+                        "Unknown category code: " + categoryCode));
+        productCategoryStore.save(ProductNames.normalize(product), category.getTaxonomyId());
     }
 
     @Override

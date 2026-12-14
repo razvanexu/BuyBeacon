@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface ProductCategoryStore {
 
     /**
-     * @return the category with the most submissions for this product, if any exist.
+     * @return the taxonomy category id with the most submissions for this product, if any exist.
      */
     Optional<String> findCategory(String normalizedProduct);
 
@@ -19,5 +19,5 @@ public interface ProductCategoryStore {
      * Records a new submission for this product. Does not overwrite prior submissions —
      * the winning category is decided by majority vote (see findCategory).
      */
-    void save(String normalizedProduct, String placesType);
+    void save(String normalizedProduct, String categoryId);
 }

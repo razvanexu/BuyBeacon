@@ -30,31 +30,31 @@ class JpaProductCategoryStoreTest {
 
     @Test
     void findCategory_shouldReturnTheOnlySubmission_whenOnlyOneExists() {
-        store.save("ciocan", "hardware_store");
+        store.save("ciocan", "ha");
 
         Optional<String> result = store.findCategory("ciocan");
 
         assertTrue(result.isPresent());
-        assertEquals("hardware_store", result.get());
+        assertEquals("ha", result.get());
     }
 
     @Test
     void save_shouldNotOverwrite_multipleSubmissionsArePersisted() {
-        store.save("lapte", "pharmacy");
-        store.save("lapte", "supermarket");
+        store.save("lapte", "hb-1-16");
+        store.save("lapte", "fb");
 
         assertEquals(2, repository.count());
     }
 
     @Test
     void findCategory_shouldReturnMajorityCategory_whenSubmissionsDisagree() {
-        store.save("lapte", "pharmacy");
-        store.save("lapte", "supermarket");
-        store.save("lapte", "supermarket");
+        store.save("lapte", "hb-1-16");
+        store.save("lapte", "fb");
+        store.save("lapte", "fb");
 
         Optional<String> result = store.findCategory("lapte");
 
         assertTrue(result.isPresent());
-        assertEquals("supermarket", result.get());
+        assertEquals("fb", result.get());
     }
 }

@@ -1,9 +1,12 @@
 package com.buybeacon.backend.service;
 
+import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.CategoryMappingRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,6 +82,25 @@ class TaxonomyServiceTest {
     @ValueSource(strings = {"", "missing", "fb-1-9-missing"})
     void unknownCategoryUsesTheGenericMapping(String categoryId) {
         assertThat(taxonomyService.resolveShopTypes(categoryId)).isEqualTo(GENERIC);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlacesCategory.class)
+    void placesCategorySurvivesTheRoundTrip(PlacesCategory category) {
+        assertThat(taxonomyService.toPlacesCategory(category.getTaxonomyId())).isEqualTo(category);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "fb-1-9, SUPERMARKET",
+            "hb-1-16-2, PHARMACY",
+            "el-4-8-5, ELECTRONICS_STORE",
+            "hb-3, STORE",
+            "me-2, STORE",
+            "missing, STORE"
+    })
+    void detailedCategoryUsesTheNearestPlacesCategory(String categoryId, PlacesCategory expected) {
+        assertThat(taxonomyService.toPlacesCategory(categoryId)).isEqualTo(expected);
     }
 
     @Test
