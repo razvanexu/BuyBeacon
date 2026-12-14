@@ -8,16 +8,16 @@ import java.util.Optional;
 public interface ProductCategoryService {
 
     /**
-     * @return the crowdsourced category for this product, if it has any submissions.
+     * @return the PlacesCategory code for this product, if it has any submissions.
      */
     Optional<String> lookupCategory(String product);
 
     /**
      * Records a category submission for a product.
      *
-     * @throws com.buybeacon.backend.exception.ApiException if placesTypeCode isn't one of PlacesCategory's codes.
+     * @throws com.buybeacon.backend.exception.ApiException if categoryCode isn't one of PlacesCategory's codes.
      */
-    void saveCategory(String product, String placesTypeCode);
+    void saveCategory(String product, String categoryCode);
 
     /**
      * @return the fixed, closed list of categories a user can pick from.

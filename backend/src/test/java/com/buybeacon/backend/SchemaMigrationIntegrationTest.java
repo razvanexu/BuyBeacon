@@ -40,7 +40,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2", "3", "4");
+                .contains("1", "2", "3", "4", "5");
         assertThat(flyway.info().pending()).isEmpty();
     }
 

@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.entity.CategoryMapping;
 import com.buybeacon.backend.entity.TaxonomyCategory;
+import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.CategoryMappingRepository;
 import com.buybeacon.backend.repository.TaxonomyCategoryRepository;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 @Service
 public class TaxonomyServiceImp implements TaxonomyService {
@@ -32,17 +34,23 @@ public class TaxonomyServiceImp implements TaxonomyService {
     @Override
     @Transactional(readOnly = true)
     public ShopTypes resolveShopTypes(String categoryId) {
-        return findNearestMapping(categoryId)
+        return findNearest(categoryId, mappingRepository::findById)
                 .map(this::toShopTypes)
                 .orElseGet(() -> genericShopTypes(categoryId));
     }
 
-    private Optional<CategoryMapping> findNearestMapping(String categoryId) {
+    @Override
+    @Transactional(readOnly = true)
+    public PlacesCategory toPlacesCategory(String categoryId) {
+        return findNearest(categoryId, PlacesCategory::fromTaxonomyId).orElse(PlacesCategory.STORE);
+    }
+
+    private <T> Optional<T> findNearest(String categoryId, Function<String, Optional<T>> lookup) {
         String currentId = categoryId;
         while (currentId != null) {
-            Optional<CategoryMapping> mapping = mappingRepository.findById(currentId);
-            if (mapping.isPresent()) {
-                return mapping;
+            Optional<T> match = lookup.apply(currentId);
+            if (match.isPresent()) {
+                return match;
             }
             currentId = categoryRepository.findById(currentId).map(TaxonomyCategory::getParentId).orElse(null);
         }

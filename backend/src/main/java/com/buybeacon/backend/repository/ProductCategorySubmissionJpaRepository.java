@@ -13,7 +13,7 @@ public interface ProductCategorySubmissionJpaRepository extends JpaRepository<Pr
      * Categories submitted for a product, ranked by number of submissions (most first).
      * The winning category is the head of this list — see JpaProductCategoryStore.
      */
-    @Query("SELECT s.placesType FROM ProductCategorySubmission s WHERE s.normalizedProduct = :product "
-            + "GROUP BY s.placesType ORDER BY COUNT(s) DESC")
+    @Query("SELECT s.categoryId FROM ProductCategorySubmission s WHERE s.normalizedProduct = :product "
+            + "GROUP BY s.categoryId ORDER BY COUNT(s) DESC")
     List<String> findRankedCategories(@Param("product") String normalizedProduct);
 }
