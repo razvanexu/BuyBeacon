@@ -13,6 +13,11 @@ public interface ProductCategoryService {
     Optional<String> lookupCategory(String product);
 
     /**
+     * @return the taxonomy category id for this product, if it has any submissions.
+     */
+    Optional<String> findTaxonomyId(String product);
+
+    /**
      * Records a category submission for a product.
      *
      * @throws com.buybeacon.backend.exception.ApiException if categoryCode isn't one of PlacesCategory's codes.

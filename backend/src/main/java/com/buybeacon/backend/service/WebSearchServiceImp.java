@@ -1,6 +1,8 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.model.PlacesCategory;
+import com.buybeacon.backend.model.ShopTypes;
 import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,29 +30,6 @@ import java.util.Set;
 public class WebSearchServiceImp implements WebSearchService {
     private static final Logger logger = LoggerFactory.getLogger(WebSearchServiceImp.class);
 
-    private static final String FALLBACK_PLACES_TYPE = "store";
-
-    // Google has two overlapping, inconsistently-applied Places types for grocery stores --
-    // some branches (especially smaller formats like convenience-store-style supermarkets, or
-    // discount chains) are tagged with only one of the two. Querying just "supermarket" silently
-    // misses real, nearby stores tagged "grocery_or_supermarket" instead.
-    private static final Map<String, List<String>> PLACES_TYPE_SYNONYMS = Map.of(
-            "supermarket", List.of("supermarket", "grocery_or_supermarket")
-    );
-
-    // Confirmed on-device (2026-09-12): a real, nearby Penny discount supermarket -- one whose
-    // own Places entry lists "grocery_or_supermarket" in its "types" -- was excluded from Nearby
-    // Search results under both "type=supermarket" and "type=grocery_or_supermarket", even when
-    // the search origin was placed exactly on top of it (distance 0). A "keyword"-based query
-    // (matched against name/types text, not the strict internal "type" filter) does find it, so
-    // each of these is queried as an extra fallback and merged in for categories known to hit
-    // this gap. "grocery store" is kept alongside "supermarket" (not instead of) since it
-    // surfaces a slightly different result set (e.g. "Berezka store & cuisine" wasn't found by
-    // either type-based query or the "supermarket" keyword alone).
-    private static final Map<String, List<String>> PLACES_KEYWORD_FALLBACKS = Map.of(
-            "supermarket", List.of("supermarket", "grocery store")
-    );
-
     // Words that describe a kind of shop rather than identify one (Romanian and English,
     // diacritics already stripped), so they can't make two nearby shops look like one.
     private static final Set<String> GENERIC_NAME_WORDS = Set.of(
@@ -62,14 +41,17 @@ public class WebSearchServiceImp implements WebSearchService {
 
     private final GooglePlacesClient googlePlacesClient;
     private final ProductCategoryService productCategoryService;
+    private final TaxonomyService taxonomyService;
     private final PhysicalStoreDiscoveryService physicalStoreDiscoveryService;
 
     @Autowired
     public WebSearchServiceImp(GooglePlacesClient googlePlacesClient,
                                 ProductCategoryService productCategoryService,
+                                TaxonomyService taxonomyService,
                                 PhysicalStoreDiscoveryService physicalStoreDiscoveryService) {
         this.googlePlacesClient = googlePlacesClient;
         this.productCategoryService = productCategoryService;
+        this.taxonomyService = taxonomyService;
         this.physicalStoreDiscoveryService = physicalStoreDiscoveryService;
     }
 
@@ -84,17 +66,22 @@ public class WebSearchServiceImp implements WebSearchService {
             return Collections.emptyList();
         }
 
-        String category = productCategoryService.lookupCategory(product).orElse(FALLBACK_PLACES_TYPE);
-        List<String> placesTypes = PLACES_TYPE_SYNONYMS.getOrDefault(category, List.of(category));
+        String categoryId = productCategoryService.findTaxonomyId(product)
+                .orElse(PlacesCategory.STORE.getTaxonomyId());
+        ShopTypes shopTypes = taxonomyService.resolveShopTypes(categoryId);
+        if (!shopTypes.searchable()) {
+            logger.info("Category '{}' of product '{}' is not searched in shops", categoryId, product);
+            return Collections.emptyList();
+        }
 
         Map<String, DiscoveredShop> shopsByKey = new LinkedHashMap<>();
-        for (String type : placesTypes) {
+        for (String type : shopTypes.placesTypes()) {
             for (DiscoveredShop shop : searchNearbyByType(product, type, latitude, longitude)) {
                 shopsByKey.putIfAbsent(shop.identityKey(), shop);
             }
         }
 
-        for (String keyword : PLACES_KEYWORD_FALLBACKS.getOrDefault(category, List.of())) {
+        for (String keyword : shopTypes.placesKeywords()) {
             for (DiscoveredShop shop : searchNearbyByKeyword(product, keyword, latitude, longitude)) {
                 shopsByKey.putIfAbsent(shop.identityKey(), shop);
             }
@@ -105,7 +92,7 @@ public class WebSearchServiceImp implements WebSearchService {
         // physical retail features and deliberately excludes offices,
         // warehouses, private locations and online-only entries.
         for (PhysicalStoreCandidate candidate :
-                physicalStoreDiscoveryService.findNearby(category, latitude, longitude)) {
+                physicalStoreDiscoveryService.findNearby(shopTypes.osmTags(), latitude, longitude)) {
             DiscoveredShop osmShop = new DiscoveredShop(
                     candidate.name(), candidate.latitude(), candidate.longitude(), candidate.sourceId());
             if (shopsByKey.values().stream().noneMatch(existing -> samePhysicalStore(existing, osmShop))) {

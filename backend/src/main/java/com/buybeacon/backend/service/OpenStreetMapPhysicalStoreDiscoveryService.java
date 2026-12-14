@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -25,17 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStoreDiscoveryService {
     private static final Logger logger = LoggerFactory.getLogger(OpenStreetMapPhysicalStoreDiscoveryService.class);
-
-    private static final Map<String, Set<String>> CATEGORY_TO_SHOP_TYPES = Map.of(
-            "supermarket", Set.of("supermarket", "convenience", "grocery", "deli", "greengrocer"),
-            "hardware_store", Set.of("hardware", "doityourself", "trade", "building_materials"),
-            "pharmacy", Set.of("chemist"),
-            "electronics_store", Set.of("electronics", "electrical", "computer", "mobile_phone"),
-            "clothing_store", Set.of("clothes", "shoes", "fashion", "second_hand"),
-            "pet_store", Set.of("pet"),
-            "book_store", Set.of("books", "stationery"),
-            "store", Set.of("general", "department_store", "variety_store")
-    );
 
     private static final Set<String> REJECTED_SHOP_TYPES = Set.of(
             "vacant", "closed", "disused", "abandoned", "warehouse", "online", "pickup"
@@ -63,54 +54,49 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
     }
 
     @Override
-    public List<PhysicalStoreCandidate> findNearby(String categoryCode, double latitude, double longitude) {
-        if (!enabled || categoryCode == null || !validCoordinates(latitude, longitude)) {
-            return List.of();
-        }
-
-        Set<String> shopTypes = CATEGORY_TO_SHOP_TYPES.get(categoryCode);
-        if (shopTypes == null || shopTypes.isEmpty()) {
-            logger.warn("No OpenStreetMap shop mapping for category '{}'", categoryCode);
+    public List<PhysicalStoreCandidate> findNearby(List<String> osmTags, double latitude, double longitude) {
+        if (!enabled || osmTags.isEmpty() || !validCoordinates(latitude, longitude)) {
             return List.of();
         }
 
         Instant now = Instant.now();
         cache.entrySet().removeIf(entry -> !entry.getValue().createdAt().plus(cacheTtl).isAfter(now));
 
-        CacheKey cacheKey = new CacheKey(categoryCode, roundedCoordinate(latitude), roundedCoordinate(longitude));
+        CacheKey cacheKey = new CacheKey(Set.copyOf(osmTags), roundedCoordinate(latitude), roundedCoordinate(longitude));
         CacheEntry cached = cache.get(cacheKey);
         if (cached != null) {
             return cached.candidates();
         }
 
         try {
-            JsonNode response = overpassClient.execute(buildQuery(categoryCode, shopTypes, latitude, longitude));
-            List<PhysicalStoreCandidate> candidates = parseCandidates(response, shopTypes, latitude, longitude);
+            JsonNode response = overpassClient.execute(buildQuery(osmTags, latitude, longitude));
+            List<PhysicalStoreCandidate> candidates = parseCandidates(response, osmTags, latitude, longitude);
             cache.put(cacheKey, new CacheEntry(Instant.now(), candidates));
             return candidates;
         } catch (Exception e) {
             // OSM is an optional enrichment source. Its availability must not
             // make the primary shop-search request fail.
-            logger.warn("OpenStreetMap shop discovery failed for category '{}': {}", categoryCode, e.getMessage());
+            logger.warn("OpenStreetMap shop discovery failed for tags {}: {}", osmTags, e.getMessage());
             return List.of();
         }
     }
 
-    String buildQuery(String categoryCode, Set<String> shopTypes, double latitude, double longitude) {
-        String typeRegex = String.join("|", shopTypes.stream().sorted().toList());
-        String around = "(around:" + radiusMeters + "," + latitude + "," + longitude + ")";
-        StringBuilder query = new StringBuilder("[out:json][timeout:10];(")
-                .append("nwr").append(around)
-                .append("[\"shop\"~\"^(").append(typeRegex).append(")$\"];");
-        if ("pharmacy".equals(categoryCode)) {
-            query.append("nwr").append(around).append("[\"amenity\"=\"pharmacy\"];");
+    String buildQuery(List<String> osmTags, double latitude, double longitude) {
+        Map<String, Set<String>> valuesByKey = new TreeMap<>();
+        for (String osmTag : osmTags) {
+            String[] keyAndValue = osmTag.split("=", 2);
+            valuesByKey.computeIfAbsent(keyAndValue[0], key -> new TreeSet<>()).add(keyAndValue[1]);
         }
+        String around = "(around:" + radiusMeters + "," + latitude + "," + longitude + ")";
+        StringBuilder query = new StringBuilder("[out:json][timeout:10];(");
+        valuesByKey.forEach((key, values) -> query.append("nwr").append(around)
+                .append("[\"").append(key).append("\"~\"^(").append(String.join("|", values)).append(")$\"];"));
         return query.append(");out center tags;").toString();
     }
 
     private List<PhysicalStoreCandidate> parseCandidates(
             JsonNode response,
-            Set<String> allowedShopTypes,
+            List<String> osmTags,
             double originLatitude,
             double originLongitude) {
         if (response == null || !response.path("elements").isArray()) {
@@ -120,7 +106,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         Map<String, PhysicalStoreCandidate> unique = new LinkedHashMap<>();
         for (JsonNode element : response.path("elements")) {
             JsonNode tags = element.path("tags");
-            if (!isCustomerFacingPhysicalStore(tags, allowedShopTypes)) {
+            if (!isCustomerFacingPhysicalStore(tags, osmTags)) {
                 continue;
             }
 
@@ -154,14 +140,12 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 .toList();
     }
 
-    private boolean isCustomerFacingPhysicalStore(JsonNode tags, Set<String> allowedShopTypes) {
+    private boolean isCustomerFacingPhysicalStore(JsonNode tags, List<String> osmTags) {
         if (!tags.isObject()) {
             return false;
         }
         String shopType = tags.path("shop").asString().toLowerCase(Locale.ROOT);
-        boolean mappedShop = allowedShopTypes.contains(shopType);
-        boolean mappedPharmacy = "pharmacy".equals(tags.path("amenity").asString());
-        if (!mappedShop && !mappedPharmacy) {
+        if (osmTags.stream().noneMatch(osmTag -> hasTag(tags, osmTag))) {
             return false;
         }
         if (REJECTED_SHOP_TYPES.contains(shopType)
@@ -177,6 +161,11 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 && !tags.has("office")
                 && !tags.has("warehouse")
                 && !"yes".equalsIgnoreCase(tags.path("online_only").asString());
+    }
+
+    private boolean hasTag(JsonNode tags, String osmTag) {
+        String[] keyAndValue = osmTag.split("=", 2);
+        return keyAndValue[1].equalsIgnoreCase(tags.path(keyAndValue[0]).asString());
     }
 
     private boolean hasTruthyTag(JsonNode tags, String key) {
@@ -240,7 +229,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    private record CacheKey(String category, double latitude, double longitude) {
+    private record CacheKey(Set<String> osmTags, double latitude, double longitude) {
     }
 
     private record CacheEntry(Instant createdAt, List<PhysicalStoreCandidate> candidates) {

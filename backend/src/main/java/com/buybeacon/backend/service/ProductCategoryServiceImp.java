@@ -22,12 +22,17 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     @Override
     public Optional<String> lookupCategory(String product) {
+        return findTaxonomyId(product)
+                .map(taxonomyService::toPlacesCategory)
+                .map(PlacesCategory::getCode);
+    }
+
+    @Override
+    public Optional<String> findTaxonomyId(String product) {
         if (product == null || product.isBlank()) {
             return Optional.empty();
         }
-        return productCategoryStore.findCategory(ProductNames.normalize(product))
-                .map(taxonomyService::toPlacesCategory)
-                .map(PlacesCategory::getCode);
+        return productCategoryStore.findCategory(ProductNames.normalize(product));
     }
 
     @Override
