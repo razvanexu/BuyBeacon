@@ -42,6 +42,13 @@ class ProductCategoryServiceTest {
     }
 
     @Test
+    void findTaxonomyId_shouldReturnTheStoredIdUnchanged() {
+        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("ha-15"));
+
+        assertEquals(Optional.of("ha-15"), productCategoryService.findTaxonomyId(" Ciocan "));
+    }
+
+    @Test
     void lookupCategory_shouldNormalize_beforeLookingUp() {
         when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("ha"));
         when(taxonomyService.toPlacesCategory("ha")).thenReturn(PlacesCategory.HARDWARE_STORE);
