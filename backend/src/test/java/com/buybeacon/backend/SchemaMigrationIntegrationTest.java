@@ -40,7 +40,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2", "3", "4", "5");
+                .contains("1", "2", "3", "4", "5", "6");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -53,6 +53,11 @@ class SchemaMigrationIntegrationTest {
     void productLimitsHaveDefaultValues() {
         assertThat(setting("guest.max-products")).isEqualTo("3");
         assertThat(setting("user.max-products")).isEqualTo("50");
+    }
+
+    @Test
+    void shopsFromOpenStreetMapAreKeptForSevenDaysByDefault() {
+        assertThat(setting("osm.cache-days")).isEqualTo("7");
     }
 
     @Test

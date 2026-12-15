@@ -1,23 +1,23 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.OpenStreetMapOverpassClient;
+import com.buybeacon.backend.model.MapCell;
 import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * Discovers neighbourhood shops from OpenStreetMap. Queries only retail tags
@@ -33,24 +33,26 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
     );
     private static final Set<String> REJECTED_ACCESS = Set.of("private", "no");
 
+    private static final int LOCK_COUNT = 64;
+
     private final OpenStreetMapOverpassClient overpassClient;
+    private final ShopAreaCacheService shopAreaCacheService;
     private final boolean enabled;
     private final int radiusMeters;
     private final int maxResults;
-    private final Duration cacheTtl;
-    private final Map<CacheKey, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final Object[] locks = Stream.generate(Object::new).limit(LOCK_COUNT).toArray();
 
     public OpenStreetMapPhysicalStoreDiscoveryService(
             OpenStreetMapOverpassClient overpassClient,
+            ShopAreaCacheService shopAreaCacheService,
             @Value("${openstreetmap.overpass.enabled:true}") boolean enabled,
             @Value("${openstreetmap.overpass.radius-meters:2000}") int radiusMeters,
-            @Value("${openstreetmap.overpass.max-results:20}") int maxResults,
-            @Value("${openstreetmap.overpass.cache-seconds:120}") long cacheSeconds) {
+            @Value("${openstreetmap.overpass.max-results:20}") int maxResults) {
         this.overpassClient = overpassClient;
+        this.shopAreaCacheService = shopAreaCacheService;
         this.enabled = enabled;
         this.radiusMeters = Math.max(100, radiusMeters);
         this.maxResults = Math.max(1, maxResults);
-        this.cacheTtl = Duration.ofSeconds(Math.max(0, cacheSeconds));
     }
 
     @Override
@@ -59,26 +61,62 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
             return List.of();
         }
 
-        Instant now = Instant.now();
-        cache.entrySet().removeIf(entry -> !entry.getValue().createdAt().plus(cacheTtl).isAfter(now));
+        Area area = new Area(MapCell.of(latitude, longitude), String.join(",", new TreeSet<>(osmTags)));
+        return findInArea(area).stream()
+                .filter(store -> distanceMeters(
+                        latitude, longitude, store.latitude(), store.longitude()) <= radiusMeters)
+                .sorted(Comparator.comparingDouble(store -> distanceMeters(
+                        latitude, longitude, store.latitude(), store.longitude())))
+                .limit(maxResults)
+                .toList();
+    }
 
-        CacheKey cacheKey = new CacheKey(Set.copyOf(osmTags), roundedCoordinate(latitude), roundedCoordinate(longitude));
-        CacheEntry cached = cache.get(cacheKey);
-        if (cached != null) {
-            return cached.candidates();
+    private List<PhysicalStoreCandidate> findInArea(Area area) {
+        Optional<CachedArea> cached = readCache(area);
+        if (cached.isPresent() && cached.get().fresh()) {
+            return cached.get().stores();
         }
+        synchronized (locks[Math.floorMod(area.hashCode(), locks.length)]) {
+            cached = readCache(area);
+            if (cached.isPresent() && cached.get().fresh()) {
+                return cached.get().stores();
+            }
+            List<PhysicalStoreCandidate> expired = cached.map(CachedArea::stores).orElse(List.of());
+            return fetch(area).orElse(expired);
+        }
+    }
 
+    private Optional<List<PhysicalStoreCandidate>> fetch(Area area) {
+        List<String> osmTags = List.of(area.osmTags().split(","));
+        List<PhysicalStoreCandidate> stores;
         try {
-            JsonNode response = overpassClient.execute(buildQuery(osmTags, latitude, longitude));
-            List<PhysicalStoreCandidate> candidates = parseCandidates(response, osmTags, latitude, longitude);
-            cache.put(cacheKey, new CacheEntry(Instant.now(), candidates));
-            return candidates;
+            String query = buildQuery(osmTags, area.cell().centerLatitude(), area.cell().centerLongitude());
+            stores = parseCandidates(overpassClient.execute(query), osmTags);
         } catch (Exception e) {
             // OSM is an optional enrichment source. Its availability must not
             // make the primary shop-search request fail.
             logger.warn("OpenStreetMap shop discovery failed for tags {}: {}", osmTags, e.getMessage());
-            return List.of();
+            return Optional.empty();
         }
+        try {
+            shopAreaCacheService.save(area.cell(), area.osmTags(), areaRadiusMeters(), stores);
+        } catch (Exception e) {
+            logger.warn("Could not save the shops of {}: {}", area, e.getMessage());
+        }
+        return Optional.of(stores);
+    }
+
+    private Optional<CachedArea> readCache(Area area) {
+        try {
+            return shopAreaCacheService.find(area.cell(), area.osmTags(), areaRadiusMeters());
+        } catch (Exception e) {
+            logger.warn("Could not read the shops of {}: {}", area, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private int areaRadiusMeters() {
+        return radiusMeters + MapCell.CORNER_DISTANCE_METERS;
     }
 
     String buildQuery(List<String> osmTags, double latitude, double longitude) {
@@ -87,20 +125,20 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
             String[] keyAndValue = osmTag.split("=", 2);
             valuesByKey.computeIfAbsent(keyAndValue[0], key -> new TreeSet<>()).add(keyAndValue[1]);
         }
-        String around = "(around:" + radiusMeters + "," + latitude + "," + longitude + ")";
+        String around = "(around:" + areaRadiusMeters() + "," + latitude + "," + longitude + ")";
         StringBuilder query = new StringBuilder("[out:json][timeout:10];(");
         valuesByKey.forEach((key, values) -> query.append("nwr").append(around)
                 .append("[\"").append(key).append("\"~\"^(").append(String.join("|", values)).append(")$\"];"));
         return query.append(");out center tags;").toString();
     }
 
-    private List<PhysicalStoreCandidate> parseCandidates(
-            JsonNode response,
-            List<String> osmTags,
-            double originLatitude,
-            double originLongitude) {
+    private List<PhysicalStoreCandidate> parseCandidates(JsonNode response, List<String> osmTags) {
         if (response == null || !response.path("elements").isArray()) {
-            return List.of();
+            throw new IllegalStateException("Overpass returned no list of elements");
+        }
+        String remark = response.path("remark").asString();
+        if (remark.contains("error")) {
+            throw new IllegalStateException(remark);
         }
 
         Map<String, PhysicalStoreCandidate> unique = new LinkedHashMap<>();
@@ -133,11 +171,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                     sourceId, name, latitude, longitude, storeType, "openstreetmap"));
         }
 
-        return unique.values().stream()
-                .sorted(Comparator.comparingDouble(candidate -> distanceMeters(
-                        originLatitude, originLongitude, candidate.latitude(), candidate.longitude())))
-                .limit(maxResults)
-                .toList();
+        return List.copyOf(unique.values());
     }
 
     private boolean isCustomerFacingPhysicalStore(JsonNode tags, List<String> osmTags) {
@@ -215,10 +249,6 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 && longitude >= -180 && longitude <= 180;
     }
 
-    private double roundedCoordinate(double coordinate) {
-        return Math.rint(coordinate * 1000) / 1000;
-    }
-
     private double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
         double earthRadius = 6_371_000;
         double latDistance = Math.toRadians(lat2 - lat1);
@@ -229,9 +259,6 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    private record CacheKey(Set<String> osmTags, double latitude, double longitude) {
-    }
-
-    private record CacheEntry(Instant createdAt, List<PhysicalStoreCandidate> candidates) {
+    private record Area(MapCell cell, String osmTags) {
     }
 }
