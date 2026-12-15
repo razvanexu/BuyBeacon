@@ -1,6 +1,8 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.OpenStreetMapOverpassClient;
+import com.buybeacon.backend.model.MapCell;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,7 +10,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,11 +40,13 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
     @Mock
     private OpenStreetMapOverpassClient overpassClient;
 
+    private final FakeShopAreaCache cache = new FakeShopAreaCache();
+
     private OpenStreetMapPhysicalStoreDiscoveryService service;
 
     @BeforeEach
     void setUp() {
-        service = new OpenStreetMapPhysicalStoreDiscoveryService(overpassClient, true, 2_000, 10, 120);
+        service = new OpenStreetMapPhysicalStoreDiscoveryService(overpassClient, cache, true, 2_000, 10);
     }
 
     @Test
@@ -112,8 +123,8 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
                 List.of("shop=medical_supply", "amenity=pharmacy", "shop=chemist"), 44.4, 26.1);
 
         assertEquals("[out:json][timeout:10];("
-                + "nwr(around:2000,44.4,26.1)[\"amenity\"~\"^(pharmacy)$\"];"
-                + "nwr(around:2000,44.4,26.1)[\"shop\"~\"^(chemist|medical_supply)$\"];"
+                + "nwr(around:2750,44.4,26.1)[\"amenity\"~\"^(pharmacy)$\"];"
+                + "nwr(around:2750,44.4,26.1)[\"shop\"~\"^(chemist|medical_supply)$\"];"
                 + ");out center tags;", query);
     }
 
@@ -122,14 +133,14 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
         String query = service.buildQuery(HARDWARE_TAGS, 44.4, 26.1);
 
         assertTrue(query.contains("[timeout:10]"));
-        assertTrue(query.contains("around:2000,44.4,26.1"));
+        assertTrue(query.contains("around:2750,44.4,26.1"));
         assertTrue(query.contains("doityourself|hardware"));
         assertFalse(query.contains("amenity"));
         assertTrue(query.endsWith("out center tags;"));
     }
 
     @Test
-    void reusesShortLivedCacheForSameAreaAndCategory() throws Exception {
+    void reusesSavedShopsForSameAreaAndCategory() throws Exception {
         when(overpassClient.execute(anyString())).thenReturn(objectMapper.readTree("{\"elements\":[]}"));
 
         service.findNearby(FOOD_TAGS, 44.40001, 26.10001);
@@ -160,5 +171,135 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
         when(overpassClient.execute(anyString())).thenThrow(new RuntimeException("timeout"));
 
         assertTrue(service.findNearby(FOOD_TAGS, 44.4, 26.1).isEmpty());
+    }
+
+    @Test
+    void orderOfTagsDoesNotMatter() throws Exception {
+        when(overpassClient.execute(anyString())).thenReturn(objectMapper.readTree("{\"elements\":[]}"));
+
+        service.findNearby(List.of("shop=supermarket", "shop=convenience"), 44.4, 26.1);
+        service.findNearby(List.of("shop=convenience", "shop=supermarket"), 44.4, 26.1);
+
+        verify(overpassClient, times(1)).execute(anyString());
+    }
+
+    @Test
+    void savesTheWholeAreaButReturnsOnlyShopsWithinTheRadius() throws Exception {
+        MapCell cell = MapCell.of(44.4, 26.1);
+        double latitude = cell.centerLatitude();
+        double longitude = cell.centerLongitude();
+        when(overpassClient.execute(anyString())).thenReturn(objectMapper.readTree("""
+                {"elements":[
+                  {"type":"node","id":1,"lat":%s,"lon":%s,"tags":{"shop":"supermarket","name":"Centru"}},
+                  {"type":"node","id":2,"lat":%s,"lon":%s,"tags":{"shop":"supermarket","name":"Nord"}}
+                ]}
+                """.formatted(latitude, longitude, latitude + 0.0207, longitude)));
+
+        assertEquals(List.of("Centru"), names(service.findNearby(FOOD_TAGS, latitude, longitude)));
+        assertEquals(List.of("Centru", "Nord"), names(service.findNearby(FOOD_TAGS, latitude + 0.004, longitude)));
+        verify(overpassClient, times(1)).execute(anyString());
+    }
+
+    @Test
+    void expiredShopsAreFetchedAgain() {
+        JsonNode before = supermarket("Vechi");
+        JsonNode after = supermarket("Nou");
+        when(overpassClient.execute(anyString())).thenReturn(before, after);
+
+        service.findNearby(FOOD_TAGS, 44.4, 26.1);
+        cache.fresh = false;
+
+        assertEquals(List.of("Nou"), names(service.findNearby(FOOD_TAGS, 44.4, 26.1)));
+    }
+
+    @Test
+    void expiredShopsAreUsedWhenOverpassIsUnavailable() {
+        JsonNode before = supermarket("Vechi");
+        when(overpassClient.execute(anyString())).thenReturn(before).thenThrow(new RuntimeException("timeout"));
+
+        service.findNearby(FOOD_TAGS, 44.4, 26.1);
+        cache.fresh = false;
+
+        assertEquals(List.of("Vechi"), names(service.findNearby(FOOD_TAGS, 44.4, 26.1)));
+    }
+
+    @Test
+    void failedSearchIsNotSaved() {
+        JsonNode noElements = objectMapper.readTree("{}");
+        JsonNode timedOut = objectMapper.readTree(
+                "{\"elements\":[],\"remark\":\"runtime error: Query timed out\"}");
+        JsonNode found = supermarket("Gasit");
+        when(overpassClient.execute(anyString()))
+                .thenThrow(new RuntimeException("timeout"))
+                .thenReturn(noElements, timedOut, found);
+
+        assertTrue(service.findNearby(FOOD_TAGS, 44.4, 26.1).isEmpty());
+        assertTrue(service.findNearby(FOOD_TAGS, 44.4, 26.1).isEmpty());
+        assertTrue(service.findNearby(FOOD_TAGS, 44.4, 26.1).isEmpty());
+        assertEquals(List.of("Gasit"), names(service.findNearby(FOOD_TAGS, 44.4, 26.1)));
+    }
+
+    @Test
+    void searchWorksWhenTheCacheIsUnavailable() {
+        JsonNode found = supermarket("Gasit");
+        when(overpassClient.execute(anyString())).thenReturn(found);
+        cache.broken = true;
+
+        assertEquals(List.of("Gasit"), names(service.findNearby(FOOD_TAGS, 44.4, 26.1)));
+    }
+
+    @Test
+    void simultaneousSearchesShareOneRequest() {
+        JsonNode found = supermarket("Gasit");
+        when(overpassClient.execute(anyString())).thenAnswer(invocation -> {
+            Thread.sleep(200);
+            return found;
+        });
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
+            List<CompletableFuture<List<PhysicalStoreCandidate>>> searches = Stream.of(1, 2, 3)
+                    .map(i -> CompletableFuture.supplyAsync(
+                            () -> service.findNearby(FOOD_TAGS, 44.4, 26.1), executor))
+                    .toList();
+            searches.forEach(search -> assertEquals(List.of("Gasit"), names(search.join())));
+        }
+
+        verify(overpassClient, times(1)).execute(anyString());
+    }
+
+    private JsonNode supermarket(String name) {
+        return objectMapper.readTree("""
+                {"elements":[{"type":"node","id":1,"lat":44.4,"lon":26.1,
+                 "tags":{"shop":"supermarket","name":"%s"}}]}
+                """.formatted(name));
+    }
+
+    private List<String> names(List<PhysicalStoreCandidate> stores) {
+        return stores.stream().map(PhysicalStoreCandidate::name).toList();
+    }
+
+    private static class FakeShopAreaCache implements ShopAreaCacheService {
+        private final Map<String, List<PhysicalStoreCandidate>> areas = new HashMap<>();
+        private boolean fresh = true;
+        private boolean broken;
+
+        @Override
+        public synchronized Optional<CachedArea> find(MapCell cell, String osmTags, int radiusMeters) {
+            failIfBroken();
+            return Optional.ofNullable(areas.get(cell + osmTags)).map(stores -> new CachedArea(fresh, stores));
+        }
+
+        @Override
+        public synchronized void save(
+                MapCell cell, String osmTags, int radiusMeters, List<PhysicalStoreCandidate> stores) {
+            failIfBroken();
+            areas.put(cell + osmTags, stores);
+        }
+
+        private void failIfBroken() {
+            if (broken) {
+                throw new IllegalStateException("database unavailable");
+            }
+        }
     }
 }
