@@ -129,7 +129,10 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
         ] else if (!_isLoading && error == null && _searchedText.isNotEmpty)
           ListTile(
             title: Text('Nicio sugestie pentru „$_searchedText”.'),
-            subtitle: const Text('Scrie alt cuvânt sau alege o categorie principală.'),
+            subtitle: const Text(
+              'BuyBeacon caută produse din magazine, nu servicii. '
+              'Scrie alt cuvânt sau alege o categorie principală.',
+            ),
           ),
         if (_mainCategories.isNotEmpty) ...[
           _buildHeader('Categorii principale'),
