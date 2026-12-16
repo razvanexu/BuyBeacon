@@ -90,14 +90,13 @@ public class ShoppingListServiceImp implements ShoppingListService {
         if (!itemRepository.existsByIdAndUserId(itemId, userId)) {
             throw new ApiException(ErrorCode.PRODUCT_NOT_FOUND);
         }
-        boolean alreadyChosen = itemRepository.existsByIdAndUserIdAndTargetShopShopId(itemId, userId, shopId);
-        TargetShop newShop = alreadyChosen ? null : targetShopFinder.find(shopId);
+        TargetShop shop = itemRepository.findFirstByUserIdAndTargetShopShopIdOrderById(userId, shopId)
+                .map(ShoppingListItem::getTargetShop)
+                .orElseGet(() -> targetShopFinder.find(shopId));
         return transactionTemplate.execute(status -> {
             lockList(userId);
             ShoppingListItem item = findItem(userId, itemId);
-            if (newShop != null) {
-                item.setTargetShop(newShop);
-            }
+            item.setTargetShop(shop);
             return ShoppingListItemDto.from(itemRepository.save(item));
         });
     }

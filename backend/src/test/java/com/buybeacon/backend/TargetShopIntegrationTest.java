@@ -163,6 +163,43 @@ class TargetShopIntegrationTest {
     }
 
     @Test
+    void manyProductsMovedToTheSameGooglePlacesShopUseOneRequest() throws Exception {
+        when(placesUsageService.tryUse()).thenReturn(true);
+        when(googlePlacesClient.findPlace("ChIJpenny"))
+                .thenReturn(Optional.of(new Place("ChIJpenny", "Penny", 44.457, 26.074)));
+        choose(ana, milk, PENNY).andExpect(status().isOk());
+
+        for (int i = 0; i < 9; i++) {
+            long product = shoppingListService.addItem(ana.getId(), "produs" + (char) ('a' + i)).id();
+            choose(ana, product, PENNY).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.targetShop.name").value("Penny"))
+                    .andExpect(jsonPath("$.targetShop.longitude").value(26.074));
+        }
+
+        reload();
+        getList().andExpect(jsonPath("$[9].targetShop.shopId").value(PENNY));
+        verify(placesUsageService, times(1)).tryUse();
+        verify(googlePlacesClient, times(1)).findPlace("ChIJpenny");
+    }
+
+    @Test
+    void aShopInTheListCanBeChosenAgainAfterItsAreaIsDeleted() throws Exception {
+        choose(ana, milk, MEGA);
+        long bread = shoppingListService.addItem(ana.getId(), "paine").id();
+        reload();
+        jdbcTemplate.update("DELETE FROM cached_shops");
+        jdbcTemplate.update("DELETE FROM shop_area_cache");
+
+        choose(ana, bread, MEGA).andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetShop.name").value("Mega Image"));
+
+        User dan = saveUser("dan@example.com");
+        long butter = shoppingListService.addItem(dan.getId(), "unt").id();
+        choose(dan, butter, MEGA).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SHOP_NOT_FOUND"));
+    }
+
+    @Test
     void aGooglePlacesShopCannotBeChosenWhenGoogleIsNotAvailable() throws Exception {
         choose(ana, milk, MEGA);
         when(placesUsageService.tryUse()).thenReturn(false, true);
