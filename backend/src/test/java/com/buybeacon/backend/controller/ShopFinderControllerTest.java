@@ -61,7 +61,7 @@ class ShopFinderControllerTest {
         );
 
         // 2. Program the mock service
-        when(shopFinderService.findShops(anyList(), any(), any())).thenReturn(mockShopLocations);
+        when(shopFinderService.findShops(anyList(), anyList(), any(), any())).thenReturn(mockShopLocations);
 
         // 3. Create the HTTP request body
         Map<String, List<String>> requestBody = Map.of("products", List.of("lapte"));
@@ -80,7 +80,7 @@ class ShopFinderControllerTest {
     @Test
     void findShops_shouldReturnEmptyList_whenServiceReturnsEmpty() throws Exception {
         //Arrange
-        when(shopFinderService.findShops(anyList(), any(), any())).thenReturn(Collections.emptyList());
+        when(shopFinderService.findShops(anyList(), anyList(), any(), any())).thenReturn(Collections.emptyList());
         Map<String, List<String>> requestBody = Map.of("products", List.of("unknown product"));
 
         //Act & Assert

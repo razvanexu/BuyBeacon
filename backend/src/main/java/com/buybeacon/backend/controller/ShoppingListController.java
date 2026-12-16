@@ -1,6 +1,7 @@
 package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.AddListItemRequestDto;
+import com.buybeacon.backend.dto.SetTargetChainRequestDto;
 import com.buybeacon.backend.dto.SetTargetShopRequestDto;
 import com.buybeacon.backend.dto.ShoppingListItemDto;
 import com.buybeacon.backend.dto.UpdateListItemRequestDto;
@@ -81,6 +82,26 @@ public class ShoppingListController {
     @ApiResponse(responseCode = "404", description = "Product not in the caller's list")
     public ShoppingListItemDto clearTargetShop(@PathVariable long id, Principal principal) {
         return shoppingListService.clearTargetShop(userId(principal), id);
+    }
+
+    @PutMapping("/{id}/target-chain")
+    @Operation(summary = "Choose a store chain for a product",
+            description = "Any shop of the chain will do. Replaces the chosen shop, if there was one.")
+    @ApiResponse(responseCode = "200", description = "Chain chosen")
+    @ApiResponse(responseCode = "400", description = "Missing chain id")
+    @ApiResponse(responseCode = "404", description = "Product not in the caller's list or unknown chain")
+    public ShoppingListItemDto setTargetChain(@PathVariable long id,
+                                              @RequestBody SetTargetChainRequestDto request,
+                                              Principal principal) {
+        return shoppingListService.setTargetChain(userId(principal), id, request.chainId());
+    }
+
+    @DeleteMapping("/{id}/target-chain")
+    @Operation(summary = "Remove the store chain of a product")
+    @ApiResponse(responseCode = "200", description = "No chain chosen any more")
+    @ApiResponse(responseCode = "404", description = "Product not in the caller's list")
+    public ShoppingListItemDto clearTargetChain(@PathVariable long id, Principal principal) {
+        return shoppingListService.clearTargetChain(userId(principal), id);
     }
 
     @DeleteMapping("/{id}")

@@ -94,6 +94,21 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
     }
 
     @Test
+    void onlyTheUnlimitedSearchReturnsMoreShopsThanTheLimit() throws Exception {
+        StringBuilder elements = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            elements.append(i == 0 ? "" : ",").append(
+                    "{\"type\":\"node\",\"id\":%d,\"lat\":44.4%02d,\"lon\":26.1,\"tags\":{\"shop\":\"supermarket\"}}"
+                            .formatted(i, i));
+        }
+        when(overpassClient.execute(anyString()))
+                .thenReturn(objectMapper.readTree("{\"elements\":[" + elements + "]}"));
+
+        assertEquals(10, service.findNearby(FOOD_TAGS, 44.4, 26.1).size());
+        assertEquals(12, service.findAllNearby(FOOD_TAGS, 44.4, 26.1).size());
+    }
+
+    @Test
     void pharmacyTagDoesNotMatchDrugstores() throws Exception {
         when(overpassClient.execute(anyString())).thenReturn(objectMapper.readTree("""
                 {"elements":[

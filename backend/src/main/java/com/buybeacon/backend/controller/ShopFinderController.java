@@ -2,6 +2,8 @@ package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.ProductSearchRequestDto;
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.service.ProductLimitService;
 import com.buybeacon.backend.service.ShopFinderService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,32 +49,37 @@ public class ShopFinderController {
      */
     @PostMapping("/shops/find")
     @Operation(summary = "Find shops carrying the given products",
-            description = "For each product, resolves its crowdsourced category and searches nearby via Google Places. Returns deduplicated shops, each with the subset of requested products it's expected to carry.")
+            description = "For each product, resolves its crowdsourced category and searches nearby via Google Places. Returns deduplicated shops, each with the subset of requested products it's expected to carry. Shops of the requested chains come only from OpenStreetMap.")
     @ApiResponse(responseCode = "200", description = "Shops found (possibly empty list)")
-    @ApiResponse(responseCode = "400", description = "Empty or missing product list")
+    @ApiResponse(responseCode = "400", description = "No products and no chains")
+    @ApiResponse(responseCode = "401", description = "Chains requested without logging in")
     @ApiResponse(responseCode = "403", description = "More products than the caller's limit")
     public ResponseEntity<List<ShopResponseDto>> findShops(@RequestBody ProductSearchRequestDto requestDto,
                                                            Principal principal) {
-        List<String> products = distinctProducts(requestDto);
-        if (products.isEmpty()) {
+        List<String> products = distinctValues(requestDto.products());
+        List<String> chains = distinctValues(requestDto.chains());
+        if (products.isEmpty() && chains.isEmpty()) {
             logger.warn("Received an empty or invalid product search request");
             return ResponseEntity.badRequest().build();
         }
 
-        productLimitService.checkLimit(products.size(), principal != null);
+        if (!chains.isEmpty() && principal == null) {
+            throw new ApiException(ErrorCode.LOGIN_REQUIRED);
+        }
+        productLimitService.checkLimit(products.size() + chains.size(), principal != null);
 
         logger.info("Handling POST request on api/shops/find");
         List<ShopResponseDto> shopLocations = shopFinderService.findShops(
-                products, requestDto.latitude(), requestDto.longitude());
+                products, chains, requestDto.latitude(), requestDto.longitude());
         return ResponseEntity.ok(shopLocations);
     }
 
-    private List<String> distinctProducts(ProductSearchRequestDto request) {
-        if (request == null || request.products() == null) {
+    private List<String> distinctValues(List<String> values) {
+        if (values == null) {
             return List.of();
         }
-        return request.products().stream()
-                .filter(product -> product != null && !product.isBlank())
+        return values.stream()
+                .filter(value -> value != null && !value.isBlank())
                 .distinct()
                 .toList();
     }
