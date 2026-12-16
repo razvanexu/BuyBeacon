@@ -34,8 +34,8 @@ This monorepo has two halves:
 2. The app sends the product list plus its current location to
    `POST /api/shops/find`.
 3. For each product, the backend combines several sources:
-   - **Google Places Nearby Search** by category type (plus a keyword-based
-     fallback for supermarkets, where the type filter misses real shops).
+   - **Google Places API (New)**: Nearby Search with all the place types of the
+     category in one request, plus Text Search for categories that have a keyword.
    - **OpenStreetMap (Overpass)** for small neighbourhood shops Places often
      misses. It's optional: if Overpass is unavailable, the search continues
      with Places alone.

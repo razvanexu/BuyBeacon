@@ -1,9 +1,9 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
-import tools.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Discovers candidate shops for a product using Google Places Nearby Search, based on
@@ -75,14 +76,17 @@ public class WebSearchServiceImp implements WebSearchService {
         }
 
         Map<String, DiscoveredShop> shopsByKey = new LinkedHashMap<>();
-        for (String type : shopTypes.placesTypes()) {
-            for (DiscoveredShop shop : searchNearbyByType(product, type, latitude, longitude)) {
+        List<String> types = shopTypes.placesTypes();
+        if (!types.isEmpty()) {
+            for (DiscoveredShop shop : searchPlaces(
+                    () -> googlePlacesClient.findNearbyPlaces(types, latitude, longitude))) {
                 shopsByKey.putIfAbsent(shop.identityKey(), shop);
             }
         }
 
         for (String keyword : shopTypes.placesKeywords()) {
-            for (DiscoveredShop shop : searchNearbyByKeyword(product, keyword, latitude, longitude)) {
+            for (DiscoveredShop shop : searchPlaces(
+                    () -> googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude))) {
                 shopsByKey.putIfAbsent(shop.identityKey(), shop);
             }
         }
@@ -181,53 +185,15 @@ public class WebSearchServiceImp implements WebSearchService {
         return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    private List<DiscoveredShop> searchNearbyByType(String product, String type, double latitude, double longitude) {
+    private List<DiscoveredShop> searchPlaces(Supplier<List<Place>> search) {
         try {
-            logger.info("Performing Places nearby search for product '{}' with type: {}", product, type);
-            JsonNode response = googlePlacesClient.findNearbyPlaces(type, latitude, longitude);
-            String status = response.path("status").asString();
-
-            if (!"OK".equals(status)) {
-                logger.warn("Places API returned status '{}' for product '{}' (type: {})", status, product, type);
-                return Collections.emptyList();
-            }
-
-            List<DiscoveredShop> shops = new ArrayList<>();
-            for (JsonNode result : response.path("results")) {
-                String name = result.path("name").asString();
-                String placeId = result.path("place_id").asString(null);
-                JsonNode location = result.path("geometry").path("location");
-                shops.add(new DiscoveredShop(name, location.path("lat").asDouble(), location.path("lng").asDouble(), placeId));
-            }
-            return shops;
+            return search.get().stream()
+                    .map(place -> new DiscoveredShop(
+                            place.name(), place.latitude(), place.longitude(), place.id()))
+                    .toList();
         } catch (Exception e) {
-            logger.error("Error querying Places API for product '{}' (type: {})", product, type, e);
-            return Collections.emptyList();
-        }
-    }
-
-    private List<DiscoveredShop> searchNearbyByKeyword(String product, String keyword, double latitude, double longitude) {
-        try {
-            logger.info("Performing Places nearby search for product '{}' with keyword: {}", product, keyword);
-            JsonNode response = googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude);
-            String status = response.path("status").asString();
-
-            if (!"OK".equals(status)) {
-                logger.warn("Places API returned status '{}' for product '{}' (keyword: {})", status, product, keyword);
-                return Collections.emptyList();
-            }
-
-            List<DiscoveredShop> shops = new ArrayList<>();
-            for (JsonNode result : response.path("results")) {
-                String name = result.path("name").asString();
-                String placeId = result.path("place_id").asString(null);
-                JsonNode location = result.path("geometry").path("location");
-                shops.add(new DiscoveredShop(name, location.path("lat").asDouble(), location.path("lng").asDouble(), placeId));
-            }
-            return shops;
-        } catch (Exception e) {
-            logger.error("Error querying Places API for product '{}' (keyword: {})", product, keyword, e);
-            return Collections.emptyList();
+            logger.error("Places search failed", e);
+            return List.of();
         }
     }
 }

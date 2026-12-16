@@ -1,9 +1,8 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.model.ShopTypes;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,8 +32,6 @@ class WebSearchServiceTest {
     private static final ShopTypes GENERIC = new ShopTypes(
             true, List.of("shop=general"), List.of("store"), List.of());
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
     @Mock
     private GooglePlacesClient googlePlacesClient;
 
@@ -56,16 +53,12 @@ class WebSearchServiceTest {
     }
 
     @Test
-    void findShopLocations_shouldUseKnownCategory_whenPresent() throws Exception {
+    void findShopLocations_shouldUseKnownCategory_whenPresent() {
         //ARRANGE
         givenProduct("ciocan", HARDWARE);
-        JsonNode response = objectMapper.readTree(
-                "{\"status\":\"OK\",\"results\":["
-                        + "{\"name\":\"Dedeman\",\"geometry\":{\"location\":{\"lat\":44.4,\"lng\":26.1}}},"
-                        + "{\"name\":\"Leroy Merlin\",\"geometry\":{\"location\":{\"lat\":44.41,\"lng\":26.11}}}"
-                        + "]}"
-        );
-        when(googlePlacesClient.findNearbyPlaces("hardware_store", 44.4, 26.1)).thenReturn(response);
+        when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), 44.4, 26.1)).thenReturn(List.of(
+                new Place("1", "Dedeman", 44.4, 26.1),
+                new Place("2", "Leroy Merlin", 44.41, 26.11)));
 
         //ACT
         List<DiscoveredShop> result = webSearchService.findShopLocations("ciocan", 44.4, 26.1);
@@ -78,22 +71,20 @@ class WebSearchServiceTest {
         assertEquals(26.1, result.get(0).longitude());
         assertEquals("Leroy Merlin", result.get(1).name());
 
-        verify(googlePlacesClient).findNearbyPlaces("hardware_store", 44.4, 26.1);
+        verify(googlePlacesClient).findNearbyPlaces(List.of("hardware_store"), 44.4, 26.1);
     }
 
     @Test
-    void findShopLocations_shouldFallbackToGenericStore_whenCategoryUnknown() throws Exception {
+    void findShopLocations_shouldFallbackToGenericStore_whenCategoryUnknown() {
         //ARRANGE
         when(productCategoryService.findTaxonomyId("unobtainium")).thenReturn(Optional.empty());
         when(taxonomyService.resolveShopTypes("na")).thenReturn(GENERIC);
-        JsonNode response = objectMapper.readTree("{\"status\":\"OK\",\"results\":[]}");
-        when(googlePlacesClient.findNearbyPlaces("store", 44.4, 26.1)).thenReturn(response);
 
         //ACT
         webSearchService.findShopLocations("unobtainium", 44.4, 26.1);
 
         //ASSERT
-        verify(googlePlacesClient).findNearbyPlaces("store", 44.4, 26.1);
+        verify(googlePlacesClient).findNearbyPlaces(List.of("store"), 44.4, 26.1);
     }
 
     @Test
@@ -104,31 +95,22 @@ class WebSearchServiceTest {
         //ASSERT
         assertNotNull(result);
         assertTrue(result.isEmpty());
-        verify(googlePlacesClient, never()).findNearbyPlaces(anyString(), anyDouble(), anyDouble());
+        verify(googlePlacesClient, never()).findNearbyPlaces(anyList(), anyDouble(), anyDouble());
         verify(productCategoryService, never()).findTaxonomyId(anyString());
     }
 
     @Test
-    void findShopLocations_shouldQueryEveryMappedTypeAndKeyword_andMergeDedupedResults() throws Exception {
+    void findShopLocations_shouldQueryAllTypesTogetherAndEveryKeyword_andMergeDedupedResults() {
         givenProduct("bere", new ShopTypes(
                 true, List.of("shop=alcohol"), List.of("liquor_store", "supermarket"), List.of("bauturi")));
-        when(googlePlacesClient.findNearbyPlaces("liquor_store", 44.4, 26.1)).thenReturn(objectMapper.readTree("""
-                {"status":"OK","results":[
-                  {"name":"Kaufland","place_id":"1","geometry":{"location":{"lat":44.4,"lng":26.1}}},
-                  {"name":"Mega Image","place_id":"2","geometry":{"location":{"lat":44.41,"lng":26.11}}}
-                ]}
-                """));
-        when(googlePlacesClient.findNearbyPlaces("supermarket", 44.4, 26.1)).thenReturn(objectMapper.readTree("""
-                {"status":"OK","results":[
-                  {"name":"Mega Image","place_id":"2","geometry":{"location":{"lat":44.41,"lng":26.11}}},
-                  {"name":"Mega Image","place_id":"3","geometry":{"location":{"lat":44.43,"lng":26.13}}}
-                ]}
-                """));
-        when(googlePlacesClient.findNearbyPlacesByKeyword("bauturi", 44.4, 26.1)).thenReturn(objectMapper.readTree("""
-                {"status":"OK","results":[
-                  {"name":"Penny","place_id":"4","geometry":{"location":{"lat":44.42,"lng":26.12}}}
-                ]}
-                """));
+        when(googlePlacesClient.findNearbyPlaces(List.of("liquor_store", "supermarket"), 44.4, 26.1))
+                .thenReturn(List.of(
+                        new Place("1", "Kaufland", 44.4, 26.1),
+                        new Place("2", "Mega Image", 44.41, 26.11),
+                        new Place("3", "Mega Image", 44.43, 26.13)));
+        when(googlePlacesClient.findNearbyPlacesByKeyword("bauturi", 44.4, 26.1)).thenReturn(List.of(
+                new Place("2", "Mega Image", 44.41, 26.11),
+                new Place("4", "Penny", 44.42, 26.12)));
 
         List<DiscoveredShop> result = webSearchService.findShopLocations("bere", 44.4, 26.1);
 
@@ -148,40 +130,45 @@ class WebSearchServiceTest {
     }
 
     @Test
-    void findShopLocations_shouldReturnEmptyList_whenZeroResults() throws Exception {
-        //ARRANGE
-        givenProduct("lapte", FOOD);
-        JsonNode response = objectMapper.readTree("{\"status\":\"ZERO_RESULTS\",\"results\":[]}");
-        when(googlePlacesClient.findNearbyPlaces(anyString(), anyDouble(), anyDouble())).thenReturn(response);
+    void findShopLocations_shouldOnlySearchByKeyword_whenCategoryHasNoPlacesTypes() {
+        givenProduct("caiet", new ShopTypes(
+                true, List.of("shop=stationery"), List.of(), List.of("papetarie")));
 
-        //ACT
-        List<DiscoveredShop> result = webSearchService.findShopLocations("lapte", 44.4, 26.1);
+        webSearchService.findShopLocations("caiet", 44.4, 26.1);
 
-        //ASSERT
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
+        verify(googlePlacesClient).findNearbyPlacesByKeyword("papetarie", 44.4, 26.1);
+        verifyNoMoreInteractions(googlePlacesClient);
     }
 
     @Test
-    void findShopLocations_shouldReturnEmptyList_whenApiErrorStatus() throws Exception {
-        //ARRANGE
+    void findShopLocations_shouldReturnEmptyList_whenZeroResults() {
         givenProduct("lapte", FOOD);
-        JsonNode response = objectMapper.readTree("{\"status\":\"REQUEST_DENIED\"}");
-        when(googlePlacesClient.findNearbyPlaces(anyString(), anyDouble(), anyDouble())).thenReturn(response);
 
-        //ACT
+        assertTrue(webSearchService.findShopLocations("lapte", 44.4, 26.1).isEmpty());
+    }
+
+    @Test
+    void findShopLocations_shouldKeepTheOtherSources_whenOneRequestFails() {
+        givenProduct("lapte", FOOD);
+        when(googlePlacesClient.findNearbyPlaces(List.of("supermarket"), 44.4, 26.1))
+                .thenThrow(new RuntimeException("403 Forbidden"));
+        when(googlePlacesClient.findNearbyPlacesByKeyword("supermarket", 44.4, 26.1))
+                .thenReturn(List.of(new Place("1", "Penny", 44.42, 26.12)));
+        when(physicalStoreDiscoveryService.findNearby(List.of("shop=supermarket"), 44.4, 26.1)).thenReturn(List.of(
+                new PhysicalStoreCandidate("osm:node:1", "Alimentara", 44.401, 26.101,
+                        "supermarket", "openstreetmap")));
+
         List<DiscoveredShop> result = webSearchService.findShopLocations("lapte", 44.4, 26.1);
 
-        //ASSERT
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
+        assertEquals(List.of("place:1", "osm:node:1"),
+                result.stream().map(DiscoveredShop::identityKey).toList());
     }
 
     @Test
     void findShopLocations_shouldReturnEmptyList_whenFindNearbyPlacesThrows() {
         //ARRANGE
         givenProduct("lapte", FOOD);
-        when(googlePlacesClient.findNearbyPlaces(anyString(), anyDouble(), anyDouble()))
+        when(googlePlacesClient.findNearbyPlaces(anyList(), anyDouble(), anyDouble()))
                 .thenThrow(new RuntimeException("Network Error"));
 
         //ACT
@@ -204,14 +191,12 @@ class WebSearchServiceTest {
         assertNotNull(resultsForBlank);
         assertTrue(resultsForBlank.isEmpty());
 
-        verify(googlePlacesClient, never()).findNearbyPlaces(anyString(), anyDouble(), anyDouble());
+        verify(googlePlacesClient, never()).findNearbyPlaces(anyList(), anyDouble(), anyDouble());
     }
 
     @Test
-    void findShopLocations_shouldIncludeSmallPhysicalStoresFromOpenStreetMap() throws Exception {
+    void findShopLocations_shouldIncludeSmallPhysicalStoresFromOpenStreetMap() {
         givenProduct("cuie", HARDWARE);
-        when(googlePlacesClient.findNearbyPlaces("hardware_store", 44.4, 26.1))
-                .thenReturn(objectMapper.readTree("{\"status\":\"ZERO_RESULTS\",\"results\":[]}"));
         when(physicalStoreDiscoveryService.findNearby(List.of("shop=hardware"), 44.4, 26.1)).thenReturn(List.of(
                 new PhysicalStoreCandidate("osm:node:42", "Feroneria din cartier", 44.401, 26.101,
                         "hardware", "openstreetmap")
@@ -227,14 +212,10 @@ class WebSearchServiceTest {
     }
 
     @Test
-    void findShopLocations_shouldDeduplicateSameBranchAcrossPlacesAndOpenStreetMap() throws Exception {
+    void findShopLocations_shouldDeduplicateSameBranchAcrossPlacesAndOpenStreetMap() {
         givenProduct("cuie", HARDWARE);
-        when(googlePlacesClient.findNearbyPlaces("hardware_store", 44.4, 26.1)).thenReturn(objectMapper.readTree("""
-                {"status":"OK","results":[
-                  {"name":"Feroneria Centrală","place_id":"google-1",
-                   "geometry":{"location":{"lat":44.401,"lng":26.101}}}
-                ]}
-                """));
+        when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), 44.4, 26.1))
+                .thenReturn(List.of(new Place("google-1", "Feroneria Centrală", 44.401, 26.101)));
         when(physicalStoreDiscoveryService.findNearby(List.of("shop=hardware"), 44.4, 26.1)).thenReturn(List.of(
                 new PhysicalStoreCandidate("osm:node:42", "Feroneria Centrală", 44.40102, 26.10102,
                         "hardware", "openstreetmap")
@@ -247,16 +228,10 @@ class WebSearchServiceTest {
     }
 
     @Test
-    void findShopLocations_shouldDeduplicateSameBranch_whenSourcesSpellTheNameDifferently() throws Exception {
+    void findShopLocations_shouldDeduplicateSameBranch_whenSourcesSpellTheNameDifferently() {
         givenProduct("paine", FOOD);
-        when(googlePlacesClient.findNearbyPlaces(anyString(), anyDouble(), anyDouble())).thenReturn(objectMapper.readTree("""
-                {"status":"OK","results":[
-                  {"name":"SuperMercato - Magazin Italian Banu Manta","place_id":"google-1",
-                   "geometry":{"location":{"lat":44.4525542,"lng":26.0722544}}}
-                ]}
-                """));
-        when(googlePlacesClient.findNearbyPlacesByKeyword(anyString(), anyDouble(), anyDouble()))
-                .thenReturn(objectMapper.readTree("{\"status\":\"ZERO_RESULTS\",\"results\":[]}"));
+        when(googlePlacesClient.findNearbyPlaces(List.of("supermarket"), 44.456, 26.073)).thenReturn(List.of(
+                new Place("google-1", "SuperMercato - Magazin Italian Banu Manta", 44.4525542, 26.0722544)));
         when(physicalStoreDiscoveryService.findNearby(List.of("shop=supermarket"), 44.456, 26.073)).thenReturn(List.of(
                 new PhysicalStoreCandidate("osm:node:1", "SuperMercato", 44.4525, 26.0723,
                         "supermarket", "openstreetmap")
