@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
+import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,11 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
     }
 
     @Override
+    public Optional<ExactCategory> findExactCategory(String product) {
+        return findTaxonomyId(product).flatMap(taxonomyService::findExactCategory);
+    }
+
+    @Override
     public ShopTypes findShopTypes(String product) {
         return taxonomyService.resolveShopTypes(
                 findTaxonomyId(product).orElse(PlacesCategory.STORE.getTaxonomyId()));
@@ -44,13 +50,26 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     @Override
     public void saveCategory(String product, String categoryCode) {
-        if (product == null || product.isBlank()) {
-            throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
-        }
+        requireName(product);
         PlacesCategory category = PlacesCategory.fromCode(categoryCode)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY,
                         "Unknown category code: " + categoryCode));
         productCategoryStore.save(ProductNames.normalize(product), category.getTaxonomyId());
+    }
+
+    @Override
+    public void saveExactCategory(String product, String categoryId) {
+        requireName(product);
+        taxonomyService.findExactCategory(categoryId)
+                .filter(category -> taxonomyService.resolveShopTypes(category.id()).searchable())
+                .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY));
+        productCategoryStore.save(ProductNames.normalize(product), categoryId);
+    }
+
+    private void requireName(String product) {
+        if (product == null || product.isBlank()) {
+            throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
+        }
     }
 
     @Override

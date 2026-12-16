@@ -63,6 +63,8 @@ This monorepo has two halves:
 | POST   | `/api/me/list`                | Add a product to the account's list       |
 | PUT    | `/api/me/list/{id}`           | Rename a product or mark it as bought     |
 | DELETE | `/api/me/list/{id}`           | Remove a product from the account's list  |
+| GET    | `/api/taxonomy/search?q=`     | Suggest exact categories for a product    |
+| GET    | `/api/taxonomy/main-categories` | Main categories, if no suggestion fits  |
 | GET    | `/api/admin/users`            | List the accounts, admins only            |
 | PUT    | `/api/admin/users/{id}`       | Change a role, disable or enable, admins  |
 | GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |

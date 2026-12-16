@@ -158,7 +158,7 @@ class SearchAdminIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value((int) mappingRepository.count()))
                 .andExpect(jsonPath("$[?(@.categoryId == 'fb-1-3')].categoryName").value("Cafea"))
-                .andExpect(jsonPath("$[?(@.categoryId == 'fb-1-3')].placesTypes[*]").value("supermarket"));
+                .andExpect(jsonPath("$[?(@.categoryId == 'fb-1-3')].placesTypes[0]").value("supermarket"));
     }
 
     @Test

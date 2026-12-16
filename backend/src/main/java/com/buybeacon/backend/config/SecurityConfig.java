@@ -34,8 +34,8 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/auth/**", "/api/shops/find", "/api/products/**", "/api/limits",
-                                "/api/debug/log")
+                        .requestMatchers("/api/auth/**", "/api/shops/find", "/api/products/**", "/api/taxonomy/**",
+                                "/api/limits", "/api/debug/log")
                         .permitAll()
                         .requestMatchers("/api/admin/**").hasRole(UserRole.ADMIN.name())
                         .requestMatchers("/api/**").authenticated()
