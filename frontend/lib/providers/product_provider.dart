@@ -5,6 +5,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
@@ -172,9 +173,12 @@ class ProductProvider extends ChangeNotifier {
     onProductsChanged?.call();
   }
 
-  Future<void> addProduct(String name) async {
+  Future<void> addProduct(
+    String name, {
+    StoreChoice store = const StoreChoice.anywhere(),
+  }) async {
     final product = Product(name: _validName(name));
-    await _changeList(() => _productRepository.addProduct(product));
+    await _changeList(() => _productRepository.addProduct(product, store: store));
   }
 
   String _validName(String name) {
@@ -194,7 +198,7 @@ class ProductProvider extends ChangeNotifier {
     final version = _listVersion;
     try {
       await change();
-    } on ApiException {
+    } catch (_) {
       await _reload(version);
       rethrow;
     }
@@ -241,9 +245,13 @@ class ProductProvider extends ChangeNotifier {
 
   /// Submits a category for a previously-uncategorized product, then adds it
   /// via the normal [addProduct] flow.
-  Future<void> addProductWithCategory(String name, String categoryId) async {
+  Future<void> addProductWithCategory(
+    String name,
+    String categoryId, {
+    StoreChoice store = const StoreChoice.anywhere(),
+  }) async {
     await _productRepository.saveProductCategory(name, categoryId);
-    await addProduct(name);
+    await addProduct(name, store: store);
   }
 
   Future<void> chooseCategory(String name, String categoryId) async {
@@ -251,12 +259,8 @@ class ProductProvider extends ChangeNotifier {
     onProductsChanged?.call();
   }
 
-  Future<void> setTargetShop(int id, String? shopId) {
-    return _changeList(() => _productRepository.setTargetShop(id, shopId));
-  }
-
-  Future<void> setTargetChain(int id, String? chainId) {
-    return _changeList(() => _productRepository.setTargetChain(id, chainId));
+  Future<void> moveProducts(List<Product> products, StoreChoice store) {
+    return _changeList(() => _productRepository.moveProducts(products, store));
   }
 
   Future<List<StoreChain>> getChains() => _productRepository.getChains();

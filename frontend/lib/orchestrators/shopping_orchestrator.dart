@@ -137,6 +137,16 @@ class ShoppingOrchestrator {
         longitude: location.longitude,
       );
     }
+    return _closestFirst(shops, location);
+  }
+
+  Future<List<NearbyShop>> knownShops() async {
+    if (_state.shopLocations.isEmpty) return [];
+    final location = await _recentLocation();
+    return location == null ? [] : _closestFirst(_state.shopLocations, location);
+  }
+
+  List<NearbyShop> _closestFirst(List<ShopLocation> shops, AppLocation location) {
     final position = LatLng(location.latitude, location.longitude);
     return shops
         .map(

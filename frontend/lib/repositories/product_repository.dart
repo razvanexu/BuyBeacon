@@ -5,6 +5,7 @@ import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
@@ -12,6 +13,7 @@ import 'package:buy_beacon/services/database_service.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/store_choice_exceptions.dart';
 
 class ProductRepository {
   final DatabaseService _databaseService;
@@ -44,7 +46,10 @@ class ProductRepository {
         : _databaseService.getAccountProducts(owner);
   }
 
-  Future<void> addProduct(Product product) async {
+  Future<void> addProduct(
+    Product product, {
+    StoreChoice store = const StoreChoice.anywhere(),
+  }) async {
     if (_sessionService?.listOwner == null) {
       final products = await _databaseService.getProducts();
       final name = _nameKey(product.name);
@@ -55,15 +60,24 @@ class ProductRepository {
       await _databaseService.addProduct(product);
       return;
     }
-    await _withAccount((token, owner) async {
-      try {
-        final added = await _accountListApiService.addProduct(token, product.name);
+    var isAdded = false;
+    try {
+      await _withAccount((token, owner) async {
+        final Product added;
+        try {
+          added = await _accountListApiService.addProduct(token, product.name);
+        } on ApiException catch (e) {
+          if (e.code == ApiException.productAlreadyInList) await _download(token, owner);
+          rethrow;
+        }
+        isAdded = true;
         if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, added);
-      } on ApiException catch (e) {
-        if (e.code == ApiException.productAlreadyInList) await _download(token, owner);
-        rethrow;
-      }
-    });
+        if (!store.isAnywhere) await _setStore(token, owner, added, store);
+      });
+    } catch (e) {
+      if (isAdded) throw ProductAddedWithoutStoreException(e);
+      rethrow;
+    }
   }
 
   Future<void> checkGuestLimit() async {
@@ -94,12 +108,23 @@ class ProductRepository {
     });
   }
 
-  Future<void> setTargetShop(int id, String? shopId) {
-    return _updateProduct((token) => _accountListApiService.setTargetShop(token, id, shopId));
-  }
-
-  Future<void> setTargetChain(int id, String? chainId) {
-    return _updateProduct((token) => _accountListApiService.setTargetChain(token, id, chainId));
+  Future<void> moveProducts(List<Product> products, StoreChoice store) async {
+    var moved = 0;
+    ApiException? missing;
+    for (final product in products) {
+      try {
+        await _withAccount((token, owner) => _setStore(token, owner, product, store));
+        moved++;
+      } catch (e) {
+        if (e is ApiException && e.code == ApiException.productNotFound) {
+          missing = e;
+          continue;
+        }
+        if (moved == 0) rethrow;
+        throw ProductsPartlyMovedException(moved, products.length, e);
+      }
+    }
+    if (moved == 0 && missing != null) throw missing;
   }
 
   Future<List<StoreChain>> getChains() async {
@@ -111,16 +136,18 @@ class ProductRepository {
     return _chains;
   }
 
-  Future<void> _updateProduct(Future<Product> Function(String token) update) {
-    return _withAccount((token, owner) async {
-      try {
-        final updated = await update(token);
-        if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, updated);
-      } on ApiException catch (e) {
-        if (e.code == ApiException.productNotFound) await _download(token, owner);
-        rethrow;
-      }
-    });
+  Future<void> _setStore(String token, String owner, Product product, StoreChoice store) async {
+    final id = product.id!;
+    final usesChain = store.isChain || (store.isAnywhere && product.targetChain != null);
+    try {
+      final updated = usesChain
+          ? await _accountListApiService.setTargetChain(token, id, store.chainId)
+          : await _accountListApiService.setTargetShop(token, id, store.shopId);
+      if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, updated);
+    } on ApiException catch (e) {
+      if (e.code == ApiException.productNotFound) await _download(token, owner);
+      rethrow;
+    }
   }
 
   Future<List<Product>> getGuestProducts() => _databaseService.getProducts();

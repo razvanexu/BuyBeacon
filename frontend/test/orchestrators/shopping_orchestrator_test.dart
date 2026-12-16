@@ -7,6 +7,7 @@ import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -533,6 +534,24 @@ void main() {
       verifyNoSearch();
     });
 
+    test('known shops are listed without a new search, closest first', () async {
+      expect(await orchestrator.knownShops(), isEmpty);
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) async => [shop('far', 44.48, ['cafea']), shop('near', 44.461, ['cafea'])]);
+      await load([coffee]);
+      clearInteractions(mockProductRepository);
+
+      final known = await orchestrator.knownShops();
+
+      expect(known.map((nearby) => nearby.shop.name), ['near', 'far']);
+      verifyNoSearch();
+    });
+
     test('changing one searches for other shops', () async {
       await load([milk]);
       when(
@@ -727,7 +746,10 @@ class CustomMockProductProvider extends Mock implements ProductProvider {
   }
 
   @override
-  Future<void> addProduct(String name) async {
+  Future<void> addProduct(
+    String name, {
+    StoreChoice store = const StoreChoice.anywhere(),
+  }) async {
     /* Mock if needed */
   }
 

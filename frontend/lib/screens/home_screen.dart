@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
@@ -13,9 +14,12 @@ import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
+import 'package:buy_beacon/widgets/add_product_dialog.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
@@ -36,6 +40,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
+
+  Set<int> _selectedIds = {};
 
   StreamSubscription? _orchestratorSubscription;
   LocationService? _locationService;
@@ -93,9 +99,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     log('--- _handleStateChange ---');
     log('Received state: hasConnectionError = ${state.hasConnectionError}');
     if (state.hasConnectionError) {
-      log(
-        'Condition state.hasConnectionError is TRUE. Calling _showConnectionErrorSnackbar...',
-      );
+      log('Condition state.hasConnectionError is TRUE. Calling _showConnectionErrorSnackbar...');
       _showConnectionErrorSnackbar();
       log('Condition state.hasConnectionError is FALSE.');
     }
@@ -125,25 +129,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final orchestrator = Provider.of<ShoppingOrchestrator>(context, listen: false);
+    final selected = context
+        .watch<ProductProvider>()
+        .products
+        .where((product) => _selectedIds.contains(product.id))
+        .toList();
+    final isSelecting = selected.isNotEmpty;
 
-    return ScaffoldMessenger(
+    final screen = ScaffoldMessenger(
       key: _scaffoldMessengerKey,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('BuyBeacon'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.map),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const MapScreen()),
-                );
-              },
-            ),
-            const AccountButton(),
-            const StopAppButton(),
-          ],
+          leading: isSelecting
+              ? IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Renunță',
+                  onPressed: _clearSelection,
+                )
+              : null,
+          title: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+          actions: isSelecting
+              ? [
+                  IconButton(
+                    icon: const Icon(Icons.drive_file_move_outline),
+                    tooltip: 'Mută la un magazin',
+                    onPressed: () => _chooseStore(selected),
+                  ),
+                ]
+              : [
+                  IconButton(
+                    icon: const Icon(Icons.map),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const MapScreen()),
+                      );
+                    },
+                  ),
+                  const AccountButton(),
+                  const StopAppButton(),
+                ],
           //progress indicator
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(4.0),
@@ -152,9 +177,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               initialData: orchestrator.currentState,
               builder: (context, snapshot) {
                 final isLoading = snapshot.data?.isLoading ?? false;
-                return isLoading
-                    ? const LinearProgressIndicator()
-                    : const SizedBox.shrink();
+                return isLoading ? const LinearProgressIndicator() : const SizedBox.shrink();
               },
             ),
           ),
@@ -163,8 +186,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           children: [
             const GuestListPrompt(),
             const SessionExpiredBanner(),
-            if (_locationService?.needsPowerManagerPrompt == true &&
-                !_powerManagerBannerDismissed)
+            if (_locationService?.needsPowerManagerPrompt == true && !_powerManagerBannerDismissed)
               _buildPowerManagerBanner(),
             _buildProductInput(),
             const GuestLimitNotice(),
@@ -173,6 +195,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+    return PopScope(
+      canPop: !isSelecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clearSelection();
+      },
+      child: screen,
+    );
+  }
+
+  void _clearSelection() => setState(() => _selectedIds = {});
+
+  void _toggleSelection(Product product) {
+    final id = product.id!;
+    setState(() {
+      _selectedIds = _selectedIds.contains(id)
+          ? _selectedIds.difference({id})
+          : {..._selectedIds, id};
+    });
   }
 
   Widget _buildPowerManagerBanner() {
@@ -216,12 +256,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
             ),
           ),
-          const SizedBox(width: 16.0),
+          if (context.watch<SessionService>().isLoggedIn)
+            IconButton(
+              icon: const Icon(Icons.add_business_outlined),
+              tooltip: 'Adaugă la un magazin',
+              onPressed: _isAdding ? null : _addToChosenStore,
+            )
+          else
+            const SizedBox(width: 16.0),
           ElevatedButton(
-            onPressed: _isAdding ? null : _addProduct,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16.0),
-            ),
+            onPressed: _isAdding ? null : () => _addProduct(),
+            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16.0)),
             child: const Icon(Icons.add),
           ),
         ],
@@ -237,67 +282,96 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (!provider.isInitialized) {
           return const Expanded(child: Center(child: CircularProgressIndicator()));
         } else if (provider.products.isEmpty) {
-          return const Expanded(
-            child: Center(child: Text('Lista ta de cumpărături este goală.')),
-          );
+          return const Expanded(child: Center(child: Text('Lista ta de cumpărături este goală.')));
         }
         final orchestrator = context.read<ShoppingOrchestrator>();
         return Expanded(
           child: StreamBuilder<ShoppingState>(
             stream: orchestrator.onStateChanged,
             initialData: orchestrator.currentState,
-            builder: (context, snapshot) => ListView.builder(
-              itemCount: provider.products.length,
-              itemBuilder: (context, index) {
-                final product = provider.products[index];
-                return _buildProduct(
-                  product,
-                  needsCategory:
-                      product.targetShop == null &&
-                      product.targetChain == null &&
-                      (snapshot.data?.needsCategory(product.name) ?? false),
-                );
-              },
-            ),
+            builder: (context, snapshot) {
+              final groups = groupByStore(provider.products);
+              final isSelecting = provider.products.any(
+                (product) => _selectedIds.contains(product.id),
+              );
+              final hasStores = groups.keys.any((store) => !store.isAnywhere);
+              return ListView(
+                children: [
+                  for (final MapEntry(key: store, value: products) in groups.entries) ...[
+                    if (hasStores) _buildStoreHeader(store),
+                    for (final product in products)
+                      _buildProduct(
+                        product,
+                        isSelecting: isSelecting,
+                        needsCategory:
+                            store.isAnywhere &&
+                            (snapshot.data?.needsCategory(product.name) ?? false),
+                      ),
+                  ],
+                ],
+              );
+            },
           ),
         );
       },
     );
   }
 
-  Widget _buildProduct(Product product, {required bool needsCategory}) {
-    final target = product.targetShop;
-    final chain = product.targetChain;
-    final hasTarget = target != null || chain != null;
+  Widget _buildStoreHeader(StoreChoice store) {
+    final theme = Theme.of(context);
     return ListTile(
+      key: ValueKey(store),
+      tileColor: theme.colorScheme.surfaceContainerHighest,
+      leading: Icon(store.isAnywhere ? Icons.location_on_outlined : Icons.storefront),
+      title: Text(store.label, style: theme.textTheme.titleMedium),
+      trailing: IconButton(
+        icon: const Icon(Icons.add),
+        tooltip: 'Adaugă la ${store.label}',
+        onPressed: () => _addToStore(store),
+      ),
+    );
+  }
+
+  Widget _buildProduct(Product product, {required bool isSelecting, required bool needsCategory}) {
+    final isSelected = _selectedIds.contains(product.id);
+    return ListTile(
+      leading: isSelecting
+          ? Icon(isSelected ? Icons.check_box : Icons.check_box_outline_blank)
+          : null,
+      selected: isSelected,
       title: Text(product.name),
       subtitle: needsCategory
           ? Text(
               'Alege categoria ca să căutăm magazine',
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             )
-          : target != null
-          ? Text('Doar la ${target.name}')
-          : chain != null
-          ? Text('La orice ${chain.name}')
           : null,
-      onTap: needsCategory ? () => _chooseCategory(product.name) : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!needsCategory)
-            IconButton(
-              icon: Icon(hasTarget ? Icons.storefront : Icons.storefront_outlined),
-              tooltip: 'Alege magazinul',
-              onPressed: () => _chooseTargetShop(product),
+      onTap: isSelecting
+          ? () => _toggleSelection(product)
+          : needsCategory
+          ? () => _chooseCategory(product.name)
+          : null,
+      onLongPress: () {
+        if (_requireAccount()) _toggleSelection(product);
+      },
+      trailing: isSelecting
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!needsCategory)
+                  IconButton(
+                    icon: const Icon(Icons.storefront_outlined),
+                    tooltip: 'Alege magazinul',
+                    onPressed: () => _chooseStore([product]),
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  tooltip: 'Șterge',
+                  onPressed: () => _deleteProduct(product.id!),
+                ),
+              ],
             ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
-            tooltip: 'Șterge',
-            onPressed: () => _deleteProduct(product.id!),
-          ),
-        ],
-      ),
     );
   }
 
@@ -324,16 +398,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _addProduct() async {
+  Future<void> _addProduct([StoreChoice store = const StoreChoice.anywhere()]) async {
     if (_isAdding) return;
     setState(() => _isAdding = true);
     final name = _textController.text;
     try {
-      if (!await _saveProduct(name)) return;
+      if (!await _saveProduct(name, store)) return;
       if (mounted && _textController.text == name) _textController.clear();
       _showMessage('Produsul a fost adăugat.');
     } catch (e, s) {
       log('Could not add the product.', name: 'HomeScreen', error: e, stackTrace: s);
+      if (e is ProductAddedWithoutStoreException && mounted && _textController.text == name) {
+        _textController.clear();
+      }
       _showMessage(
         errorMessage(e),
         action: e is GuestLimitException
@@ -345,17 +422,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _saveProduct(String name) async {
+  Future<void> _addToChosenStore() async {
+    final store = await Navigator.push<StoreChoice>(
+      context,
+      MaterialPageRoute(builder: (_) => const TargetShopScreen()),
+    );
+    if (store == null || !mounted) return;
+    if (_textController.text.trim().isEmpty) {
+      await _addToStore(store);
+    } else {
+      await _addProduct(store);
+    }
+  }
+
+  Future<void> _addToStore(StoreChoice store) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => AddProductDialog(
+        store: store.label,
+        onAdd: (name) async {
+          try {
+            if (!await _saveProduct(name, store)) return false;
+            _showMessage('Produsul a fost adăugat.');
+          } on ProductAddedWithoutStoreException catch (e) {
+            _showMessage(errorMessage(e));
+          }
+          return true;
+        },
+      ),
+    );
+  }
+
+  Future<bool> _saveProduct(String name, StoreChoice store) async {
     final provider = context.read<ProductProvider>();
     final category = await provider.lookupCategory(name);
     if (category.isChosen) {
-      await provider.addProduct(name);
+      await provider.addProduct(name, store: store);
       return true;
     }
     if (!mounted) return false;
     final selected = await _pickCategory(name);
     if (selected == null) return false;
-    await provider.addProductWithCategory(name, selected.id);
+    await provider.addProductWithCategory(name, selected.id, store: store);
     return true;
   }
 
@@ -372,31 +480,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _chooseTargetShop(Product product) async {
-    if (!context.read<SessionService>().isLoggedIn) {
-      _showMessage(
-        'Conectează-te ca să alegi un magazin pentru un produs.',
-        action: SnackBarAction(label: 'Conectare', onPressed: _openLogin),
-      );
-      return;
-    }
-    final provider = context.read<ProductProvider>();
-    final choice = await Navigator.push<TargetShopChoice>(
-      context,
-      MaterialPageRoute(builder: (_) => TargetShopScreen(product: product)),
+  bool _requireAccount() {
+    if (context.read<SessionService>().isLoggedIn) return true;
+    _showMessage(
+      'Conectează-te ca să alegi un magazin pentru un produs.',
+      action: SnackBarAction(label: 'Conectare', onPressed: _openLogin),
     );
-    if (choice == null) return;
+    return false;
+  }
+
+  Future<void> _chooseStore(List<Product> products) async {
+    if (!_requireAccount()) return;
+    final provider = context.read<ProductProvider>();
+    final store = await Navigator.push<StoreChoice>(
+      context,
+      MaterialPageRoute(builder: (_) => TargetShopScreen(products: products)),
+    );
+    if (store == null) return;
+    if (mounted) _clearSelection();
     try {
-      if (choice.chainId != null || (choice.shopId == null && product.targetChain != null)) {
-        await provider.setTargetChain(product.id!, choice.chainId);
-      } else {
-        await provider.setTargetShop(product.id!, choice.shopId);
-      }
-      _showMessage(switch (choice) {
-        (chainId: _?, shopId: _) => 'Lanțul a fost ales.',
-        (chainId: _, shopId: _?) => 'Magazinul a fost ales.',
-        _ => 'Căutăm din nou în toate magazinele.',
-      });
+      await provider.moveProducts(products, store);
+      _showMessage(
+        store.isAnywhere
+            ? 'Căutăm din nou în toate magazinele.'
+            : store.isChain
+            ? 'Lanțul a fost ales.'
+            : 'Magazinul a fost ales.',
+      );
     } catch (e, s) {
       log('Could not save the chosen shop.', name: 'HomeScreen', error: e, stackTrace: s);
       _showMessage(errorMessage(e));
