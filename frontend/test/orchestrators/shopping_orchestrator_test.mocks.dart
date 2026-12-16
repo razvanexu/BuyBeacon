@@ -86,6 +86,15 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
+  _i4.Future<void> setTargetShop(int? id, String? shopId) =>
+      (super.noSuchMethod(
+            Invocation.method(#setTargetShop, [id, shopId]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
   _i4.Future<List<_i5.Product>> getGuestProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getGuestProducts, []),

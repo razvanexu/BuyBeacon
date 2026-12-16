@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
+import 'package:buy_beacon/services/location_unavailable_exception.dart';
 import 'package:buy_beacon/utils/product_count.dart';
 import 'package:http/http.dart' as http;
 
@@ -14,6 +15,7 @@ String errorMessage(Object error) {
     GuestLimitException(:final maxProducts) =>
       'Fără cont poți avea cel mult ${productCount(maxProducts)}. '
           'Conectează-te ca să adaugi mai multe.',
+    LocationUnavailableException() => 'Nu știm încă unde ești. Încearcă din nou.',
     TimeoutException() => 'Serverul nu răspunde. Încearcă din nou.',
     SocketException() ||
     http.ClientException() => 'Nu s-a putut face legătura cu serverul. Verifică internetul.',
@@ -36,6 +38,8 @@ String _messageForCode(String? code) {
     ApiException.productAlreadyInList => 'Produsul este deja în listă.',
     ApiException.productNotFound => 'Produsul nu mai este în listă.',
     ApiException.productNameRequired => 'Scrie numele produsului.',
+    'SHOP_DETAILS_UNAVAILABLE' => 'Magazinul nu poate fi salvat acum. Încearcă mai târziu.',
+    'SHOP_NOT_FOUND' => 'Magazinul nu mai poate fi ales. Alege altul.',
     'UNKNOWN_CATEGORY' => 'Alege altă categorie.',
     'PRODUCT_NAME_TOO_LONG' => 'Numele produsului este prea lung.',
     ApiException.productLimitExceeded => 'Ai atins numărul maxim de produse.',

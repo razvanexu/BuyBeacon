@@ -15,14 +15,16 @@ package com.buybeacon.backend.service;
 public record DiscoveredShop(String name, Double latitude, Double longitude, String placeId,
                              String source, String matchConfidence) {
 
+    public static final String PLACE_PREFIX = "place:";
+
     public DiscoveredShop(String name, Double latitude, Double longitude, String placeId) {
         this(name, latitude, longitude, placeId,
                 placeId != null && placeId.startsWith("osm:") ? "openstreetmap" : "google_places",
                 "CATEGORY_MATCH");
     }
 
-    public String openStreetMapId() {
-        return placeId != null && placeId.startsWith("osm:") ? placeId : null;
+    public String shopId() {
+        return placeId == null ? null : identityKey();
     }
 
     public boolean hasCoordinates() {
@@ -40,6 +42,6 @@ public record DiscoveredShop(String name, Double latitude, Double longitude, Str
         }
         // OSM candidates already carry a namespaced identifier such as
         // osm:node:123. Places IDs are kept under their original namespace.
-        return placeId.startsWith("osm:") ? placeId : "place:" + placeId;
+        return placeId.startsWith("osm:") ? placeId : PLACE_PREFIX + placeId;
     }
 }

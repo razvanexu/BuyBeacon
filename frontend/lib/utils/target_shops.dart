@@ -1,0 +1,46 @@
+import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/shop_location.dart';
+
+List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Product> products) {
+  final targeted = products.where((product) => product.targetShop != null).toList();
+  if (targeted.isEmpty) return foundShops;
+
+  final names = targeted.map((product) => product.name).toSet();
+  final shops = [
+    for (final shop in foundShops)
+      if (shop.products.any((product) => !names.contains(product)))
+        shop.copyWith(
+          products: shop.products.where((product) => !names.contains(product)).toList(),
+          targetProducts: const [],
+        ),
+  ];
+
+  for (final product in targeted) {
+    final target = product.targetShop!;
+    final index = shops.indexWhere(
+      (shop) =>
+          shop.shopId == target.shopId ||
+          (shop.latitude == target.latitude && shop.longitude == target.longitude),
+    );
+    if (index >= 0) {
+      final shop = shops[index];
+      shops[index] = shop.copyWith(
+        products: [...shop.products, product.name],
+        targetProducts: [...shop.targetProducts, product.name],
+      );
+    } else {
+      shops.add(
+        ShopLocation(
+          shopId: target.shopId,
+          name: target.name,
+          latitude: target.latitude,
+          longitude: target.longitude,
+          products: [product.name],
+          targetProducts: [product.name],
+          source: target.shopId.startsWith('osm:') ? 'openstreetmap' : 'google_places',
+        ),
+      );
+    }
+  }
+  return shops;
+}

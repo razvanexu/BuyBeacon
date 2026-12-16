@@ -7,7 +7,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.restclient.RestTemplateBuilder;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -15,7 +19,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 public class GooglePlacesClient {
@@ -25,7 +31,10 @@ public class GooglePlacesClient {
     private static final Logger logger = LoggerFactory.getLogger(GooglePlacesClient.class);
     private static final String NEARBY_SEARCH_URL = "https://places.googleapis.com/v1/places:searchNearby";
     private static final String TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
+    private static final String DETAILS_URL = "https://places.googleapis.com/v1/places/{id}";
+    private static final String FIELD_MASK_HEADER = "X-Goog-FieldMask";
     private static final String FIELDS = "places.id,places.displayName,places.location";
+    private static final String DETAILS_FIELDS = "id,displayName,location";
     private static final int MAX_RESULTS = 20;
     private static final double RADIUS_METERS = 2_000;
     private static final double METERS_PER_DEGREE = Math.toRadians(1) * 6_371_000;
@@ -41,7 +50,7 @@ public class GooglePlacesClient {
                 .connectTimeout(Duration.ofSeconds(10))
                 .readTimeout(Duration.ofSeconds(10))
                 .defaultHeader("X-Goog-Api-Key", apiKey)
-                .defaultHeader("X-Goog-FieldMask", FIELDS)
+                .defaultHeader(FIELD_MASK_HEADER, FIELDS)
                 .build();
         this.meterRegistry = meterRegistry;
     }
@@ -70,13 +79,31 @@ public class GooglePlacesClient {
                         "high", point(latitude + latitudeSpan, longitude + longitudeSpan)))));
     }
 
+    public Optional<Place> findPlace(String placeId) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(FIELD_MASK_HEADER, DETAILS_FIELDS);
+        try {
+            JsonNode place = record("details", () -> restTemplate.exchange(
+                    DETAILS_URL, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class, placeId).getBody());
+            return Optional.ofNullable(place)
+                    .filter(found -> found.hasNonNull("displayName") && found.hasNonNull("location"))
+                    .map(this::toPlace);
+        } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
+            return Optional.empty();
+        }
+    }
+
     private List<Place> search(String query, String url, Map<String, Object> request) {
+        return toPlaces(record(query, () -> restTemplate.postForObject(url, request, JsonNode.class)));
+    }
+
+    private JsonNode record(String query, Supplier<JsonNode> request) {
         long start = System.nanoTime();
         String outcome = "error";
         try {
-            JsonNode response = restTemplate.postForObject(url, request, JsonNode.class);
+            JsonNode response = request.get();
             outcome = "success";
-            return toPlaces(response);
+            return response;
         } finally {
             Timer.builder(REQUESTS_METRIC)
                     .tag("query", query)
@@ -92,14 +119,18 @@ public class GooglePlacesClient {
             return places;
         }
         for (JsonNode place : response.path("places")) {
-            JsonNode location = place.path("location");
-            places.add(new Place(
-                    place.path("id").asString(),
-                    place.path("displayName").path("text").asString(),
-                    location.path("latitude").asDouble(),
-                    location.path("longitude").asDouble()));
+            places.add(toPlace(place));
         }
         return places;
+    }
+
+    private Place toPlace(JsonNode place) {
+        JsonNode location = place.path("location");
+        return new Place(
+                place.path("id").asString(),
+                place.path("displayName").path("text").asString(),
+                location.path("latitude").asDouble(),
+                location.path("longitude").asDouble());
     }
 
     private Map<String, Double> point(double latitude, double longitude) {

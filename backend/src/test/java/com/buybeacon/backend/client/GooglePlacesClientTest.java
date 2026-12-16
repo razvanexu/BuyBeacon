@@ -28,6 +28,8 @@ class GooglePlacesClientTest {
     private static final String NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby";
     private static final String TEXT_URL = "https://places.googleapis.com/v1/places:searchText";
 
+    private static final String DETAILS_URL = "https://places.googleapis.com/v1/places/";
+
     private MockRestServiceServer server;
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
@@ -118,6 +120,34 @@ class GooglePlacesClientTest {
         client.findNearbyPlaces(List.of("pharmacy"), 44.456, 26.073);
 
         assertThat(requestCount("type", "success")).isEqualTo(2);
+    }
+
+    @Test
+    void readsOnlyTheNeededDetailsOfAPlace() {
+        server.expect(requestTo(DETAILS_URL + "ChIJ-1_a"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Goog-Api-Key", "test-key"))
+                .andExpect(header("X-Goog-FieldMask", "id,displayName,location"))
+                .andRespond(withSuccess("""
+                        {"id":"ChIJ-1_a","displayName":{"text":"Băcănia"},
+                         "location":{"latitude":44.4561,"longitude":26.0731}}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.findPlace("ChIJ-1_a")).contains(new Place("ChIJ-1_a", "Băcănia", 44.4561, 26.0731));
+        assertThat(requestCount("details", "success")).isEqualTo(1);
+        server.verify();
+    }
+
+    @Test
+    void aMissingPlaceHasNoDetails() {
+        server.expect(requestTo(DETAILS_URL + "gone")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo(DETAILS_URL + "wrong")).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        server.expect(requestTo(DETAILS_URL + "empty"))
+                .andRespond(withSuccess("{\"id\":\"empty\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.findPlace("gone")).isEmpty();
+        assertThat(client.findPlace("wrong")).isEmpty();
+        assertThat(client.findPlace("empty")).isEmpty();
     }
 
     private long requestCount(String query, String outcome) {

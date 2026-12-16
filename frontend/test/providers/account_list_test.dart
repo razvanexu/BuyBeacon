@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
@@ -73,6 +74,17 @@ class FakeServerList extends AccountListApiService {
       throw ApiException('x', statusCode: 404, code: ApiException.productNotFound);
     }
   }
+
+  @override
+  Future<Product> setTargetShop(String token, int id, String? shopId) async {
+    _check();
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) throw ApiException('x', statusCode: 404, code: ApiException.productNotFound);
+    final shop = shopId == null
+        ? null
+        : TargetShop(shopId: shopId, name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+    return items[index] = Product(id: id, name: items[index].name, targetShop: shop);
+  }
 }
 
 class FakeDatabase implements DatabaseService {
@@ -107,7 +119,9 @@ class FakeDatabase implements DatabaseService {
 
   @override
   Future<void> addAccountProduct(String owner, Product product) async {
-    account.putIfAbsent(owner, () => []).add(product);
+    final products = account.putIfAbsent(owner, () => []);
+    final index = products.indexWhere((saved) => saved.id == product.id);
+    index < 0 ? products.add(product) : products[index] = product;
   }
 
   @override
@@ -208,6 +222,60 @@ void main() {
 
       expect(shown(), ['paine']);
       expect(onPhone(), ['lapte']);
+    });
+  });
+
+  group('choosing a shop', () {
+    late int milk;
+
+    setUp(() async {
+      server.put('lapte');
+      milk = server.items.single.id!;
+      await login();
+      searches = 0;
+    });
+
+    test('is saved and searches again', () async {
+      await provider.setTargetShop(milk, 'osm:node:1');
+
+      expect(provider.products.single.targetShop?.shopId, 'osm:node:1');
+      expect(searches, 1);
+
+      await provider.setTargetShop(milk, null);
+
+      expect(provider.products.single.targetShop, isNull);
+      expect(searches, 2);
+    });
+
+    test('made on another phone is shown after a refresh', () async {
+      await server.setTargetShop('', milk, 'osm:node:1');
+
+      await provider.refresh();
+
+      expect(provider.products.single.targetShop?.name, 'Mega Image');
+      expect(searches, 1);
+    });
+
+    test('without internet changes nothing', () async {
+      server.offline = true;
+
+      await expectLater(
+        provider.setTargetShop(milk, 'osm:node:1'),
+        throwsA(isA<SocketException>()),
+      );
+
+      expect(provider.products.single.targetShop, isNull);
+    });
+
+    test('for a product deleted on another phone removes it here', () async {
+      server.items.clear();
+
+      await expectLater(
+        provider.setTargetShop(milk, 'osm:node:1'),
+        throwsA(isA<ApiException>()),
+      );
+
+      expect(shown(), isEmpty);
     });
   });
 

@@ -4,17 +4,22 @@ import 'dart:io';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/session.dart';
+import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/home_screen.dart';
+import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/session_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -34,6 +39,7 @@ void main() {
   late MockShoppingOrchestrator mockShoppingOrchestrator;
   late MockLocationService mockLocationService;
   late GuestService guestService;
+  late SessionService sessionService;
   late StreamController<ShoppingState> orchestratorStreamController;
 
   setUp(() {
@@ -42,6 +48,7 @@ void main() {
     mockLocationService = MockLocationService();
     FlutterSecureStorage.setMockInitialValues({'guest_max_products': '3'});
     guestService = GuestService();
+    sessionService = SessionService();
     orchestratorStreamController = StreamController<ShoppingState>.broadcast();
 
     // Set up default behaviors for the mocks.
@@ -67,7 +74,7 @@ void main() {
         ChangeNotifierProvider<ProductProvider>.value(value: mockProductProvider),
         Provider<ShoppingOrchestrator>.value(value: mockShoppingOrchestrator),
         ChangeNotifierProvider<LocationService>.value(value: mockLocationService),
-        ChangeNotifierProvider<SessionService>(create: (_) => SessionService()),
+        ChangeNotifierProvider<SessionService>.value(value: sessionService),
         ChangeNotifierProvider<GuestService>.value(value: guestService),
       ],
       child: const MaterialApp(home: HomeScreen()),
@@ -191,6 +198,120 @@ void main() {
 
     verify(mockProductProvider.chooseCategory('caiet', 'os-4')).called(1);
     expect(find.text('Categoria a fost salvată.'), findsOneWidget);
+  });
+
+  group('choosing a shop', () {
+    const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+
+    Future<void> open(WidgetTester tester, {TargetShop? target}) async {
+      when(mockProductProvider.products).thenReturn(
+        UnmodifiableListView([Product(id: 4, name: 'cafea', targetShop: target)]),
+      );
+      when(mockProductProvider.setTargetShop(any, any)).thenAnswer((_) async {});
+      when(mockShoppingOrchestrator.findShopsFor(any)).thenAnswer(
+        (_) async => [
+          (
+            shop: ShopLocation(
+              shopId: 'place:ChIJpenny',
+              name: 'Penny',
+              latitude: 1,
+              longitude: 1,
+              products: ['cafea'],
+              source: 'google_places',
+            ),
+            distance: 90.0,
+          ),
+          (
+            shop: ShopLocation(
+              shopId: 'osm:way:2',
+              name: 'Froo',
+              latitude: 1,
+              longitude: 1,
+              products: ['cafea'],
+              source: 'openstreetmap',
+            ),
+            distance: 350.0,
+          ),
+        ],
+      );
+      await tester.pumpWidget(createHomeScreen());
+      await tester.tap(find.byTooltip('Alege magazinul'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> logIn() async {
+      await SessionStore().save(
+        Session(email: 'ana@example.com', token: 't', expiresAt: DateTime.utc(2100)),
+      );
+      await sessionService.initialize();
+    }
+
+    testWidgets('needs an account', (tester) async {
+      await open(tester);
+
+      expect(find.text('Conectează-te ca să alegi un magazin pentru un produs.'), findsOneWidget);
+      expect(find.byType(TargetShopScreen), findsNothing);
+    });
+
+    testWidgets('offers shops from both sources and saves the choice', (tester) async {
+      await logIn();
+      await open(tester);
+
+      expect(find.text('La 0,35 km'), findsOneWidget);
+      expect(
+        find.text('Date magazine: © OpenStreetMap contributors, Google Maps'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Penny'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetShop(4, 'place:ChIJpenny')).called(1);
+      expect(find.text('Magazinul a fost ales.'), findsOneWidget);
+    });
+
+    testWidgets('shows the chosen shop and lets it be removed', (tester) async {
+      await logIn();
+      await open(tester, target: mega);
+
+      expect(find.text('Magazinul ales acum'), findsOneWidget);
+      await tester.tap(find.text('Orice magazin'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetShop(4, null)).called(1);
+      expect(find.text('Doar la Mega Image'), findsOneWidget);
+    });
+
+    testWidgets('keeping the same shop or going back saves nothing', (tester) async {
+      await logIn();
+      await open(tester, target: mega);
+      await tester.tap(find.text('Mega Image'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Alege magazinul'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      verifyNever(mockProductProvider.setTargetShop(any, any));
+    });
+
+    testWidgets('a failed search can be tried again', (tester) async {
+      await logIn();
+      await open(tester, target: mega);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      when(
+        mockShoppingOrchestrator.findShopsFor(any),
+      ).thenAnswer((_) async => throw const SocketException('x'));
+      await tester.tap(find.byTooltip('Alege magazinul'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Verifică internetul'), findsOneWidget);
+      when(mockShoppingOrchestrator.findShopsFor(any)).thenAnswer((_) async => []);
+      await tester.tap(find.text('Reîncearcă'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nu am găsit magazine pe care să le poți alege.'), findsOneWidget);
+    });
   });
 
   testWidgets('tapping the delete icon should call deleteProduct on the provider', (

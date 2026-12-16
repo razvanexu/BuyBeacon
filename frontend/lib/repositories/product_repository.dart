@@ -92,6 +92,18 @@ class ProductRepository {
     });
   }
 
+  Future<void> setTargetShop(int id, String? shopId) {
+    return _withAccount((token, owner) async {
+      try {
+        final updated = await _accountListApiService.setTargetShop(token, id, shopId);
+        if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, updated);
+      } on ApiException catch (e) {
+        if (e.code == ApiException.productNotFound) await _download(token, owner);
+        rethrow;
+      }
+    });
+  }
+
   Future<List<Product>> getGuestProducts() => _databaseService.getProducts();
 
   Future<List<ApiException>> moveGuestListToAccount() async {

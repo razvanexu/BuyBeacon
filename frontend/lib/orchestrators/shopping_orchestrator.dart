@@ -2,15 +2,21 @@ import 'dart:async';
 import 'dart:developer';
 import 'dart:math' hide log;
 
+import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/location_unavailable_exception.dart';
 import 'package:buy_beacon/utils/debug_file_logger.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
+import 'package:buy_beacon/utils/target_shops.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+typedef NearbyShop = ({ShopLocation shop, double distance});
 
 class ShoppingOrchestrator {
   final ProductProvider _productProvider;
@@ -98,8 +104,66 @@ class ShoppingOrchestrator {
 
   List<Product> _searchedProducts() {
     return _productProvider.products
-        .where((product) => !_state.needsCategory(product.name))
+        .where((product) => product.targetShop == null && !_state.needsCategory(product.name))
         .toList();
+  }
+
+  Future<AppLocation?> _recentLocation() async {
+    final cached = _locationService.userLocation;
+    final timestamp = cached?.timestamp;
+    final isFresh =
+        timestamp != null && DateTime.now().difference(timestamp) < _maxCachedLocationAge;
+    return isFresh ? cached : await _locationService.getCurrentLocation() ?? cached;
+  }
+
+  Future<List<NearbyShop>> findShopsFor(Product product) async {
+    final location = await _recentLocation();
+    if (location == null) throw const LocationUnavailableException();
+
+    var shops = _state.shopLocations
+        .where(
+          (shop) =>
+              shop.products.contains(product.name) && !shop.targetProducts.contains(product.name),
+        )
+        .toList();
+    if (shops.isEmpty) {
+      shops = await _productRepository.findShopsForProducts(
+        [product],
+        latitude: location.latitude,
+        longitude: location.longitude,
+      );
+    }
+    final position = LatLng(location.latitude, location.longitude);
+    return shops
+        .map(
+          (shop) => (
+            shop: shop,
+            distance: calculateDistance(position, LatLng(shop.latitude, shop.longitude)),
+          ),
+        )
+        .toList()
+      ..sort((a, b) => a.distance.compareTo(b.distance));
+  }
+
+  Future<void> _followShops(List<ShopLocation> foundShops) async {
+    final shops = withTargetShops(foundShops, _productProvider.products);
+    final fetchNumber = _fetchNumber;
+    await _geofenceService.addGeofences(shops);
+    if (fetchNumber == _fetchNumber) _state = _state.copyWith(shopLocations: shops);
+  }
+
+  Future<void> _followOnlyTargetShops() async {
+    if (_productProvider.products.every((product) => product.targetShop == null)) return;
+    try {
+      await _followShops(_state.shopLocations);
+    } catch (e, s) {
+      log(
+        'Could not follow the chosen shops.',
+        name: 'ShoppingOrchestrator',
+        error: e,
+        stackTrace: s,
+      );
+    }
   }
 
   Future<void> _fetchProductsAndShops() async {
@@ -123,12 +187,10 @@ class ShoppingOrchestrator {
 
       if (products.isEmpty) {
         log(
-          '[ShoppingOrchestrator] No products to search for. Clearing geofences.',
+          '[ShoppingOrchestrator] No products to search for.',
           name: 'ShoppingOrchestrator',
         );
-        await _geofenceService.addGeofences([]);
-        _state = _state.copyWith(shopLocations: [], hasConnectionError: false);
-        _emitState(isLoading: false);
+        await _followShops([]);
         return;
       }
       log(
@@ -136,19 +198,14 @@ class ShoppingOrchestrator {
         name: 'ShoppingOrchestrator',
       );
 
-      final cachedLocation = _locationService.userLocation;
-      final cachedLocationIsFresh =
-          cachedLocation?.timestamp != null &&
-          DateTime.now().difference(cachedLocation!.timestamp!) < _maxCachedLocationAge;
-      final currentLocation = cachedLocationIsFresh
-          ? cachedLocation
-          : await _locationService.getCurrentLocation() ?? cachedLocation;
+      final currentLocation = await _recentLocation();
       if (fetchNumber != _fetchNumber) return;
 
       if (currentLocation == null) {
         DebugFileLogger().log(
           'ShoppingOrchestrator._fetchProductsAndShops is waiting for a location',
         );
+        await _followOnlyTargetShops();
         return;
       }
       _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
@@ -169,7 +226,7 @@ class ShoppingOrchestrator {
         'at lat=${currentLocation.latitude} lng=${currentLocation.longitude}: '
         '${shopLocations.map((s) => s.name).join(', ')}',
       );
-      await _geofenceService.addGeofences(shopLocations);
+      await _followShops(shopLocations);
 
       log(
         '[ShoppingOrchestrator] Finished calling addGeofences.',
@@ -177,7 +234,7 @@ class ShoppingOrchestrator {
       );
 
       if (fetchNumber != _fetchNumber) return;
-      _state = _state.copyWith(shopLocations: shopLocations, hasConnectionError: false);
+      _state = _state.copyWith(hasConnectionError: false);
       _cancelRetryTimer();
     } catch (e, s) {
       if (fetchNumber != _fetchNumber) return;
@@ -195,6 +252,7 @@ class ShoppingOrchestrator {
         '[ShoppingOrchestrator] State updated in CATCH block: hasConnectionError = ${_state.hasConnectionError}, isLoading = ${_state.isLoading}',
       );
       _scheduleRetry();
+      await _followOnlyTargetShops();
     } finally {
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',

@@ -1,13 +1,19 @@
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:diacritic/diacritic.dart';
 
 class Product {
   final int? id;
   final String name;
+  final TargetShop? targetShop;
 
-  Product({this.id, required this.name});
+  Product({this.id, required this.name, this.targetShop});
 
   factory Product.fromMap(Map<String, dynamic> map) {
-    return Product(id: map['id'], name: map['name']);
+    return Product(
+      id: map['id'],
+      name: map['name'],
+      targetShop: TargetShop.fromRow(map),
+    );
   }
 
   Map<String, dynamic> toMap() {

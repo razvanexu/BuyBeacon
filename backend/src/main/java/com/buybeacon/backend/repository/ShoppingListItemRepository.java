@@ -17,4 +17,8 @@ public interface ShoppingListItemRepository extends JpaRepository<ShoppingListIt
     int countByUserId(long userId);
 
     long deleteByIdAndUserId(long id, long userId);
+
+    boolean existsByIdAndUserId(Long id, Long userId);
+
+    boolean existsByIdAndUserIdAndTargetShopShopId(Long id, Long userId, String shopId);
 }

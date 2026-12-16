@@ -1,12 +1,15 @@
 import 'dart:io';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/services/database_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+
   final service = DatabaseService();
   late Directory directory;
 
@@ -35,6 +38,46 @@ void main() {
 
     expect((await service.getProducts()).single.name, 'paine');
     expect(await service.getAccountProducts('ana'), isEmpty);
+  });
+
+  test('upgrading from version 2 keeps the account list', () async {
+    final old = await openDatabase(
+      p.join(directory.path, 'buybeacon.db'),
+      version: 2,
+      onCreate: (db, _) async {
+        await db.execute(
+          'CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)',
+        );
+        await db.execute(
+          'CREATE TABLE account_products('
+          'id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL)',
+        );
+      },
+    );
+    await old.insert('account_products', {'id': 5, 'owner': 'ana', 'name': 'lapte'});
+    await old.close();
+
+    final product = (await service.getAccountProducts('ana')).single;
+    expect((product.id, product.name, product.targetShop), (5, 'lapte', null));
+
+    await service.addAccountProduct('ana', Product(id: 5, name: 'lapte', targetShop: mega));
+    expect((await service.getAccountProducts('ana')).single.targetShop, mega);
+  });
+
+  test('the chosen shop survives a restart and can be removed', () async {
+    await service.replaceAccountProducts('ana', [
+      Product(id: 1, name: 'lapte', targetShop: mega),
+      Product(id: 2, name: 'cafea'),
+    ]);
+    await service.close();
+
+    final saved = await service.getAccountProducts('ana');
+    expect(saved.map((product) => product.targetShop), [mega, null]);
+
+    await service.addAccountProduct('ana', Product(id: 1, name: 'lapte'));
+    final products = await service.getAccountProducts('ana');
+    expect(products.map((product) => product.name), ['lapte', 'cafea']);
+    expect(products.first.targetShop, isNull);
   });
 
   test('the account list is separate from the phone list', () async {
