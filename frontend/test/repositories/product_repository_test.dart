@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
@@ -143,17 +144,20 @@ void main() {
   });
 
   group('resolveCategories', () {
+    const food = ProductCategory(id: 'fb-2-1-3', shopGroup: 'fb-2-1');
+    const electronics = ProductCategory(id: 'el', shopGroup: 'el');
+
     test('returns the category of each product', () async {
-      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => 'supermarket');
-      when(mockApiService.getProductCategory('baterie')).thenAnswer((_) async => 'electronics_store');
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => food);
+      when(mockApiService.getProductCategory('baterie')).thenAnswer((_) async => electronics);
 
       final result = await productRepository.resolveCategories(['paine', 'baterie']);
 
-      expect(result, {'paine': 'supermarket', 'baterie': 'electronics_store'});
+      expect(result, {'paine': food, 'baterie': electronics});
     });
 
     test('asks the backend only once per product', () async {
-      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => 'supermarket');
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => food);
 
       await productRepository.resolveCategories(['paine', 'paine']);
       await productRepository.resolveCategories(['paine']);
@@ -161,53 +165,54 @@ void main() {
       verify(mockApiService.getProductCategory('paine')).called(1);
     });
 
-    test('falls back to store for an unknown product and asks again next time', () async {
-      when(mockApiService.getProductCategory('ceva')).thenAnswer((_) async => null);
+    test('an unknown product has no category and is asked again next time', () async {
+      when(mockApiService.getProductCategory('ceva')).thenAnswer((_) async => const ProductCategory.missing());
 
-      expect(await productRepository.resolveCategories(['ceva']), {'ceva': 'store'});
+      expect(await productRepository.resolveCategories(['ceva']), {
+        'ceva': const ProductCategory.missing(),
+      });
       await productRepository.resolveCategories(['ceva']);
 
       verify(mockApiService.getProductCategory('ceva')).called(2);
     });
 
     test('a failed lookup does not affect the other products and is retried', () async {
-      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => 'supermarket');
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => food);
       when(mockApiService.getProductCategory('baterie')).thenAnswer((_) async => throw ApiException('down'));
 
       expect(await productRepository.resolveCategories(['paine', 'baterie']), {
-        'paine': 'supermarket',
-        'baterie': 'store',
+        'paine': food,
       });
 
-      when(mockApiService.getProductCategory('baterie')).thenAnswer((_) async => 'electronics_store');
+      when(mockApiService.getProductCategory('baterie')).thenAnswer((_) async => electronics);
 
-      expect(await productRepository.resolveCategories(['baterie']), {'baterie': 'electronics_store'});
+      expect(await productRepository.resolveCategories(['baterie']), {'baterie': electronics});
     });
 
-    test('falls back to store when the lookup takes longer than 5 seconds', () {
+    test('leaves the product out when the lookup takes longer than 5 seconds', () {
       fakeAsync((async) {
-        when(mockApiService.getProductCategory('paine')).thenAnswer((_) => Completer<String?>().future);
+        when(mockApiService.getProductCategory('paine')).thenAnswer((_) => Completer<ProductCategory>().future);
 
-        Map<String, String>? result;
+        Map<String, ProductCategory>? result;
         productRepository.resolveCategories(['paine']).then((value) => result = value);
 
         async.elapse(const Duration(seconds: 4));
         expect(result, isNull);
 
         async.elapse(const Duration(seconds: 2));
-        expect(result, {'paine': 'store'});
+        expect(result, isEmpty);
       });
     });
 
     test('saving a category drops the cached value', () async {
-      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => 'store');
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => const ProductCategory.missing());
       when(mockApiService.saveProductCategory(any, any)).thenAnswer((_) async {});
       await productRepository.resolveCategories(['paine']);
 
-      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => 'supermarket');
-      await productRepository.saveProductCategory('Paine', 'supermarket');
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => food);
+      await productRepository.saveProductCategory('Paine', 'fb-2-1-3');
 
-      expect(await productRepository.resolveCategories(['paine']), {'paine': 'supermarket'});
+      expect(await productRepository.resolveCategories(['paine']), {'paine': food});
     });
   });
 }

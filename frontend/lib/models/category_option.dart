@@ -1,10 +1,15 @@
 class CategoryOption {
-  final String code;
-  final String label;
+  final String id;
+  final String name;
+  final String? parentName;
 
-  CategoryOption({required this.code, required this.label});
+  const CategoryOption({required this.id, required this.name, this.parentName});
 
   factory CategoryOption.fromMap(Map<String, dynamic> map) {
-    return CategoryOption(code: map['value'] as String, label: map['label'] as String);
+    return CategoryOption(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      parentName: map['parentName'] as String?,
+    );
   }
 }

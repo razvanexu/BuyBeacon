@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
@@ -162,33 +163,45 @@ void main() {
       // ARRANGE
       when(
         mockProductRepository.getProductCategory('ciocan'),
-      ).thenAnswer((_) async => 'hardware_store');
+      ).thenAnswer((_) async => const ProductCategory(id: 'ha', shopGroup: 'ha'));
 
       // ACT
       final result = await productProvider.lookupCategory('ciocan');
 
       // ASSERT
-      expect(result, 'hardware_store');
+      expect(result.id, 'ha');
     });
 
-    test('lookupCategory returns null when the product is uncategorized', () async {
+    test('lookupCategory returns no category when the product is uncategorized', () async {
       // ARRANGE
       when(
         mockProductRepository.getProductCategory('unobtainium'),
-      ).thenAnswer((_) async => null);
+      ).thenAnswer((_) async => const ProductCategory.missing());
 
       // ACT
       final result = await productProvider.lookupCategory('unobtainium');
 
       // ASSERT
-      expect(result, isNull);
+      expect(result.isChosen, isFalse);
+    });
+
+    test('chooseCategory saves the category, then searches again', () async {
+      when(mockProductRepository.saveProductCategory(any, any)).thenAnswer((_) async {});
+      var searches = 0;
+      productProvider.onProductsChanged = () => searches++;
+
+      await productProvider.chooseCategory('ciocan', 'ha');
+
+      verify(mockProductRepository.saveProductCategory('ciocan', 'ha')).called(1);
+      verifyNever(mockProductRepository.addProduct(any));
+      expect(searches, 1);
     });
 
     test('addProductWithCategory saves the category then adds the product', () async {
       // ARRANGE
       const productName = 'Ciocan';
       when(
-        mockProductRepository.saveProductCategory(productName, 'hardware_store'),
+        mockProductRepository.saveProductCategory(productName, 'ha'),
       ).thenAnswer((_) async {});
       when(mockProductRepository.getAllProducts()).thenAnswer((_) async => []);
       await productProvider.loadInitialData();
@@ -197,10 +210,10 @@ void main() {
       ).thenAnswer((_) async => [Product(id: 1, name: productName)]);
 
       // ACT
-      await productProvider.addProductWithCategory(productName, 'hardware_store');
+      await productProvider.addProductWithCategory(productName, 'ha');
 
       // ASSERT
-      verify(mockProductRepository.saveProductCategory(productName, 'hardware_store')).called(1);
+      verify(mockProductRepository.saveProductCategory(productName, 'ha')).called(1);
       verify(
         mockProductRepository.addProduct(
           argThat(predicate<Product>((p) => p.name == productName)),

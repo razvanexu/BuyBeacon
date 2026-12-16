@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:developer';
 
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -194,7 +196,10 @@ void main() {
         Product(name: 'paine'),
         Product(name: 'baterie'),
       ];
-      const categories = {'paine': 'supermarket', 'baterie': 'electronics_store'};
+      const categories = {
+        'paine': ProductCategory(id: 'fb-2-1-3', shopGroup: 'fb-2-1'),
+        'baterie': ProductCategory(id: 'el', shopGroup: 'el'),
+      };
       when(
         mockProductRepository.resolveCategories(['paine', 'baterie']),
       ).thenAnswer((_) async => categories);
@@ -203,6 +208,94 @@ void main() {
       final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
 
       expect(state.productCategories, categories);
+    });
+
+    test('products without a category are not searched', () async {
+      final bread = Product(name: 'paine');
+      customMockProductProvider.productsInternal = [Product(name: 'caiet'), bread];
+      when(mockProductRepository.resolveCategories(any)).thenAnswer(
+        (_) async => const {
+          'caiet': ProductCategory.missing(),
+          'paine': ProductCategory(id: 'fb-2-1-3', shopGroup: 'fb-2-1'),
+        },
+      );
+
+      customMockProductProvider.triggerOnProductsChanged();
+      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+
+      expect(state.needsCategory('caiet'), isTrue);
+      expect(state.needsCategory('paine'), isFalse);
+      verify(
+        mockProductRepository.findShopsForProducts(
+          [bread],
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).called(1);
+    });
+
+    test('a list without any category clears the shops and is not searched while moving', () async {
+      customMockProductProvider.productsInternal = [Product(name: 'caiet')];
+      when(
+        mockProductRepository.resolveCategories(any),
+      ).thenAnswer((_) async => const {'caiet': ProductCategory.missing()});
+
+      customMockProductProvider.triggerOnProductsChanged();
+      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+      when(mockLocationService.userLocation).thenReturn(
+        const AppLocation(latitude: 44.5, longitude: 26.1, accuracy: 5, isMoving: true),
+      );
+      final onLocation =
+          verify(mockLocationService.addListener(captureAny)).captured.single
+              as void Function();
+      onLocation();
+
+      expect(state.shopLocations, isEmpty);
+      expect(orchestrator.currentState.isLoading, isFalse);
+      verify(mockGeofenceService.addGeofences([])).called(1);
+      verify(mockProductRepository.resolveCategories(any)).called(1);
+    });
+
+    test('a product whose lookup failed is still searched', () async {
+      customMockProductProvider.productsInternal = [Product(name: 'paine')];
+
+      customMockProductProvider.triggerOnProductsChanged();
+      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+
+      expect(state.needsCategory('paine'), isFalse);
+      verify(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).called(1);
+    });
+
+    test('a slow search does not replace the result of a newer one', () async {
+      ShopLocation shop(String name) =>
+          ShopLocation(name: name, latitude: 44.46, longitude: 26.07, products: ['paine']);
+      final slow = Completer<List<ShopLocation>>();
+      final answers = [slow.future, Future.value([shop('New')])];
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) => answers.removeAt(0));
+      customMockProductProvider.productsInternal = [Product(name: 'paine')];
+
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      slow.complete([shop('Old')]);
+      await pumpEventQueue();
+
+      expect(orchestrator.currentState.shopLocations.single.name, 'New');
+      expect(orchestrator.currentState.isLoading, isFalse);
+      verify(mockGeofenceService.addGeofences(any)).called(1);
     });
 
     test('when fetch fails, it emits an error state and eventually retries successfully', () {

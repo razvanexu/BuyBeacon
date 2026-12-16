@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buy_beacon/models/app_geofence_event.dart';
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/category_style.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
@@ -19,8 +20,9 @@ import 'notification_decision_service_test.mocks.dart';
 @GenerateMocks([GeofenceService, NotificationService, LocationService, ProductRepository])
 void main() {
   const categories = {
-    'paine': 'supermarket',
-    'baterie': 'electronics_store',
+    'paine': ProductCategory(id: 'fb-2-1-3', shopGroup: 'fb-2-1'),
+    'lapte': ProductCategory(id: 'fb-2-6-9', shopGroup: 'fb-2-6'),
+    'baterie': ProductCategory(id: 'el-1', shopGroup: 'el'),
   };
 
   late MockGeofenceService geofenceService;
@@ -57,6 +59,7 @@ void main() {
         payload: anyNamed('payload'),
       ),
     ).thenAnswer((_) async {});
+    when(notificationService.cancelNotification(any)).thenAnswer((_) async {});
 
     service = NotificationDecisionService(
       geofenceService: geofenceService,
@@ -89,10 +92,17 @@ void main() {
     async.elapse(const Duration(seconds: 6));
   }
 
-  void verifyShown(CategoryStyle style, String shop, String products, {required bool silent}) {
+  void verifyShown(
+    CategoryStyle style,
+    String shop,
+    String products, {
+    required bool silent,
+    String? group,
+  }) {
+    final shopGroup = group ?? categories[products]!.shopGroup!;
     verify(
       notificationService.showNotification(
-        id: style.notificationId,
+        id: NotificationDecisionService.notificationIdFor(shopGroup),
         title: 'BuyBeacon',
         body: 'Ești lângă $shop. S-ar putea să găsești: $products',
         color: style.notificationColor,
@@ -102,7 +112,7 @@ void main() {
     ).called(1);
   }
 
-  test('sends one notification per category, for its closest shop', () {
+  test('sends one notification per shop group, for its closest shop', () {
     fakeAsync((async) {
       service.initialize();
       addShop('Far grocery', 0.003, ['paine']);
@@ -111,8 +121,8 @@ void main() {
 
       enter(async, ['Far grocery', 'Near grocery', 'Electronics']);
 
-      verifyShown(CategoryStyle.supermarket, 'Near grocery', 'paine', silent: false);
-      verifyShown(CategoryStyle.electronicsStore, 'Electronics', 'baterie', silent: false);
+      verifyShown(CategoryStyle.food, 'Near grocery', 'paine', silent: false);
+      verifyShown(CategoryStyle.electronics, 'Electronics', 'baterie', silent: false);
       verifyNoMoreInteractions(notificationService);
     });
   });
@@ -124,8 +134,8 @@ void main() {
 
       enter(async, ['Mixed']);
 
-      verifyShown(CategoryStyle.supermarket, 'Mixed', 'paine', silent: false);
-      verifyShown(CategoryStyle.electronicsStore, 'Mixed', 'baterie', silent: false);
+      verifyShown(CategoryStyle.food, 'Mixed', 'paine', silent: false);
+      verifyShown(CategoryStyle.electronics, 'Mixed', 'baterie', silent: false);
       verifyNoMoreInteractions(notificationService);
     });
   });
@@ -143,13 +153,13 @@ void main() {
       now = now.add(const Duration(minutes: 1));
       enter(async, ['Third']);
 
-      verifyShown(CategoryStyle.supermarket, 'First', 'paine', silent: false);
-      verifyShown(CategoryStyle.supermarket, 'Second', 'paine', silent: true);
-      verifyShown(CategoryStyle.supermarket, 'Third', 'paine', silent: false);
+      verifyShown(CategoryStyle.food, 'First', 'paine', silent: false);
+      verifyShown(CategoryStyle.food, 'Second', 'paine', silent: true);
+      verifyShown(CategoryStyle.food, 'Third', 'paine', silent: false);
     });
   });
 
-  test('the pause of one category does not silence another', () {
+  test('the pause of one group does not silence another', () {
     fakeAsync((async) {
       service.initialize();
       addShop('Grocery', 0.001, ['paine']);
@@ -159,8 +169,58 @@ void main() {
       now = now.add(const Duration(minutes: 5));
       enter(async, ['Electronics']);
 
-      verifyShown(CategoryStyle.electronicsStore, 'Electronics', 'baterie', silent: false);
+      verifyShown(CategoryStyle.electronics, 'Electronics', 'baterie', silent: false);
     });
+  });
+
+  test('food groups with the same closest shop get one notification', () {
+    fakeAsync((async) {
+      service.initialize();
+      addShop('Grocery', 0.001, ['lapte', 'paine']);
+
+      enter(async, ['Grocery']);
+
+      verifyShown(
+        CategoryStyle.food,
+        'Grocery',
+        'lapte, paine',
+        silent: false,
+        group: 'fb-2-1',
+      );
+      verify(
+        notificationService.cancelNotification(
+          NotificationDecisionService.notificationIdFor('fb-2-6'),
+        ),
+      ).called(1);
+      verifyNoMoreInteractions(notificationService);
+    });
+  });
+
+  test('a joined notification alerts when one of its groups is new', () {
+    fakeAsync((async) {
+      service.initialize();
+      addShop('Bakery', 0.001, ['paine']);
+      addShop('Grocery', 0.001, ['paine', 'lapte']);
+
+      enter(async, ['Bakery']);
+      now = now.add(const Duration(minutes: 5));
+      enter(async, ['Grocery']);
+      now = now.add(const Duration(minutes: 5));
+      enter(async, ['Grocery']);
+
+      const products = 'paine, lapte';
+      verifyShown(CategoryStyle.food, 'Grocery', products, silent: false, group: 'fb-2-1');
+      verifyShown(CategoryStyle.food, 'Grocery', products, silent: true, group: 'fb-2-1');
+    });
+  });
+
+  test('shop groups have different, stable notification ids', () {
+    final ids = ['fb', 'fb-2-1', 'fb-2-6', 'fb-1-3', 'el', 'ha', 'hb-1-16', 'unknown']
+        .map(NotificationDecisionService.notificationIdFor)
+        .toSet();
+
+    expect(ids, hasLength(8));
+    expect(NotificationDecisionService.notificationIdFor('fb'), 9987);
   });
 
   test('leaving the shop before the delay ends cancels the notification', () {
@@ -205,8 +265,8 @@ void main() {
       );
       async.elapse(const Duration(seconds: 6));
 
-      verifyShown(CategoryStyle.supermarket, 'Grocery', 'paine', silent: false);
-      verifyShown(CategoryStyle.electronicsStore, 'Electronics', 'baterie', silent: false);
+      verifyShown(CategoryStyle.food, 'Grocery', 'paine', silent: false);
+      verifyShown(CategoryStyle.electronics, 'Electronics', 'baterie', silent: false);
     });
   });
 }

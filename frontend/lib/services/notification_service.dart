@@ -81,6 +81,14 @@ class NotificationService {
     );
   }
 
+  Future<void> cancelNotification(int id) async {
+    try {
+      await _localNotificationsPlugin.cancel(id: id);
+    } catch (e) {
+      log('Could not cancel the notification.', name: 'NotificationService', error: e);
+    }
+  }
+
   Future<void> showNotification({
     required int id,
     required String title,

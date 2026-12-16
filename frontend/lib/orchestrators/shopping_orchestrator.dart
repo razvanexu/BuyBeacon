@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 import 'dart:math' hide log;
 
+import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
@@ -25,6 +26,7 @@ class ShoppingOrchestrator {
 
   ShoppingState get currentState => _state;
 
+  int _fetchNumber = 0;
   Timer? _retryTimer;
   int _retryAttempt = 0;
   static const Duration _initialRetryDelay = Duration(seconds: 30);
@@ -65,7 +67,7 @@ class ShoppingOrchestrator {
   }
 
   void _onLocationChanged() {
-    if (_productProvider.products.isEmpty || _state.isLoading) return;
+    if (_state.isLoading || _searchedProducts().isEmpty) return;
 
     final currentLocation = _locationService.userLocation;
     if (currentLocation == null) return;
@@ -94,7 +96,14 @@ class ShoppingOrchestrator {
     _fetchProductsAndShops();
   }
 
+  List<Product> _searchedProducts() {
+    return _productProvider.products
+        .where((product) => !_state.needsCategory(product.name))
+        .toList();
+  }
+
   Future<void> _fetchProductsAndShops() async {
+    final fetchNumber = ++_fetchNumber;
     log(
       '[ShoppingOrchestrator] _fetchProductsAndShops called.',
       name: 'ShoppingOrchestrator',
@@ -103,11 +112,18 @@ class ShoppingOrchestrator {
     _state = _state.copyWith(isLoading: true, hasConnectionError: false);
     _controller.add(_state);
     try {
-      final products = _productProvider.products;
+      final productCategories = await _productRepository.resolveCategories(
+        _productProvider.products.map((product) => product.name).toList(),
+      );
+      if (fetchNumber != _fetchNumber) return;
+      _state = _state.copyWith(
+        productCategories: {..._state.productCategories, ...productCategories},
+      );
+      final products = _searchedProducts();
 
-      if (_productProvider.products.isEmpty) {
+      if (products.isEmpty) {
         log(
-          '[ShoppingOrchestrator] Product list is empty. Clearing geofences.',
+          '[ShoppingOrchestrator] No products to search for. Clearing geofences.',
           name: 'ShoppingOrchestrator',
         );
         await _geofenceService.addGeofences([]);
@@ -127,6 +143,7 @@ class ShoppingOrchestrator {
       final currentLocation = cachedLocationIsFresh
           ? cachedLocation
           : await _locationService.getCurrentLocation() ?? cachedLocation;
+      if (fetchNumber != _fetchNumber) return;
 
       if (currentLocation == null) {
         DebugFileLogger().log(
@@ -137,14 +154,12 @@ class ShoppingOrchestrator {
       _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
       _lastFetchTime = DateTime.now();
 
-      final categoriesLookup = _productRepository.resolveCategories(
-        products.map((product) => product.name).toList(),
-      );
       final shopLocations = await _productRepository.findShopsForProducts(
-        products.toList(),
+        products,
         latitude: currentLocation.latitude,
         longitude: currentLocation.longitude,
       );
+      if (fetchNumber != _fetchNumber) return;
       log(
         '[ShoppingOrchestrator] Fetched ${shopLocations.length} shop locations. Now adding geofences.',
         name: 'ShoppingOrchestrator',
@@ -161,14 +176,11 @@ class ShoppingOrchestrator {
         name: 'ShoppingOrchestrator',
       );
 
-      final productCategories = await categoriesLookup;
-      _state = _state.copyWith(
-        shopLocations: shopLocations,
-        productCategories: productCategories,
-        hasConnectionError: false,
-      );
+      if (fetchNumber != _fetchNumber) return;
+      _state = _state.copyWith(shopLocations: shopLocations, hasConnectionError: false);
       _cancelRetryTimer();
     } catch (e, s) {
+      if (fetchNumber != _fetchNumber) return;
       log(
         '[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!',
       );
@@ -187,7 +199,7 @@ class ShoppingOrchestrator {
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',
       );
-      _emitState(isLoading: false);
+      if (fetchNumber == _fetchNumber) _emitState(isLoading: false);
     }
   }
 

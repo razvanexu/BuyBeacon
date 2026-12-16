@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
+import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
+import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
@@ -237,23 +239,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Center(child: Text('Lista ta de cumpărături este goală.')),
           );
         }
+        final orchestrator = context.read<ShoppingOrchestrator>();
         return Expanded(
-          child: ListView.builder(
-            itemCount: provider.products.length,
-            itemBuilder: (context, index) {
-              final product = provider.products[index];
-              return ListTile(
-                title: Text(product.name),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
-                  tooltip: 'Șterge',
-                  onPressed: () => _deleteProduct(product.id!),
-                ),
-              );
-            },
+          child: StreamBuilder<ShoppingState>(
+            stream: orchestrator.onStateChanged,
+            initialData: orchestrator.currentState,
+            builder: (context, snapshot) => ListView.builder(
+              itemCount: provider.products.length,
+              itemBuilder: (context, index) {
+                final name = provider.products[index].name;
+                return _buildProduct(
+                  provider.products[index],
+                  needsCategory: snapshot.data?.needsCategory(name) ?? false,
+                );
+              },
+            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildProduct(Product product, {required bool needsCategory}) {
+    return ListTile(
+      title: Text(product.name),
+      subtitle: needsCategory
+          ? Text(
+              'Alege categoria ca să căutăm magazine',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            )
+          : null,
+      onTap: needsCategory ? () => _chooseCategory(product.name) : null,
+      trailing: IconButton(
+        icon: const Icon(Icons.delete_outline, color: Colors.red),
+        tooltip: 'Șterge',
+        onPressed: () => _deleteProduct(product.id!),
+      ),
     );
   }
 
@@ -303,37 +324,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<bool> _saveProduct(String name) async {
     final provider = context.read<ProductProvider>();
-    if (await provider.lookupCategory(name) != null) {
+    final category = await provider.lookupCategory(name);
+    if (category.isChosen) {
       await provider.addProduct(name);
       return true;
     }
-    final options = await provider.getCategoryOptions();
     if (!mounted) return false;
-    final selected = await _showCategoryPicker(context, options);
+    final selected = await _pickCategory(name);
     if (selected == null) return false;
-    await provider.addProductWithCategory(name, selected.code);
+    await provider.addProductWithCategory(name, selected.id);
     return true;
   }
 
-  Future<CategoryOption?> _showCategoryPicker(
-    BuildContext context,
-    List<CategoryOption> options,
-  ) {
-    return showDialog<CategoryOption>(
-      context: context,
-      builder: (dialogContext) {
-        return SimpleDialog(
-          title: const Text('Ce fel de magazin vinde acest produs?'),
-          children: options
-              .map(
-                (option) => SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialogContext, option),
-                  child: Text(option.label),
-                ),
-              )
-              .toList(),
-        );
-      },
+  Future<void> _chooseCategory(String name) async {
+    final provider = context.read<ProductProvider>();
+    final selected = await _pickCategory(name);
+    if (selected == null) return;
+    try {
+      await provider.chooseCategory(name, selected.id);
+      _showMessage('Categoria a fost salvată.');
+    } catch (e, s) {
+      log('Could not save the category.', name: 'HomeScreen', error: e, stackTrace: s);
+      _showMessage(errorMessage(e));
+    }
+  }
+
+  Future<CategoryOption?> _pickCategory(String productName) {
+    return Navigator.push<CategoryOption>(
+      context,
+      MaterialPageRoute(builder: (_) => CategoryPickerScreen(productName: productName)),
     );
   }
 }

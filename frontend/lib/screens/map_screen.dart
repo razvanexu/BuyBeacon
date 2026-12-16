@@ -1,6 +1,7 @@
 import 'dart:core';
 
 import 'package:buy_beacon/models/app_location.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -52,7 +53,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Set<Marker> _createShopMarkers(
     List<ShopLocation> allLocations,
-    Map<String, String> productCategories,
+    Map<String, ProductCategory> productCategories,
     AppLocation? userLocation,
   ) {
     final Set<Marker> markers = {};

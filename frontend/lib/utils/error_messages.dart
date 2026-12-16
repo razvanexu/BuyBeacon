@@ -36,6 +36,7 @@ String _messageForCode(String? code) {
     ApiException.productAlreadyInList => 'Produsul este deja în listă.',
     ApiException.productNotFound => 'Produsul nu mai este în listă.',
     ApiException.productNameRequired => 'Scrie numele produsului.',
+    'UNKNOWN_CATEGORY' => 'Alege altă categorie.',
     'PRODUCT_NAME_TOO_LONG' => 'Numele produsului este prea lung.',
     ApiException.productLimitExceeded => 'Ai atins numărul maxim de produse.',
     ApiException.loginRequired => 'Sesiunea a expirat. Conectează-te din nou.',
