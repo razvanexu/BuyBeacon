@@ -9,6 +9,7 @@ import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.List;
@@ -21,18 +22,21 @@ public class ShoppingListServiceImp implements ShoppingListService {
     private final ShoppingListItemRepository itemRepository;
     private final UserRepository userRepository;
     private final ProductLimitService productLimitService;
-    private final ShopAreaCacheService shopAreaCacheService;
+    private final TargetShopFinder targetShopFinder;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public ShoppingListServiceImp(ShoppingListItemRepository itemRepository,
                                   UserRepository userRepository,
                                   ProductLimitService productLimitService,
-                                  ShopAreaCacheService shopAreaCacheService,
+                                  TargetShopFinder targetShopFinder,
+                                  TransactionTemplate transactionTemplate,
                                   Clock clock) {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
         this.productLimitService = productLimitService;
-        this.shopAreaCacheService = shopAreaCacheService;
+        this.targetShopFinder = targetShopFinder;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
 
@@ -76,20 +80,23 @@ public class ShoppingListServiceImp implements ShoppingListService {
     }
 
     @Override
-    @Transactional
     public ShoppingListItemDto setTargetShop(long userId, long itemId, String shopId) {
         if (shopId == null || shopId.isBlank()) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);
         }
-        lockList(userId);
-        ShoppingListItem item = findItem(userId, itemId);
-        TargetShop current = item.getTargetShop();
-        if (current == null || !current.getShopId().equals(shopId)) {
-            item.setTargetShop(shopAreaCacheService.findShop(shopId)
-                    .map(shop -> new TargetShop(shop.sourceId(), shop.name(), shop.latitude(), shop.longitude()))
-                    .orElseThrow(() -> new ApiException(ErrorCode.SHOP_NOT_FOUND)));
+        if (!itemRepository.existsByIdAndUserId(itemId, userId)) {
+            throw new ApiException(ErrorCode.PRODUCT_NOT_FOUND);
         }
-        return ShoppingListItemDto.from(itemRepository.save(item));
+        boolean alreadyChosen = itemRepository.existsByIdAndUserIdAndTargetShopShopId(itemId, userId, shopId);
+        TargetShop newShop = alreadyChosen ? null : targetShopFinder.find(shopId);
+        return transactionTemplate.execute(status -> {
+            lockList(userId);
+            ShoppingListItem item = findItem(userId, itemId);
+            if (newShop != null) {
+                item.setTargetShop(newShop);
+            }
+            return ShoppingListItemDto.from(itemRepository.save(item));
+        });
     }
 
     @Override

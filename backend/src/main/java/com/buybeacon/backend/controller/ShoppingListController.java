@@ -64,10 +64,11 @@ public class ShoppingListController {
 
     @PutMapping("/{id}/target-shop")
     @Operation(summary = "Choose the only shop for a product",
-            description = "Only OpenStreetMap shops found by a recent search can be chosen.")
+            description = "OpenStreetMap shops come from the saved areas, Google Places shops are read by id.")
     @ApiResponse(responseCode = "200", description = "Shop chosen")
     @ApiResponse(responseCode = "400", description = "Missing shop id")
     @ApiResponse(responseCode = "404", description = "Product not in the caller's list or unknown shop")
+    @ApiResponse(responseCode = "503", description = "Google Places is not available or its daily cap is reached")
     public ShoppingListItemDto setTargetShop(@PathVariable long id,
                                              @RequestBody SetTargetShopRequestDto request,
                                              Principal principal) {

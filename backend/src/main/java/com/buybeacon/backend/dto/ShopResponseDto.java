@@ -14,7 +14,7 @@ public record ShopResponseDto(
         String source,
         @Schema(description = "Evidence level; currently always CATEGORY_MATCH")
         String matchConfidence,
-        @Schema(description = "OpenStreetMap id, can be chosen as target shop; null for Google Places",
+        @Schema(description = "Id of the shop in its source (osm: or place:), can be chosen as target shop",
                 example = "osm:node:123456")
         String shopId
 ) {

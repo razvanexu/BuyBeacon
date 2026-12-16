@@ -1,6 +1,7 @@
 package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.model.MapCell;
 import com.buybeacon.backend.model.UserRole;
@@ -8,6 +9,7 @@ import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.DiscoveredShop;
 import com.buybeacon.backend.service.JwtTokenService;
 import com.buybeacon.backend.service.PhysicalStoreCandidate;
+import com.buybeacon.backend.service.PlacesUsageService;
 import com.buybeacon.backend.service.ShopAreaCacheService;
 import com.buybeacon.backend.service.ShoppingListService;
 import com.buybeacon.backend.service.WebSearchService;
@@ -28,14 +30,19 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,6 +55,7 @@ class TargetShopIntegrationTest {
 
     private static final String MEGA = "osm:node:1";
     private static final String FROO = "osm:way:2";
+    private static final String PENNY = "place:ChIJpenny";
 
     @Autowired
     private MockMvc mockMvc;
@@ -68,6 +76,8 @@ class TargetShopIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private PlacesUsageService placesUsageService;
 
     private User ana;
     private long milk;
@@ -128,10 +138,49 @@ class TargetShopIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"osm:node:99", "ChIJplace", "%"})
+    @ValueSource(strings = {"osm:node:99", "ChIJplace", "%", "place:", "place:../x?y", "place:ChIJgone"})
     void anUnknownShopIsRefused(String shopId) throws Exception {
+        when(placesUsageService.tryUse()).thenReturn(true);
+
         choose(ana, milk, shopId).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("SHOP_NOT_FOUND"));
+    }
+
+    @Test
+    void aGooglePlacesShopIsSavedWithItsDetails() throws Exception {
+        when(placesUsageService.tryUse()).thenReturn(true);
+        when(googlePlacesClient.findPlace("ChIJpenny"))
+                .thenReturn(Optional.of(new Place("ChIJpenny", "Penny", 44.457, 26.074)));
+
+        choose(ana, milk, PENNY).andExpect(status().isOk());
+        reload();
+        choose(ana, milk, PENNY).andExpect(status().isOk());
+
+        getList().andExpect(jsonPath("$[0].targetShop.shopId").value(PENNY))
+                .andExpect(jsonPath("$[0].targetShop.name").value("Penny"))
+                .andExpect(jsonPath("$[0].targetShop.latitude").value(44.457));
+        verify(placesUsageService, times(1)).tryUse();
+    }
+
+    @Test
+    void aGooglePlacesShopCannotBeChosenWhenGoogleIsNotAvailable() throws Exception {
+        choose(ana, milk, MEGA);
+        when(placesUsageService.tryUse()).thenReturn(false, true);
+        when(googlePlacesClient.findPlace("ChIJpenny")).thenThrow(new ResourceAccessException("timeout"));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            choose(ana, milk, PENNY).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("SHOP_DETAILS_UNAVAILABLE"));
+        }
+        verify(googlePlacesClient, times(1)).findPlace("ChIJpenny");
+        getList().andExpect(jsonPath("$[0].targetShop.shopId").value(MEGA));
+    }
+
+    @Test
+    void anotherUsersProductDoesNotUseGooglePlaces() throws Exception {
+        choose(saveUser("dan@example.com"), milk, PENNY).andExpect(status().isNotFound());
+
+        verifyNoInteractions(placesUsageService, googlePlacesClient);
     }
 
     @Test
@@ -177,17 +226,17 @@ class TargetShopIntegrationTest {
     }
 
     @Test
-    void onlyOpenStreetMapShopsHaveAnIdInTheSearch() throws Exception {
+    void shopsFromBothSourcesHaveAnIdInTheSearch() throws Exception {
         when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of(
                 new DiscoveredShop("Mega Image", 44.456, 26.073, MEGA),
-                new DiscoveredShop("Penny", 44.457, 26.074, "ChIJplace")));
+                new DiscoveredShop("Penny", 44.457, 26.074, "ChIJpenny")));
 
         mockMvc.perform(request(HttpMethod.POST, "/api/shops/find").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"products\":[\"lapte\"],\"latitude\":44.456,\"longitude\":26.073}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].shopId").value(MEGA))
                 .andExpect(jsonPath("$[1].storeName").value("Penny"))
-                .andExpect(jsonPath("$[1].shopId").value(nullValue()));
+                .andExpect(jsonPath("$[1].shopId").value(PENNY));
     }
 
     private PhysicalStoreCandidate store(String id, String name) {

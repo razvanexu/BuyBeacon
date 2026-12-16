@@ -21,7 +21,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
-    SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no saved OpenStreetMap shop with this ID."),
+    SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no shop with this ID."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
     MAPPING_NOT_FOUND(HttpStatus.NOT_FOUND, "The category has no mapping of its own."),
     PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),
@@ -29,6 +29,7 @@ public enum ErrorCode {
     CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT, "Admins cannot change their own role or status."),
     CANNOT_DELETE_GENERIC_MAPPING(HttpStatus.CONFLICT, "The generic mapping cannot be deleted."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
+    SHOP_DETAILS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The shop details cannot be read now. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
 
     private final HttpStatus httpStatus;

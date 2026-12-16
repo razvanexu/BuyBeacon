@@ -70,7 +70,7 @@ public class ShopFinderServiceImp implements ShopFinderService {
                 continue;
             }
             shops.add(new ShopResponseDto(shop.name(), shop.latitude(), shop.longitude(), entry.getValue(),
-                    shop.source(), shop.matchConfidence(), shop.openStreetMapId()));
+                    shop.source(), shop.matchConfidence(), shop.shopId()));
         }
         logger.info("Returning {} shops out of {} candidates: {}",
                 shops.size(), shopKeyToProducts.size(), shops.stream().map(ShopResponseDto::storeName).toList());
