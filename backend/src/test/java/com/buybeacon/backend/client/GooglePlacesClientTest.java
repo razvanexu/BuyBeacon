@@ -4,26 +4,29 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.restclient.RestTemplateBuilder;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.HttpClientErrorException;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hamcrest.Matchers.allOf;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.closeTo;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-/**
- * Goes through the client's real RestTemplate, since that's where a String URL
- * used to get encoded a second time ("grocery store" -> "grocery%2520store").
- */
 class GooglePlacesClientTest {
 
-    private static final String EMPTY_OK = "{\"status\":\"OK\",\"results\":[]}";
+    private static final String NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby";
+    private static final String TEXT_URL = "https://places.googleapis.com/v1/places:searchText";
 
     private MockRestServiceServer server;
 
@@ -36,60 +39,83 @@ class GooglePlacesClientTest {
             meterRegistry);
 
     @Test
-    void findNearbyPlacesByKeyword_encodesSpacesExactlyOnce() {
-        server.expect(requestTo(allOf(
-                        containsString("keyword=grocery%20store"),
-                        not(containsString("%25")))))
-                .andRespond(withSuccess(EMPTY_OK, MediaType.APPLICATION_JSON));
+    void allTypesAreSearchedInOneRequest() {
+        server.expect(requestTo(NEARBY_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Goog-Api-Key", "test-key"))
+                .andExpect(header("X-Goog-FieldMask", "places.id,places.displayName,places.location"))
+                .andExpect(jsonPath("$.includedTypes", contains("supermarket", "grocery_store")))
+                .andExpect(jsonPath("$.maxResultCount").value(20))
+                .andExpect(jsonPath("$.rankPreference").value("DISTANCE"))
+                .andExpect(jsonPath("$.locationRestriction.circle.center.latitude").value(44.456))
+                .andExpect(jsonPath("$.locationRestriction.circle.center.longitude").value(26.073))
+                .andExpect(jsonPath("$.locationRestriction.circle.radius").value(2000.0))
+                .andRespond(withSuccess("""
+                        {"places":[
+                          {"id":"1","displayName":{"text":"Băcănia","languageCode":"ro"},
+                           "location":{"latitude":44.4561,"longitude":26.0731}},
+                          {"id":"2","displayName":{"text":"PENNY"},
+                           "location":{"latitude":44.457,"longitude":26.074}}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
 
-        client.findNearbyPlacesByKeyword("grocery store", 44.456, 26.073);
+        List<Place> places = client.findNearbyPlaces(List.of("supermarket", "grocery_store"), 44.456, 26.073);
 
+        assertThat(places).containsExactly(
+                new Place("1", "Băcănia", 44.4561, 26.0731),
+                new Place("2", "PENNY", 44.457, 26.074));
+        assertThat(requestCount("type", "success")).isEqualTo(1);
         server.verify();
     }
 
     @Test
-    void findNearbyPlaces_recordsSuccessfulTypeRequest() {
-        server.expect(requestTo(containsString("type=supermarket")))
-                .andRespond(withSuccess(EMPTY_OK, MediaType.APPLICATION_JSON));
+    void keywordIsSearchedAsTextInTheSameArea() {
+        server.expect(requestTo(TEXT_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.textQuery").value("corpuri de iluminat"))
+                .andExpect(jsonPath("$.pageSize").value(20))
+                .andExpect(jsonPath("$.rankPreference").value("DISTANCE"))
+                .andExpect(jsonPath("$.locationRestriction.rectangle.low.latitude", closeTo(44.4380, 0.0001)))
+                .andExpect(jsonPath("$.locationRestriction.rectangle.low.longitude", closeTo(26.0478, 0.0001)))
+                .andExpect(jsonPath("$.locationRestriction.rectangle.high.latitude", closeTo(44.4740, 0.0001)))
+                .andExpect(jsonPath("$.locationRestriction.rectangle.high.longitude", closeTo(26.0982, 0.0001)))
+                .andRespond(withSuccess("""
+                        {"places":[{"id":"3","displayName":{"text":"Lustre"},
+                         "location":{"latitude":44.456,"longitude":26.073}}]}
+                        """, MediaType.APPLICATION_JSON));
 
-        client.findNearbyPlaces("supermarket", 44.456, 26.073);
+        List<Place> places = client.findNearbyPlacesByKeyword("corpuri de iluminat", 44.456, 26.073);
 
-        assertThat(requestCount("type", "success")).isEqualTo(1);
-        assertThat(meterRegistry.find(GooglePlacesClient.REQUESTS_METRIC).timers()).hasSize(1);
-    }
-
-    @Test
-    void findNearbyPlacesByKeyword_recordsSuccessfulKeywordRequest() {
-        server.expect(requestTo(containsString("keyword=supermarket")))
-                .andRespond(withSuccess(EMPTY_OK, MediaType.APPLICATION_JSON));
-
-        client.findNearbyPlacesByKeyword("supermarket", 44.456, 26.073);
-
+        assertThat(places).containsExactly(new Place("3", "Lustre", 44.456, 26.073));
         assertThat(requestCount("keyword", "success")).isEqualTo(1);
-        assertThat(meterRegistry.find(GooglePlacesClient.REQUESTS_METRIC).timers()).hasSize(1);
+        server.verify();
     }
 
     @Test
-    void findNearbyPlaces_recordsFailedRequestAndRethrows() {
-        server.expect(requestTo(containsString("type=pharmacy")))
-                .andRespond(withServerError());
+    void emptyResponseMeansNoPlaces() {
+        server.expect(requestTo(NEARBY_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.findNearbyPlaces("pharmacy", 44.456, 26.073))
-                .isInstanceOf(HttpServerErrorException.class);
+        assertThat(client.findNearbyPlaces(List.of("pet_store"), 44.456, 26.073)).isEmpty();
+    }
+
+    @Test
+    void failedRequestIsRecordedAndRethrown() {
+        server.expect(requestTo(NEARBY_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        assertThatThrownBy(() -> client.findNearbyPlaces(List.of("pharmacy"), 44.456, 26.073))
+                .isInstanceOf(HttpClientErrorException.class);
 
         assertThat(requestCount("type", "error")).isEqualTo(1);
         assertThat(meterRegistry.find(GooglePlacesClient.REQUESTS_METRIC).timers()).hasSize(1);
     }
 
     @Test
-    void repeatedRequests_accumulateOnTheSameTimer() {
-        server.expect(requestTo(containsString("type=supermarket")))
-                .andRespond(withSuccess(EMPTY_OK, MediaType.APPLICATION_JSON));
-        server.expect(requestTo(containsString("type=pharmacy")))
-                .andRespond(withSuccess(EMPTY_OK, MediaType.APPLICATION_JSON));
+    void repeatedRequestsAccumulateOnTheSameTimer() {
+        server.expect(requestTo(NEARBY_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(NEARBY_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        client.findNearbyPlaces("supermarket", 44.456, 26.073);
-        client.findNearbyPlaces("pharmacy", 44.456, 26.073);
+        client.findNearbyPlaces(List.of("supermarket"), 44.456, 26.073);
+        client.findNearbyPlaces(List.of("pharmacy"), 44.456, 26.073);
 
         assertThat(requestCount("type", "success")).isEqualTo(2);
     }

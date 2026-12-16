@@ -98,7 +98,8 @@ class TaxonomyMigrationIntegrationTest {
     void placesIsCalledAtMostTwicePerCategory() {
         List<String> tooExpensive = jdbcTemplate.query(
                 "SELECT category_id, places_types, places_keywords FROM category_mappings",
-                (row, index) -> size(row.getString("places_types")) + size(row.getString("places_keywords")) > 2
+                (row, index) -> Math.min(1, size(row.getString("places_types")))
+                        + size(row.getString("places_keywords")) > 2
                         ? row.getString("category_id") : "").stream()
                 .filter(id -> !id.isEmpty())
                 .toList();

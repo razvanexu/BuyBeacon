@@ -1,6 +1,5 @@
 package com.buybeacon.backend.client;
 
-import tools.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -10,44 +9,74 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
 
-import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Service
 public class GooglePlacesClient {
-    private static final Logger logger = LoggerFactory.getLogger(GooglePlacesClient.class);
 
-    private static final String NEARBY_SEARCH_URL = "https://maps.googleapis.com/maps/api/place/nearbysearch/json";
     static final String REQUESTS_METRIC = "places.api.requests";
+
+    private static final Logger logger = LoggerFactory.getLogger(GooglePlacesClient.class);
+    private static final String NEARBY_SEARCH_URL = "https://places.googleapis.com/v1/places:searchNearby";
+    private static final String TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
+    private static final String FIELDS = "places.id,places.displayName,places.location";
+    private static final int MAX_RESULTS = 20;
+    private static final double RADIUS_METERS = 2_000;
+    private static final double METERS_PER_DEGREE = Math.toRadians(1) * 6_371_000;
+
     private final RestTemplate restTemplate;
-    private final String apiKey;
     private final MeterRegistry meterRegistry;
 
     @Autowired
     public GooglePlacesClient(RestTemplateBuilder restTemplateBuilder,
                               @Value("${google.maps.api.key}") String apiKey,
                               MeterRegistry meterRegistry) {
-        // Without explicit timeouts, a single stalled Places API call can hang forever and,
-        // combined with the bounded scrapingExecutor pool, starve every other concurrent
-        // discovery call waiting for a free thread.
         this.restTemplate = restTemplateBuilder
                 .connectTimeout(Duration.ofSeconds(10))
                 .readTimeout(Duration.ofSeconds(10))
+                .defaultHeader("X-Goog-Api-Key", apiKey)
+                .defaultHeader("X-Goog-FieldMask", FIELDS)
                 .build();
-        this.apiKey = apiKey;
         this.meterRegistry = meterRegistry;
     }
 
-    private JsonNode timedRequest(String query, URI uri) {
+    public List<Place> findNearbyPlaces(List<String> types, double latitude, double longitude) {
+        logger.info("Searching nearby places with types {}", types);
+        return search("type", NEARBY_SEARCH_URL, Map.of(
+                "includedTypes", types,
+                "maxResultCount", MAX_RESULTS,
+                "rankPreference", "DISTANCE",
+                "locationRestriction", Map.of("circle", Map.of(
+                        "center", point(latitude, longitude),
+                        "radius", RADIUS_METERS))));
+    }
+
+    public List<Place> findNearbyPlacesByKeyword(String keyword, double latitude, double longitude) {
+        logger.info("Searching nearby places with keyword {}", keyword);
+        double latitudeSpan = RADIUS_METERS / METERS_PER_DEGREE;
+        double longitudeSpan = latitudeSpan / Math.cos(Math.toRadians(latitude));
+        return search("keyword", TEXT_SEARCH_URL, Map.of(
+                "textQuery", keyword,
+                "pageSize", MAX_RESULTS,
+                "rankPreference", "DISTANCE",
+                "locationRestriction", Map.of("rectangle", Map.of(
+                        "low", point(latitude - latitudeSpan, longitude - longitudeSpan),
+                        "high", point(latitude + latitudeSpan, longitude + longitudeSpan)))));
+    }
+
+    private List<Place> search(String query, String url, Map<String, Object> request) {
         long start = System.nanoTime();
         String outcome = "error";
         try {
-            JsonNode response = restTemplate.getForObject(uri, JsonNode.class);
+            JsonNode response = restTemplate.postForObject(url, request, JsonNode.class);
             outcome = "success";
-            return response;
+            return toPlaces(response);
         } finally {
             Timer.builder(REQUESTS_METRIC)
                     .tag("query", query)
@@ -57,56 +86,23 @@ public class GooglePlacesClient {
         }
     }
 
-    // RestTemplate treats a String URL as a template and encodes it again, and
-    // UriComponentsBuilder.toUriString() already encodes once -- so any space
-    // reached Google as literal "%20" (e.g. keyword "grocery store" matched
-    // "20 St. Market" in Philadelphia). Passing a URI is sent as-is.
-    private static URI toUri(UriComponentsBuilder builder) {
-        return builder.encode().build().toUri();
+    private List<Place> toPlaces(JsonNode response) {
+        List<Place> places = new ArrayList<>();
+        if (response == null) {
+            return places;
+        }
+        for (JsonNode place : response.path("places")) {
+            JsonNode location = place.path("location");
+            places.add(new Place(
+                    place.path("id").asString(),
+                    place.path("displayName").path("text").asString(),
+                    location.path("latitude").asDouble(),
+                    location.path("longitude").asDouble()));
+        }
+        return places;
     }
 
-    /**
-     * Searches for places of a given category (Places "type") near a location. It doesn't
-     * match free text against place names/types; it directly asks for places of that type,
-     * which is what category-based shop discovery needs.
-     * <p>
-     * Uses rankby=distance instead of a radius: Nearby Search defaults to ranking by
-     * "prominence" (rating/popularity), which can rank a big-box store several km away above a
-     * small local shop right across the street. rankby=distance forces strict distance ordering
-     * so genuinely close matches surface reliably (Google requires omitting "radius" when
-     * "rankby=distance" is used).
-     */
-    public JsonNode findNearbyPlaces(String type, double latitude, double longitude) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(NEARBY_SEARCH_URL)
-                .queryParam("type", type)
-                .queryParam("location", latitude + "," + longitude)
-                .queryParam("rankby", "distance")
-                .queryParam("key", this.apiKey);
-
-        logger.info("Accessing maps nearby-search api with type {}", type);
-        return timedRequest("type", toUri(builder));
-    }
-
-    /**
-     * Like findNearbyPlaces, but matches on free-text "keyword" instead of the strict "type"
-     * filter. Some real, nearby places (confirmed on-device: a Penny discount supermarket
-     * literally co-located with the search origin) are excluded by "type" matching entirely --
-     * Google appears to filter Nearby Search's "type" against a place's single internal primary
-     * type rather than its full legacy "types" list, so a place can list e.g.
-     * "grocery_or_supermarket" in "types" yet still never match "type=grocery_or_supermarket".
-     * "keyword" matches against the place's name/types text instead and isn't subject to that,
-     * so it's used as a fallback query merged alongside the type-based ones (see
-     * WebSearchServiceImp) rather than a replacement -- combining "type" and "keyword" in one
-     * request applies them as AND, which would still exclude the same places.
-     */
-    public JsonNode findNearbyPlacesByKeyword(String keyword, double latitude, double longitude) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(NEARBY_SEARCH_URL)
-                .queryParam("keyword", keyword)
-                .queryParam("location", latitude + "," + longitude)
-                .queryParam("rankby", "distance")
-                .queryParam("key", this.apiKey);
-
-        logger.info("Accessing maps nearby-search api with keyword {}", keyword);
-        return timedRequest("keyword", toUri(builder));
+    private Map<String, Double> point(double latitude, double longitude) {
+        return Map.of("latitude", latitude, "longitude", longitude);
     }
 }
