@@ -11,7 +11,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -35,7 +34,7 @@ public class TaxonomyServiceImp implements TaxonomyService {
     @Transactional(readOnly = true)
     public ShopTypes resolveShopTypes(String categoryId) {
         return findNearest(categoryId, mappingRepository::findById)
-                .map(this::toShopTypes)
+                .map(CategoryMapping::toShopTypes)
                 .orElseGet(() -> genericShopTypes(categoryId));
     }
 
@@ -60,20 +59,8 @@ public class TaxonomyServiceImp implements TaxonomyService {
     private ShopTypes genericShopTypes(String categoryId) {
         logger.warn("No shop mapping for category '{}', using the generic one", categoryId);
         return mappingRepository.findById(GENERIC_CATEGORY)
-                .map(this::toShopTypes)
+                .map(CategoryMapping::toShopTypes)
                 .orElseThrow(() -> new IllegalStateException(
                         "The generic category '" + GENERIC_CATEGORY + "' has no shop mapping"));
-    }
-
-    private ShopTypes toShopTypes(CategoryMapping mapping) {
-        return new ShopTypes(
-                mapping.isSearchable(),
-                split(mapping.getOsmTags()),
-                split(mapping.getPlacesTypes()),
-                split(mapping.getPlacesKeywords()));
-    }
-
-    private List<String> split(String values) {
-        return values.isEmpty() ? List.of() : List.of(values.split(","));
     }
 }

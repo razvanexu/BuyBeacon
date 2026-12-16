@@ -2,15 +2,11 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
+import com.buybeacon.backend.model.NumberSetting;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ProductLimitServiceImp implements ProductLimitService {
-
-    static final String GUEST_KEY = "guest.max-products";
-    static final String USER_KEY = "user.max-products";
-    static final int DEFAULT_GUEST_LIMIT = 3;
-    static final int DEFAULT_USER_LIMIT = 50;
 
     private final AppSettingsService appSettingsService;
 
@@ -20,9 +16,8 @@ public class ProductLimitServiceImp implements ProductLimitService {
 
     @Override
     public int maxProducts(boolean loggedIn) {
-        return loggedIn
-                ? appSettingsService.positiveNumber(USER_KEY, DEFAULT_USER_LIMIT)
-                : appSettingsService.positiveNumber(GUEST_KEY, DEFAULT_GUEST_LIMIT);
+        return appSettingsService.number(
+                loggedIn ? NumberSetting.USER_MAX_PRODUCTS : NumberSetting.GUEST_MAX_PRODUCTS);
     }
 
     @Override

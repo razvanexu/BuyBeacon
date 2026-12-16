@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
+import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,8 +33,6 @@ public class WebSearchServiceImp implements WebSearchService {
             "srl", "sa", "si", "and", "the", "de", "la");
     private static final int MIN_DISTINCTIVE_LENGTH = 4;
 
-    static final String MIN_OSM_SHOPS_KEY = "places.min-osm-shops";
-    static final int DEFAULT_MIN_OSM_SHOPS = 5;
     private static final double NEARBY_METERS = 1_000;
 
     private final GooglePlacesClient googlePlacesClient;
@@ -87,7 +86,7 @@ public class WebSearchServiceImp implements WebSearchService {
                 .filter(shop -> distanceMeters(latitude, longitude, shop.latitude(), shop.longitude())
                         <= NEARBY_METERS)
                 .count();
-        return nearby >= appSettingsService.positiveNumber(MIN_OSM_SHOPS_KEY, DEFAULT_MIN_OSM_SHOPS);
+        return nearby >= appSettingsService.number(NumberSetting.PLACES_MIN_OSM_SHOPS);
     }
 
     private List<DiscoveredShop> findPlaces(ShopTypes shopTypes, double latitude, double longitude) {

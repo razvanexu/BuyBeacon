@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
+import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.model.ShopTypes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class WebSearchServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(appSettingsService.positiveNumber(eq("places.min-osm-shops"), anyInt())).thenReturn(3);
+        lenient().when(appSettingsService.number(NumberSetting.PLACES_MIN_OSM_SHOPS)).thenReturn(3);
         lenient().when(placesUsageService.tryUse()).thenReturn(true);
     }
 

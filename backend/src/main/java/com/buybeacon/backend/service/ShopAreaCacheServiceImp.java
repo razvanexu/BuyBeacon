@@ -3,6 +3,7 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.entity.CachedShop;
 import com.buybeacon.backend.entity.ShopArea;
 import com.buybeacon.backend.model.MapCell;
+import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.repository.ShopAreaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,8 +16,6 @@ import java.util.Optional;
 @Service
 public class ShopAreaCacheServiceImp implements ShopAreaCacheService {
 
-    static final String CACHE_DAYS_KEY = "osm.cache-days";
-    static final int DEFAULT_CACHE_DAYS = 7;
     static final int RETENTION_DAYS = 30;
 
     private static final String SOURCE = "openstreetmap";
@@ -68,6 +67,6 @@ public class ShopAreaCacheServiceImp implements ShopAreaCacheService {
     }
 
     private int cacheDays() {
-        return appSettingsService.positiveNumber(CACHE_DAYS_KEY, DEFAULT_CACHE_DAYS);
+        return appSettingsService.number(NumberSetting.OSM_CACHE_DAYS);
     }
 }

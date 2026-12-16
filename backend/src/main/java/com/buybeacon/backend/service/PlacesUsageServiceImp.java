@@ -1,5 +1,6 @@
 package com.buybeacon.backend.service;
 
+import com.buybeacon.backend.model.NumberSetting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -11,10 +12,6 @@ import java.time.ZoneId;
 
 @Service
 public class PlacesUsageServiceImp implements PlacesUsageService {
-
-    static final String ENABLED_KEY = "places.enabled";
-    static final String DAILY_CAP_KEY = "places.daily-cap";
-    static final int DEFAULT_DAILY_CAP = 150;
 
     private static final String API = "places";
     private static final ZoneId ZONE = ZoneId.of("Europe/Bucharest");
@@ -30,11 +27,11 @@ public class PlacesUsageServiceImp implements PlacesUsageService {
 
     @Override
     public boolean tryUse() {
-        if (!appSettingsService.isEnabled(ENABLED_KEY)) {
+        if (!appSettingsService.placesEnabled()) {
             return false;
         }
         LocalDate today = LocalDate.now(ZONE);
-        int dailyCap = appSettingsService.positiveNumber(DAILY_CAP_KEY, DEFAULT_DAILY_CAP);
+        int dailyCap = appSettingsService.number(NumberSetting.PLACES_DAILY_CAP);
         boolean allowed = countCall(today, dailyCap) || startDay(today) || countCall(today, dailyCap);
         if (!allowed) {
             logger.warn("The daily cap of {} Places calls is reached", dailyCap);
