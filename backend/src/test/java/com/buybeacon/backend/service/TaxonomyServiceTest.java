@@ -26,7 +26,7 @@ class TaxonomyServiceTest {
             new ShopTypes(true, List.of("amenity=pharmacy"), List.of("pharmacy"), List.of());
     private static final ShopTypes FOOD = new ShopTypes(
             true,
-            List.of("shop=supermarket", "shop=convenience", "shop=grocery", "shop=general"),
+            List.of("shop=supermarket", "shop=convenience", "shop=grocery"),
             List.of("supermarket", "grocery_store", "convenience_store"),
             List.of());
     private static final ShopTypes GENERIC = new ShopTypes(
