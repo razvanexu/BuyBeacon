@@ -139,6 +139,28 @@ void main() {
     });
   });
 
+  test('only the closest shop of a chosen chain is highlighted', () {
+    ShopLocation lidl(String name, double offset) => ShopLocation(
+      name: name,
+      latitude: user.latitude + offset,
+      longitude: user.longitude,
+      products: ['lapte', 'iaurt'],
+      chainProducts: ['lapte', 'iaurt'],
+      chainId: 'lidl',
+    );
+
+    final result = closestShopHighlights(
+      shops: [lidl('Far Lidl', 0.01), shop('Grocery', 0.001, ['paine']), lidl('Near Lidl', 0.005)],
+      productCategories: categories,
+      userPosition: user,
+    );
+
+    expect(result.map((h) => (h.shop.name, h.isChain)), [('Grocery', false), ('Near Lidl', true)]);
+    expect(result.last.shopGroups, ['chain:lidl']);
+    expect(result.last.products, ['lapte', 'iaurt']);
+    expect(result.last.style, CategoryStyle.food);
+  });
+
   group('highlightedShops', () {
     test('highlights only the closest shop of each group', () {
       final nearGrocery = shop('Near grocery', 0.001, ['paine', 'lapte']);

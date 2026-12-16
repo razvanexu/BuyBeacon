@@ -70,6 +70,39 @@ void main() {
     expect(product.targetShop, isNull);
   });
 
+  test('chooses and removes a chain for a product', () async {
+    final product = await answering(
+      200,
+      '{"id":8,"name":"lapte","targetShop":null,"targetChain":{"id":"lidl","name":"Lidl"}}',
+      () => service.setTargetChain('abc', 8, 'lidl'),
+    );
+
+    expect((sent.method, sent.url.path), ('PUT', '/api/me/list/8/target-chain'));
+    expect(jsonDecode(sent.body), {'chainId': 'lidl'});
+    expect(product.targetChain?.name, 'Lidl');
+
+    final cleared = await answering(
+      200,
+      '{"id":8,"name":"lapte","targetShop":null,"targetChain":null}',
+      () => service.setTargetChain('abc', 8, null),
+    );
+
+    expect((sent.method, sent.url.path), ('DELETE', '/api/me/list/8/target-chain'));
+    expect(cleared.targetChain, isNull);
+  });
+
+  test('reads the chains with the account token', () async {
+    final chains = await answering(
+      200,
+      '[{"id":"la-doi-pasi","name":"La Doi Pași"}]',
+      () => service.getChains('abc'),
+    );
+
+    expect(chains.single.name, 'La Doi Pași');
+    expect(sent.url.path, '/api/chains');
+    expect(sent.headers['Authorization'], 'Bearer abc');
+  });
+
   test('deletes a product by id', () async {
     await answering(204, '', () => service.deleteProduct('abc', 8));
 

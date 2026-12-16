@@ -104,7 +104,11 @@ class ShoppingOrchestrator {
 
   List<Product> _searchedProducts() {
     return _productProvider.products
-        .where((product) => product.targetShop == null && !_state.needsCategory(product.name))
+        .where(
+          (product) =>
+              product.targetChain != null ||
+              (product.targetShop == null && !_state.needsCategory(product.name)),
+        )
         .toList();
   }
 
@@ -123,12 +127,12 @@ class ShoppingOrchestrator {
     var shops = _state.shopLocations
         .where(
           (shop) =>
-              shop.products.contains(product.name) && !shop.targetProducts.contains(product.name),
+              shop.products.contains(product.name) && !shop.isChosenFor(product.name),
         )
         .toList();
     if (shops.isEmpty) {
       shops = await _productRepository.findShopsForProducts(
-        [product],
+        [Product(id: product.id, name: product.name)],
         latitude: location.latitude,
         longitude: location.longitude,
       );
@@ -153,7 +157,10 @@ class ShoppingOrchestrator {
   }
 
   Future<void> _followOnlyTargetShops() async {
-    if (_productProvider.products.every((product) => product.targetShop == null)) return;
+    final hasChosenShops = _productProvider.products.any(
+      (product) => product.targetShop != null || product.targetChain != null,
+    );
+    if (!hasChosenShops) return;
     try {
       await _followShops(_state.shopLocations);
     } catch (e, s) {

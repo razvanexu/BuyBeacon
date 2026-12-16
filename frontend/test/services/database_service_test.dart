@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/services/database_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +63,37 @@ void main() {
 
     await service.addAccountProduct('ana', Product(id: 5, name: 'lapte', targetShop: mega));
     expect((await service.getAccountProducts('ana')).single.targetShop, mega);
+  });
+
+  test('upgrading from version 3 keeps the chosen shop', () async {
+    final old = await openDatabase(
+      p.join(directory.path, 'buybeacon.db'),
+      version: 3,
+      onCreate: (db, _) => db.execute(
+        'CREATE TABLE account_products('
+        'id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, '
+        'target_shop_id TEXT, target_shop_name TEXT, '
+        'target_shop_latitude REAL, target_shop_longitude REAL)',
+      ),
+    );
+    await old.insert('account_products', {
+      'id': 5,
+      'owner': 'ana',
+      'name': 'lapte',
+      ...TargetShop.toRow(mega),
+    });
+    await old.close();
+
+    final product = (await service.getAccountProducts('ana')).single;
+    expect((product.targetShop, product.targetChain), (mega, null));
+  });
+
+  test('the chosen chain survives a restart', () async {
+    const lidl = StoreChain(id: 'lidl', name: 'Lidl');
+    await service.addAccountProduct('ana', Product(id: 1, name: 'lapte', targetChain: lidl));
+    await service.close();
+
+    expect((await service.getAccountProducts('ana')).single.targetChain, lidl);
   });
 
   test('the chosen shop survives a restart and can be removed', () async {

@@ -6,6 +6,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/session.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
@@ -203,11 +204,21 @@ void main() {
   group('choosing a shop', () {
     const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
 
-    Future<void> open(WidgetTester tester, {TargetShop? target}) async {
+    const lidl = StoreChain(id: 'lidl', name: 'Lidl');
+
+    Future<void> open(WidgetTester tester, {TargetShop? target, StoreChain? chain}) async {
       when(mockProductProvider.products).thenReturn(
-        UnmodifiableListView([Product(id: 4, name: 'cafea', targetShop: target)]),
+        UnmodifiableListView([Product(id: 4, name: 'cafea', targetShop: target, targetChain: chain)]),
       );
       when(mockProductProvider.setTargetShop(any, any)).thenAnswer((_) async {});
+      when(mockProductProvider.setTargetChain(any, any)).thenAnswer((_) async {});
+      when(mockProductProvider.getChains()).thenAnswer(
+        (_) async => const [
+          StoreChain(id: 'la-doi-pasi', name: 'La Doi Pași'),
+          lidl,
+          StoreChain(id: 'penny', name: 'Penny'),
+        ],
+      );
       when(mockShoppingOrchestrator.findShopsFor(any)).thenAnswer(
         (_) async => [
           (
@@ -245,6 +256,78 @@ void main() {
       );
       await sessionService.initialize();
     }
+
+    testWidgets('finds a chain by name and saves it', (tester) async {
+      await logIn();
+      await open(tester);
+
+      await tester.enterText(find.byType(TextField), 'penny');
+      await tester.pumpAndSettle();
+      expect(find.text('Penny'), findsOneWidget);
+      expect(find.text('Orice Penny'), findsOneWidget);
+      expect(find.text('Froo'), findsNothing);
+      expect(find.text('Orice magazin'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'ladoi pasi');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Orice La Doi Pași'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetChain(4, 'la-doi-pasi')).called(1);
+      verifyNever(mockProductProvider.setTargetShop(any, any));
+      expect(find.text('Lanțul a fost ales.'), findsOneWidget);
+    });
+
+    testWidgets('shows the chosen chain and lets it be removed', (tester) async {
+      await logIn();
+      await open(tester, chain: lidl);
+
+      expect(find.text('Lanțul ales acum'), findsOneWidget);
+      await tester.tap(find.text('Orice magazin'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetChain(4, null)).called(1);
+      expect(find.text('La orice Lidl'), findsOneWidget);
+      expect(find.text('Căutăm din nou în toate magazinele.'), findsOneWidget);
+    });
+
+    testWidgets('a shop can replace the chosen chain', (tester) async {
+      await logIn();
+      await open(tester, chain: lidl);
+
+      await tester.tap(find.text('Froo'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetShop(4, 'osm:way:2')).called(1);
+      verifyNever(mockProductProvider.setTargetChain(any, any));
+    });
+
+    testWidgets('chains can be chosen without nearby shops', (tester) async {
+      await logIn();
+      await open(tester);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      when(
+        mockShoppingOrchestrator.findShopsFor(any),
+      ).thenAnswer((_) async => throw const SocketException('x'));
+      await tester.tap(find.byTooltip('Alege magazinul'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Orice Lidl'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.setTargetChain(4, 'lidl')).called(1);
+    });
+
+    testWidgets('a name that matches nothing is explained', (tester) async {
+      await logIn();
+      await open(tester);
+
+      await tester.enterText(find.byType(TextField), 'xyz');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nu am găsit niciun lanț sau magazin cu acest nume.'), findsOneWidget);
+    });
 
     testWidgets('needs an account', (tester) async {
       await open(tester);
@@ -310,7 +393,7 @@ void main() {
       await tester.tap(find.text('Reîncearcă'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Nu am găsit magazine pe care să le poți alege.'), findsOneWidget);
+      expect(find.text('Nu am găsit magazine apropiate pentru acest produs.'), findsOneWidget);
     });
   });
 

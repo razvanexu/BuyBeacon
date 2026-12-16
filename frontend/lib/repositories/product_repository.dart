@@ -4,6 +4,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
@@ -19,6 +20,7 @@ class ProductRepository {
   final SessionService? _sessionService;
   final GuestService? _guestService;
   final Map<String, ProductCategory> _categoryCache = {};
+  List<StoreChain> _chains = [];
   Future<void> _lastAccountOperation = Future.value();
 
   static const Duration _categoryLookupTimeout = Duration(seconds: 5);
@@ -93,9 +95,26 @@ class ProductRepository {
   }
 
   Future<void> setTargetShop(int id, String? shopId) {
+    return _updateProduct((token) => _accountListApiService.setTargetShop(token, id, shopId));
+  }
+
+  Future<void> setTargetChain(int id, String? chainId) {
+    return _updateProduct((token) => _accountListApiService.setTargetChain(token, id, chainId));
+  }
+
+  Future<List<StoreChain>> getChains() async {
+    if (_chains.isEmpty) {
+      await _withAccount((token, _) async {
+        _chains = await _accountListApiService.getChains(token);
+      });
+    }
+    return _chains;
+  }
+
+  Future<void> _updateProduct(Future<Product> Function(String token) update) {
     return _withAccount((token, owner) async {
       try {
-        final updated = await _accountListApiService.setTargetShop(token, id, shopId);
+        final updated = await update(token);
         if (_isOwner(owner)) await _databaseService.addAccountProduct(owner, updated);
       } on ApiException catch (e) {
         if (e.code == ApiException.productNotFound) await _download(token, owner);
@@ -180,10 +199,12 @@ class ProductRepository {
   }
 
   Future<List<ShopLocation>> _findShopsAsGuest(
-    List<Product> products,
+    List<Product> allProducts,
     double? latitude,
     double? longitude,
   ) async {
+    final products = allProducts.where((product) => product.targetChain == null).toList();
+    if (products.isEmpty) return [];
     final guest = _guestService;
     final guestId = await guest?.id;
     Future<List<ShopLocation>> search() {

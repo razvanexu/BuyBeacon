@@ -43,17 +43,21 @@ class ApiService {
     //endpoint
     final url = Uri.parse('$baseUrl/api/shops/find');
 
-    //extract product names
-    final productNames = products.map((p) => p.name).toList();
+    final productNames = [
+      for (final product in products)
+        if (product.targetChain == null) product.name,
+    ];
+    final chainIds = {for (final product in products) ?product.targetChain?.id}.toList();
 
     //create and encode request body to json
     final body = jsonEncode({
       'products': productNames,
+      if (chainIds.isNotEmpty) 'chains': chainIds,
       'latitude': ?latitude,
       'longitude': ?longitude,
     });
 
-    log('Sending POST ${url.path} with ${productNames.length} product(s).', name: 'ApiService');
+    log('Sending POST ${url.path} with ${productNames.length} product(s) and ${chainIds.length} chain(s).', name: 'ApiService');
     if (kDebugMode) {
       log('  Body: $body', name: 'ApiService');
     }

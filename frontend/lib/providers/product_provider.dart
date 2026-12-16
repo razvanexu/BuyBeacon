@@ -4,6 +4,8 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
+import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/session_service.dart';
@@ -154,9 +156,13 @@ class ProductProvider extends ChangeNotifier {
 
   bool _hasSameProducts(List<Product> products) {
     return listEquals(
-      products.map((product) => (product.id, product.name, product.targetShop)).toList(),
-      _products.map((product) => (product.id, product.name, product.targetShop)).toList(),
+      products.map(_contentOf).toList(),
+      _products.map(_contentOf).toList(),
     );
+  }
+
+  (int?, String, TargetShop?, StoreChain?) _contentOf(Product product) {
+    return (product.id, product.name, product.targetShop, product.targetChain);
   }
 
   void _showList(List<Product> products) {
@@ -248,6 +254,12 @@ class ProductProvider extends ChangeNotifier {
   Future<void> setTargetShop(int id, String? shopId) {
     return _changeList(() => _productRepository.setTargetShop(id, shopId));
   }
+
+  Future<void> setTargetChain(int id, String? chainId) {
+    return _changeList(() => _productRepository.setTargetChain(id, chainId));
+  }
+
+  Future<List<StoreChain>> getChains() => _productRepository.getChains();
 
   Future<void> deleteProduct(int id) {
     return _changeList(() => _productRepository.deleteProduct(id));

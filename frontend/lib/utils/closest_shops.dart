@@ -12,6 +12,7 @@ class ShopHighlight {
   final List<String> shopGroups;
   final List<String> products;
   final bool isTarget;
+  final bool isChain;
 
   const ShopHighlight({
     required this.shop,
@@ -19,6 +20,7 @@ class ShopHighlight {
     required this.shopGroups,
     required this.products,
     this.isTarget = false,
+    this.isChain = false,
   });
 }
 
@@ -33,7 +35,7 @@ Map<String, ShopLocation> closestShopByGroup({
   for (final shop in shops) {
     final distance = calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
     for (final product in shop.products) {
-      if (shop.targetProducts.contains(product)) continue;
+      if (shop.isChosenFor(product)) continue;
       final group = _groupOf(product, productCategories);
       final best = distances[group];
       if (best == null || distance < best) {
@@ -60,7 +62,7 @@ List<ShopHighlight> closestShopHighlights({
   for (final shop in closest.values.toSet()) {
     final productsByStyle = <CategoryStyle, List<String>>{};
     for (final product in shop.products) {
-      if (shop.targetProducts.contains(product)) continue;
+      if (shop.isChosenFor(product)) continue;
       if (!identical(closest[_groupOf(product, productCategories)], shop)) continue;
       final style = CategoryStyle.fromCategoryId(productCategories[product]?.id);
       productsByStyle.putIfAbsent(style, () => []).add(product);
@@ -92,7 +94,37 @@ List<ShopHighlight> closestShopHighlights({
       ),
     );
   }
+  for (final MapEntry(key: chainId, value: shop)
+      in _closestShopByChain(shops, userPosition).entries) {
+    highlights.add(
+      ShopHighlight(
+        shop: shop,
+        style: CategoryStyle.fromCategoryId(productCategories[shop.chainProducts.first]?.id),
+        shopGroups: ['chain:$chainId'],
+        products: shop.chainProducts,
+        isTarget: true,
+        isChain: true,
+      ),
+    );
+  }
   return highlights;
+}
+
+Map<String, ShopLocation> _closestShopByChain(
+  Iterable<ShopLocation> shops,
+  LatLng userPosition,
+) {
+  double distanceTo(ShopLocation shop) =>
+      calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
+
+  final closest = <String, ShopLocation>{};
+  for (final shop in shops) {
+    final chainId = shop.chainId;
+    if (chainId == null || shop.chainProducts.isEmpty) continue;
+    final best = closest[chainId];
+    if (best == null || distanceTo(shop) < distanceTo(best)) closest[chainId] = shop;
+  }
+  return closest;
 }
 
 Map<ShopLocation, CategoryStyle> highlightedShops({

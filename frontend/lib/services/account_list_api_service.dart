@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
@@ -42,6 +43,25 @@ class AccountListApiService {
     return _toProduct(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
   }
 
+  Future<Product> setTargetChain(String token, int id, String? chainId) async {
+    final url = _url('$_path/$id/target-chain');
+    final request = chainId == null
+        ? http.delete(url, headers: _headers(token))
+        : http.put(url, headers: _headers(token), body: jsonEncode({'chainId': chainId}));
+    final response = await request.timeout(_timeout);
+    _check('setTargetChain', response, 200);
+    return _toProduct(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  Future<List<StoreChain>> getChains(String token) async {
+    final response = await http
+        .get(_url('/api/chains'), headers: _headers(token))
+        .timeout(_timeout);
+    _check('getChains', response, 200);
+    final chains = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return chains.map((chain) => StoreChain.fromJson(chain as Map<String, dynamic>)!).toList();
+  }
+
   void _check(String operation, http.Response response, int expectedStatus) {
     if (response.statusCode != expectedStatus) {
       throw ApiException.fromResponse(operation, response);
@@ -57,6 +77,7 @@ class AccountListApiService {
       id: item['id'] as int,
       name: item['name'] as String,
       targetShop: TargetShop.fromJson(item['targetShop'] as Map<String, dynamic>?),
+      targetChain: StoreChain.fromJson(item['targetChain'] as Map<String, dynamic>?),
     );
   }
 
