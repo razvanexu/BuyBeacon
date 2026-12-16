@@ -11,12 +11,14 @@ class ShopHighlight {
   final CategoryStyle style;
   final List<String> shopGroups;
   final List<String> products;
+  final bool isTarget;
 
   const ShopHighlight({
     required this.shop,
     required this.style,
     required this.shopGroups,
     required this.products,
+    this.isTarget = false,
   });
 }
 
@@ -31,6 +33,7 @@ Map<String, ShopLocation> closestShopByGroup({
   for (final shop in shops) {
     final distance = calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
     for (final product in shop.products) {
+      if (shop.targetProducts.contains(product)) continue;
       final group = _groupOf(product, productCategories);
       final best = distances[group];
       if (best == null || distance < best) {
@@ -57,6 +60,7 @@ List<ShopHighlight> closestShopHighlights({
   for (final shop in closest.values.toSet()) {
     final productsByStyle = <CategoryStyle, List<String>>{};
     for (final product in shop.products) {
+      if (shop.targetProducts.contains(product)) continue;
       if (!identical(closest[_groupOf(product, productCategories)], shop)) continue;
       final style = CategoryStyle.fromCategoryId(productCategories[product]?.id);
       productsByStyle.putIfAbsent(style, () => []).add(product);
@@ -75,6 +79,18 @@ List<ShopHighlight> closestShopHighlights({
         ),
       );
     }
+  }
+  for (final shop in shops) {
+    if (shop.targetProducts.isEmpty) continue;
+    highlights.add(
+      ShopHighlight(
+        shop: shop,
+        style: CategoryStyle.fromCategoryId(productCategories[shop.targetProducts.first]?.id),
+        shopGroups: ['target:${shop.shopId}'],
+        products: shop.targetProducts,
+        isTarget: true,
+      ),
+    );
   }
   return highlights;
 }

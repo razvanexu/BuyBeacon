@@ -154,8 +154,8 @@ class ProductProvider extends ChangeNotifier {
 
   bool _hasSameProducts(List<Product> products) {
     return listEquals(
-      products.map((product) => (product.id, product.name)).toList(),
-      _products.map((product) => (product.id, product.name)).toList(),
+      products.map((product) => (product.id, product.name, product.targetShop)).toList(),
+      _products.map((product) => (product.id, product.name, product.targetShop)).toList(),
     );
   }
 
@@ -243,6 +243,10 @@ class ProductProvider extends ChangeNotifier {
   Future<void> chooseCategory(String name, String categoryId) async {
     await _productRepository.saveProductCategory(name, categoryId);
     onProductsChanged?.call();
+  }
+
+  Future<void> setTargetShop(int id, String? shopId) {
+    return _changeList(() => _productRepository.setTargetShop(id, shopId));
   }
 
   Future<void> deleteProduct(int id) {

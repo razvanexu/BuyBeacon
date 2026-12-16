@@ -6,12 +6,14 @@ import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/location_unavailable_exception.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
@@ -424,6 +426,134 @@ void main() {
           ),
         ); // No more retries after success
       }); // End of fakeAsync
+    });
+  });
+
+  group('chosen shops', () {
+    const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+    final milk = Product(id: 1, name: 'lapte', targetShop: mega);
+    final coffee = Product(id: 2, name: 'cafea');
+
+    ShopLocation shop(String id, double latitude, List<String> products) => ShopLocation(
+      shopId: id,
+      name: id,
+      latitude: latitude,
+      longitude: 26.07,
+      products: products,
+    );
+
+    Future<ShoppingState> load(List<Product> products) {
+      customMockProductProvider.productsInternal = products;
+      customMockProductProvider.triggerOnProductsChanged();
+      return orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+    }
+
+    void verifyNoSearch() {
+      verifyNever(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      );
+    }
+
+    test('are followed without a search', () async {
+      final state = await load([milk]);
+
+      expect(state.shopLocations.single.name, 'Mega Image');
+      verifyNoSearch();
+      final followed = verify(mockGeofenceService.addGeofences(captureAny)).captured.single;
+      expect((followed as List<ShopLocation>).single.targetProducts, ['lapte']);
+    });
+
+    test('only the other products are searched', () async {
+      final found = shop('osm:node:9', 44.46, ['cafea']);
+      when(
+        mockProductRepository.findShopsForProducts(
+          [coffee],
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) async => [found]);
+
+      final state = await load([milk, coffee]);
+
+      expect(state.shopLocations.map((s) => s.name), ['osm:node:9', 'Mega Image']);
+    });
+
+    test('are followed when the search fails', () async {
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenThrow(Exception('offline'));
+
+      final state = await load([milk, coffee]);
+
+      expect(state.hasConnectionError, isTrue);
+      expect(state.shopLocations.single.name, 'Mega Image');
+      verify(mockGeofenceService.addGeofences(any)).called(1);
+    });
+
+    test('are followed before the first location', () async {
+      when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
+
+      final state = await load([milk, coffee]);
+
+      expect(state.shopLocations.single.name, 'Mega Image');
+      verifyNoSearch();
+    });
+
+    test('can be picked from the shops already found, closest first', () async {
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          shop('far', 44.48, ['cafea']),
+          shop('near', 44.461, ['cafea']),
+          shop('other', 44.46, ['ceai']),
+        ],
+      );
+      await load([coffee]);
+      clearInteractions(mockProductRepository);
+
+      final nearby = await orchestrator.findShopsFor(coffee);
+
+      expect(nearby.map((n) => n.shop.name), ['near', 'far']);
+      expect(nearby.first.distance, closeTo(111, 2));
+      verifyNoSearch();
+    });
+
+    test('changing one searches for other shops', () async {
+      await load([milk]);
+      when(
+        mockProductRepository.findShopsForProducts(
+          [milk],
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) async => [shop('near', 44.461, ['lapte'])]);
+
+      final nearby = await orchestrator.findShopsFor(milk);
+
+      expect(nearby.single.shop.name, 'near');
+      expect(orchestrator.currentState.shopLocations.single.name, 'Mega Image');
+    });
+
+    test('cannot be picked without a location', () async {
+      when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
+
+      await expectLater(
+        orchestrator.findShopsFor(coffee),
+        throwsA(isA<LocationUnavailableException>()),
+      );
     });
   });
 

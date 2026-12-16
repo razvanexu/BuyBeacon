@@ -102,6 +102,43 @@ void main() {
     });
   });
 
+  group('chosen shops', () {
+    final chosen = ShopLocation(
+      shopId: 'osm:node:1',
+      name: 'Chosen',
+      latitude: user.latitude + 0.05,
+      longitude: user.longitude,
+      products: ['iaurt', 'paine'],
+      targetProducts: ['iaurt'],
+    );
+
+    test('are highlighted even if another shop of the group is closer', () {
+      final result = closestShopHighlights(
+        shops: [shop('Grocery', 0.001, ['lapte', 'paine']), chosen],
+        productCategories: categories,
+        userPosition: user,
+      );
+
+      expect(result.map((h) => (h.shop.name, h.isTarget)), [('Grocery', false), ('Chosen', true)]);
+      expect(result.last.products, ['iaurt']);
+      expect(result.last.shopGroups, ['target:osm:node:1']);
+      expect(result.last.style, CategoryStyle.food);
+    });
+
+    test('can also be the closest shop for other products', () {
+      final result = closestShopHighlights(
+        shops: [chosen],
+        productCategories: categories,
+        userPosition: user,
+      );
+
+      expect(result.map((h) => h.products), [
+        ['paine'],
+        ['iaurt'],
+      ]);
+    });
+  });
+
   group('highlightedShops', () {
     test('highlights only the closest shop of each group', () {
       final nearGrocery = shop('Near grocery', 0.001, ['paine', 'lapte']);

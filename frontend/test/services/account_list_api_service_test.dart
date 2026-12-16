@@ -45,6 +45,31 @@ void main() {
     expect(jsonDecode(sent.body), {'name': 'lapte'});
   });
 
+  test('chooses a shop for a product', () async {
+    final product = await answering(
+      200,
+      '{"id":8,"name":"lapte","targetShop":'
+      '{"shopId":"osm:node:1","name":"Băcănia","latitude":44,"longitude":26.1}}',
+      () => service.setTargetShop('abc', 8, 'osm:node:1'),
+    );
+
+    expect((sent.method, sent.url.path), ('PUT', '/api/me/list/8/target-shop'));
+    expect(jsonDecode(sent.body), {'shopId': 'osm:node:1'});
+    expect(product.targetShop?.name, 'Băcănia');
+    expect(product.targetShop?.latitude, 44.0);
+  });
+
+  test('accepts any shop again', () async {
+    final product = await answering(
+      200,
+      '{"id":8,"name":"lapte","targetShop":null}',
+      () => service.setTargetShop('abc', 8, null),
+    );
+
+    expect((sent.method, sent.url.path), ('DELETE', '/api/me/list/8/target-shop'));
+    expect(product.targetShop, isNull);
+  });
+
   test('deletes a product by id', () async {
     await answering(204, '', () => service.deleteProduct('abc', 8));
 

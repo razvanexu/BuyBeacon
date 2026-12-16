@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/api_service.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +32,16 @@ class AccountListApiService {
     _check('deleteProduct', response, 204);
   }
 
+  Future<Product> setTargetShop(String token, int id, String? shopId) async {
+    final url = _url('$_path/$id/target-shop');
+    final request = shopId == null
+        ? http.delete(url, headers: _headers(token))
+        : http.put(url, headers: _headers(token), body: jsonEncode({'shopId': shopId}));
+    final response = await request.timeout(_timeout);
+    _check('setTargetShop', response, 200);
+    return _toProduct(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
   void _check(String operation, http.Response response, int expectedStatus) {
     if (response.statusCode != expectedStatus) {
       throw ApiException.fromResponse(operation, response);
@@ -42,7 +53,11 @@ class AccountListApiService {
   }
 
   Product _toProduct(Map<String, dynamic> item) {
-    return Product(id: item['id'] as int, name: item['name'] as String);
+    return Product(
+      id: item['id'] as int,
+      name: item['name'] as String,
+      targetShop: TargetShop.fromJson(item['targetShop'] as Map<String, dynamic>?),
+    );
   }
 
   Uri _url(String path) => Uri.parse('${ApiService.baseUrl}$path');

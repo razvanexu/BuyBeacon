@@ -9,8 +9,10 @@ import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
+import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
@@ -247,10 +249,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             builder: (context, snapshot) => ListView.builder(
               itemCount: provider.products.length,
               itemBuilder: (context, index) {
-                final name = provider.products[index].name;
+                final product = provider.products[index];
                 return _buildProduct(
-                  provider.products[index],
-                  needsCategory: snapshot.data?.needsCategory(name) ?? false,
+                  product,
+                  needsCategory:
+                      product.targetShop == null &&
+                      (snapshot.data?.needsCategory(product.name) ?? false),
                 );
               },
             ),
@@ -261,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildProduct(Product product, {required bool needsCategory}) {
+    final target = product.targetShop;
     return ListTile(
       title: Text(product.name),
       subtitle: needsCategory
@@ -268,12 +273,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               'Alege categoria ca să căutăm magazine',
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             )
-          : null,
+          : target == null
+          ? null
+          : Text('Doar la ${target.name}'),
       onTap: needsCategory ? () => _chooseCategory(product.name) : null,
-      trailing: IconButton(
-        icon: const Icon(Icons.delete_outline, color: Colors.red),
-        tooltip: 'Șterge',
-        onPressed: () => _deleteProduct(product.id!),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!needsCategory)
+            IconButton(
+              icon: Icon(target == null ? Icons.storefront_outlined : Icons.storefront),
+              tooltip: 'Alege magazinul',
+              onPressed: () => _chooseTargetShop(product),
+            ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            tooltip: 'Șterge',
+            onPressed: () => _deleteProduct(product.id!),
+          ),
+        ],
       ),
     );
   }
@@ -345,6 +363,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _showMessage('Categoria a fost salvată.');
     } catch (e, s) {
       log('Could not save the category.', name: 'HomeScreen', error: e, stackTrace: s);
+      _showMessage(errorMessage(e));
+    }
+  }
+
+  Future<void> _chooseTargetShop(Product product) async {
+    if (!context.read<SessionService>().isLoggedIn) {
+      _showMessage(
+        'Conectează-te ca să alegi un magazin pentru un produs.',
+        action: SnackBarAction(label: 'Conectare', onPressed: _openLogin),
+      );
+      return;
+    }
+    final provider = context.read<ProductProvider>();
+    final choice = await Navigator.push<TargetShopChoice>(
+      context,
+      MaterialPageRoute(builder: (_) => TargetShopScreen(product: product)),
+    );
+    if (choice == null) return;
+    try {
+      await provider.setTargetShop(product.id!, choice.shopId);
+      _showMessage(
+        choice.shopId == null
+            ? 'Căutăm din nou în toate magazinele.'
+            : 'Magazinul a fost ales.',
+      );
+    } catch (e, s) {
+      log('Could not save the chosen shop.', name: 'HomeScreen', error: e, stackTrace: s);
       _showMessage(errorMessage(e));
     }
   }

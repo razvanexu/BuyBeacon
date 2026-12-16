@@ -7,17 +7,18 @@ import 'dart:async' as _i8;
 import 'dart:collection' as _i2;
 import 'dart:ui' as _i7;
 
-import 'package:buy_beacon/models/app_location.dart' as _i14;
+import 'package:buy_beacon/models/app_location.dart' as _i15;
 import 'package:buy_beacon/models/category_option.dart' as _i10;
 import 'package:buy_beacon/models/product.dart' as _i6;
 import 'package:buy_beacon/models/product_category.dart' as _i3;
+import 'package:buy_beacon/models/shop_location.dart' as _i12;
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart' as _i11;
 import 'package:buy_beacon/orchestrators/shopping_state.dart' as _i4;
 import 'package:buy_beacon/providers/product_provider.dart' as _i5;
 import 'package:buy_beacon/services/api_exception.dart' as _i9;
-import 'package:buy_beacon/services/location_service.dart' as _i12;
+import 'package:buy_beacon/services/location_service.dart' as _i13;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
-    as _i13;
+    as _i14;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -197,6 +198,15 @@ class MockProductProvider extends _i1.Mock implements _i5.ProductProvider {
           as _i8.Future<void>);
 
   @override
+  _i8.Future<void> setTargetShop(int? id, String? shopId) =>
+      (super.noSuchMethod(
+            Invocation.method(#setTargetShop, [id, shopId]),
+            returnValue: _i8.Future<void>.value(),
+            returnValueForMissingStub: _i8.Future<void>.value(),
+          )
+          as _i8.Future<void>);
+
+  @override
   _i8.Future<void> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),
@@ -253,6 +263,19 @@ class MockShoppingOrchestrator extends _i1.Mock
           as _i4.ShoppingState);
 
   @override
+  _i8.Future<List<({double distance, _i12.ShopLocation shop})>> findShopsFor(
+    _i6.Product? product,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#findShopsFor, [product]),
+            returnValue:
+                _i8.Future<
+                  List<({double distance, _i12.ShopLocation shop})>
+                >.value(<({double distance, _i12.ShopLocation shop})>[]),
+          )
+          as _i8.Future<List<({double distance, _i12.ShopLocation shop})>>);
+
+  @override
   _i8.Future<void> shutdown() =>
       (super.noSuchMethod(
             Invocation.method(#shutdown, []),
@@ -271,7 +294,7 @@ class MockShoppingOrchestrator extends _i1.Mock
 /// A class which mocks [LocationService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockLocationService extends _i1.Mock implements _i12.LocationService {
+class MockLocationService extends _i1.Mock implements _i13.LocationService {
   MockLocationService() {
     _i1.throwOnMissingStub(this);
   }
@@ -291,7 +314,7 @@ class MockLocationService extends _i1.Mock implements _i12.LocationService {
 
   @override
   _i8.Future<void> initialize({
-    required _i13.AndroidNotificationChannel? channel,
+    required _i14.AndroidNotificationChannel? channel,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#initialize, [], {#channel: channel}),
@@ -337,12 +360,12 @@ class MockLocationService extends _i1.Mock implements _i12.LocationService {
           as _i8.Future<void>);
 
   @override
-  _i8.Future<_i14.AppLocation?> getCurrentLocation() =>
+  _i8.Future<_i15.AppLocation?> getCurrentLocation() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentLocation, []),
-            returnValue: _i8.Future<_i14.AppLocation?>.value(),
+            returnValue: _i8.Future<_i15.AppLocation?>.value(),
           )
-          as _i8.Future<_i14.AppLocation?>);
+          as _i8.Future<_i15.AppLocation?>);
 
   @override
   void addListener(_i7.VoidCallback? listener) => super.noSuchMethod(

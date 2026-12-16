@@ -77,7 +77,10 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
         )
-        .where((entry) => entry.distance <= _visibleRadiusMeters)
+        .where(
+          (entry) =>
+              entry.distance <= _visibleRadiusMeters || entry.shop.targetProducts.isNotEmpty,
+        )
         .toList();
 
     if (shopsWithDistance.isEmpty) {

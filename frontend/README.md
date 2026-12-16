@@ -49,6 +49,7 @@ lib/
 ├── screens/
 │   ├── home_screen.dart   # product list
 │   ├── category_picker_screen.dart  # category suggestions for a product
+│   ├── target_shop_screen.dart      # the only shop wanted for a product
 │   └── map_screen.dart    # GoogleMap with user location + color-coded shop pins
 └── utils/
     └── debug_file_logger.dart  # temporary remote debug-log pipeline

@@ -214,6 +214,36 @@ void main() {
     });
   });
 
+  test('the chosen shop has its own notification', () {
+    fakeAsync((async) {
+      service.initialize();
+      addShop('Grocery', 0.001, ['paine']);
+      geofences['Chosen'] = ShopLocation(
+        shopId: 'osm:node:1',
+        name: 'Chosen',
+        latitude: 44.452,
+        longitude: 26.07,
+        products: ['lapte'],
+        targetProducts: ['lapte'],
+      );
+
+      enter(async, ['Grocery', 'Chosen']);
+
+      verifyShown(CategoryStyle.food, 'Grocery', 'paine', silent: false);
+      verify(
+        notificationService.showNotification(
+          id: NotificationDecisionService.notificationIdFor('target:osm:node:1'),
+          title: 'BuyBeacon',
+          body: 'Ești lângă Chosen, magazinul ales pentru: lapte',
+          color: CategoryStyle.food.notificationColor,
+          silent: false,
+          payload: 'Chosen',
+        ),
+      ).called(1);
+      verifyNoMoreInteractions(notificationService);
+    });
+  });
+
   test('shop groups have different, stable notification ids', () {
     final ids = ['fb', 'fb-2-1', 'fb-2-6', 'fb-1-3', 'el', 'ha', 'hb-1-16', 'unknown']
         .map(NotificationDecisionService.notificationIdFor)

@@ -131,13 +131,19 @@ class NotificationDecisionService {
     _notificationService.showNotification(
       id: notificationIdFor(highlight.shopGroups.first),
       title: 'BuyBeacon',
-      body:
-          'Ești lângă ${highlight.shop.name}. '
-          'S-ar putea să găsești: ${highlight.products.join(', ')}',
+      body: _body(highlight),
       color: highlight.style.notificationColor,
       silent: silent,
       payload: highlight.shop.name,
     );
+  }
+
+  String _body(ShopHighlight highlight) {
+    final shop = highlight.shop.name;
+    final products = highlight.products.join(', ');
+    return highlight.isTarget
+        ? 'Ești lângă $shop, magazinul ales pentru: $products'
+        : 'Ești lângă $shop. S-ar putea să găsești: $products';
   }
 
   static int notificationIdFor(String shopGroup) {
