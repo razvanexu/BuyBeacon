@@ -3,6 +3,7 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.model.NumberSetting;
+import com.buybeacon.backend.model.PlacesSearchStatistics;
 import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @Service
@@ -39,16 +41,19 @@ public class WebSearchServiceImp implements WebSearchService {
     private final PhysicalStoreDiscoveryService physicalStoreDiscoveryService;
     private final PlacesUsageService placesUsageService;
     private final AppSettingsService appSettingsService;
+    private final PlacesStatisticsService placesStatisticsService;
 
     @Autowired
     public WebSearchServiceImp(GooglePlacesClient googlePlacesClient,
                                PhysicalStoreDiscoveryService physicalStoreDiscoveryService,
                                PlacesUsageService placesUsageService,
-                               AppSettingsService appSettingsService) {
+                               AppSettingsService appSettingsService,
+                               PlacesStatisticsService placesStatisticsService) {
         this.googlePlacesClient = googlePlacesClient;
         this.physicalStoreDiscoveryService = physicalStoreDiscoveryService;
         this.placesUsageService = placesUsageService;
         this.appSettingsService = appSettingsService;
+        this.placesStatisticsService = placesStatisticsService;
     }
 
     @Override
@@ -67,16 +72,21 @@ public class WebSearchServiceImp implements WebSearchService {
                         store.name(), store.latitude(), store.longitude(), store.sourceId()))
                 .toList();
         if (hasEnoughShopsNearby(osmShops, latitude, longitude)) {
+            placesStatisticsService.record(shopTypes, PlacesSearchStatistics.osmOnly());
             return osmShops;
         }
 
         Map<String, DiscoveredShop> shopsByKey = new LinkedHashMap<>();
         osmShops.forEach(shop -> shopsByKey.put(shop.identityKey(), shop));
-        for (DiscoveredShop place : findPlaces(shopTypes, latitude, longitude)) {
-            if (osmShops.stream().noneMatch(osmShop -> samePhysicalStore(osmShop, place))) {
-                shopsByKey.putIfAbsent(place.identityKey(), place);
-            }
-        }
+        PlacesSearch typeSearch = searchByType(shopTypes, latitude, longitude);
+        int typeNewShops = addNewShops(typeSearch.shops(), osmShops, shopsByKey);
+        PlacesSearch keywordSearch = searchByKeyword(shopTypes, latitude, longitude);
+        int keywordNewShops = addNewShops(keywordSearch.shops(), osmShops, shopsByKey);
+        placesStatisticsService.record(shopTypes, new PlacesSearchStatistics(
+                true, typeSearch.calls(), keywordSearch.calls(), typeNewShops, keywordNewShops,
+                typeSearch.blockedCalls() + keywordSearch.blockedCalls(),
+                typeSearch.errors() + keywordSearch.errors(),
+                TimeUnit.NANOSECONDS.toMillis(typeSearch.durationNanos() + keywordSearch.durationNanos())));
         logger.info("Found {} shops in OpenStreetMap, {} after adding Places", osmShops.size(), shopsByKey.size());
         return new ArrayList<>(shopsByKey.values());
     }
@@ -89,17 +99,32 @@ public class WebSearchServiceImp implements WebSearchService {
         return nearby >= appSettingsService.number(NumberSetting.PLACES_MIN_OSM_SHOPS);
     }
 
-    private List<DiscoveredShop> findPlaces(ShopTypes shopTypes, double latitude, double longitude) {
-        List<DiscoveredShop> places = new ArrayList<>();
-        if (!shopTypes.placesTypes().isEmpty()) {
-            places.addAll(searchPlaces(
-                    () -> googlePlacesClient.findNearbyPlaces(shopTypes.placesTypes(), latitude, longitude)));
+    private PlacesSearch searchByType(ShopTypes shopTypes, double latitude, double longitude) {
+        if (shopTypes.placesTypes().isEmpty()) {
+            return PlacesSearch.NONE;
         }
+        return searchPlaces(
+                () -> googlePlacesClient.findNearbyPlaces(shopTypes.placesTypes(), latitude, longitude));
+    }
+
+    private PlacesSearch searchByKeyword(ShopTypes shopTypes, double latitude, double longitude) {
+        PlacesSearch result = PlacesSearch.NONE;
         for (String keyword : shopTypes.placesKeywords()) {
-            places.addAll(searchPlaces(
+            result = result.plus(searchPlaces(
                     () -> googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude)));
         }
-        return places;
+        return result;
+    }
+
+    private int addNewShops(
+            List<DiscoveredShop> places, List<DiscoveredShop> osmShops, Map<String, DiscoveredShop> shopsByKey) {
+        int sizeBefore = shopsByKey.size();
+        for (DiscoveredShop place : places) {
+            if (osmShops.stream().noneMatch(osmShop -> samePhysicalStore(osmShop, place))) {
+                shopsByKey.putIfAbsent(place.identityKey(), place);
+            }
+        }
+        return shopsByKey.size() - sizeBefore;
     }
 
     /**
@@ -179,18 +204,42 @@ public class WebSearchServiceImp implements WebSearchService {
         return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    private List<DiscoveredShop> searchPlaces(Supplier<List<Place>> search) {
+    private PlacesSearch searchPlaces(Supplier<List<Place>> search) {
+        if (!canUsePlaces()) {
+            return new PlacesSearch(List.of(), 0, 1, 0, 0);
+        }
+        long start = System.nanoTime();
         try {
-            if (!placesUsageService.tryUse()) {
-                return List.of();
-            }
-            return search.get().stream()
+            List<DiscoveredShop> shops = search.get().stream()
                     .map(place -> new DiscoveredShop(
                             place.name(), place.latitude(), place.longitude(), place.id()))
                     .toList();
+            return new PlacesSearch(shops, 1, 0, 0, System.nanoTime() - start);
         } catch (Exception e) {
             logger.error("Places search failed", e);
-            return List.of();
+            return new PlacesSearch(List.of(), 1, 0, 1, System.nanoTime() - start);
+        }
+    }
+
+    private boolean canUsePlaces() {
+        try {
+            return placesUsageService.tryUse();
+        } catch (Exception e) {
+            logger.error("Could not count the Places call, so it is not made", e);
+            return false;
+        }
+    }
+
+    private record PlacesSearch(
+            List<DiscoveredShop> shops, int calls, int blockedCalls, int errors, long durationNanos) {
+
+        private static final PlacesSearch NONE = new PlacesSearch(List.of(), 0, 0, 0, 0);
+
+        private PlacesSearch plus(PlacesSearch other) {
+            List<DiscoveredShop> allShops = new ArrayList<>(shops);
+            allShops.addAll(other.shops);
+            return new PlacesSearch(allShops, calls + other.calls, blockedCalls + other.blockedCalls,
+                    errors + other.errors, durationNanos + other.durationNanos);
         }
     }
 }

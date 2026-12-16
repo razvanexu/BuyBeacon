@@ -32,7 +32,7 @@ class TaxonomyServiceTest {
     private static final ShopTypes GENERIC = new ShopTypes(
             true,
             List.of("shop=general", "shop=department_store", "shop=variety_store"),
-            List.of("store"),
+            List.of(),
             List.of());
     private static final ShopTypes NOT_SEARCHED = new ShopTypes(false, List.of(), List.of(), List.of());
 
