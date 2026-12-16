@@ -133,6 +133,7 @@ class NotificationDecisionService {
       title: 'BuyBeacon',
       body: _body(highlight),
       color: highlight.style.notificationColor,
+      icon: highlight.style.notificationIcon,
       silent: silent,
       payload: highlight.shop.name,
     );

@@ -140,3 +140,7 @@ server, then run `docker compose up -d --build backend` from `backend/`.
 
 Map data from OpenStreetMap is © OpenStreetMap contributors, available under
 the [ODbL](https://www.openstreetmap.org/copyright).
+
+The notification icons are from
+[Material Symbols](https://github.com/google/material-design-icons), under the
+Apache License 2.0.

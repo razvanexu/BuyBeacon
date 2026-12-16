@@ -1,6 +1,7 @@
 import 'dart:developer';
 import 'dart:ui';
 
+import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -36,13 +37,13 @@ class NotificationService {
         ?.createNotificationChannel(androidChannel);
 
     log('[NotificationService] Initializing...', name: 'NotificationService');
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    final AndroidInitializationSettings initializationSettingsAndroid =
+        AndroidInitializationSettings(CategoryStyle.other.notificationIcon);
 
     const DarwinInitializationSettings initializationSettingsIOS =
         DarwinInitializationSettings();
 
-    const InitializationSettings initializationSettings = InitializationSettings(
+    final InitializationSettings initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
       iOS: initializationSettingsIOS,
     );
@@ -94,6 +95,7 @@ class NotificationService {
     required String title,
     required String body,
     required Color color,
+    required String icon,
     bool silent = false,
     String? payload,
   }) async {
@@ -110,6 +112,7 @@ class NotificationService {
       playSound: true,
       silent: silent,
       color: color,
+      icon: icon,
       ticker: 'BuyBeacon notification',
       autoCancel: true,
       showWhen: true,
