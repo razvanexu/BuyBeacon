@@ -120,6 +120,14 @@ class TaxonomyMigrationIntegrationTest {
     }
 
     @Test
+    void placesIsNotAskedForStoresOfAnyKind() {
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT category_id FROM category_mappings WHERE places_types = 'store'", String.class)).isEmpty();
+        assertThat(osmTags("bu")).isEqualTo(osmTags("na"));
+        assertThat(osmTags("gc")).isEqualTo(osmTags("na"));
+    }
+
+    @Test
     void searchableMappingNeedsOsmTags() {
         assertThatThrownBy(() -> insertMapping("ap-1", true, ""))
                 .isInstanceOf(DataIntegrityViolationException.class);

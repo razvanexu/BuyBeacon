@@ -3,12 +3,14 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.model.NumberSetting;
+import com.buybeacon.backend.model.PlacesSearchStatistics;
 import com.buybeacon.backend.model.ShopTypes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -46,6 +48,9 @@ class WebSearchServiceTest {
 
     @Mock
     private AppSettingsService appSettingsService;
+
+    @Mock
+    private PlacesStatisticsService placesStatisticsService;
 
     @InjectMocks
     private WebSearchServiceImp webSearchService;
@@ -176,6 +181,67 @@ class WebSearchServiceTest {
                 new Place("2", "Alt magazin", 44.4525542, 26.0722544)));
 
         assertEquals(List.of("osm:node:42", "place:2"), keys(search(HARDWARE)));
+    }
+
+    @Test
+    void searchAnsweredByOsmIsCountedWithoutPlaces() {
+        givenOsmShops(HARDWARE, shopsAt(0.001, 3));
+
+        search(HARDWARE);
+
+        assertEquals(PlacesSearchStatistics.osmOnly(), statistics(HARDWARE));
+    }
+
+    @Test
+    void onlyShopsMissingFromOsmAndFromEarlierCallsAreCountedAsNew() {
+        givenOsmShops(DRINKS, List.of(new PhysicalStoreCandidate(
+                "osm:node:42", "SuperMercato", 44.4525, 26.0723, "alcohol", "openstreetmap")));
+        when(googlePlacesClient.findNearbyPlaces(anyList(), anyDouble(), anyDouble())).thenReturn(List.of(
+                new Place("1", "SuperMercato Banu Manta", 44.4525, 26.0723),
+                new Place("2", "Kaufland", 44.41, 26.11),
+                new Place("3", "Penny", 44.42, 26.12)));
+        when(googlePlacesClient.findNearbyPlacesByKeyword("bauturi", LATITUDE, LONGITUDE)).thenReturn(List.of(
+                new Place("3", "Penny", 44.42, 26.12),
+                new Place("4", "Vinoteca", 44.43, 26.13)));
+
+        search(DRINKS);
+
+        PlacesSearchStatistics statistics = statistics(DRINKS);
+        assertTrue(statistics.placesNeeded());
+        assertEquals(1, statistics.typeCalls());
+        assertEquals(1, statistics.keywordCalls());
+        assertEquals(2, statistics.typeNewShops());
+        assertEquals(1, statistics.keywordNewShops());
+        assertEquals(0, statistics.blockedCalls());
+        assertEquals(0, statistics.errors());
+    }
+
+    @Test
+    void callsThatAreNotAllowedAreCountedAsBlocked() {
+        when(placesUsageService.tryUse()).thenReturn(false);
+
+        search(DRINKS);
+
+        assertEquals(new PlacesSearchStatistics(true, 0, 0, 0, 0, 2, 0, 0), statistics(DRINKS));
+    }
+
+    @Test
+    void failedCallIsCountedAsACallAndAnError() {
+        when(googlePlacesClient.findNearbyPlaces(anyList(), anyDouble(), anyDouble()))
+                .thenThrow(new RuntimeException("403 Forbidden"));
+
+        search(DRINKS);
+
+        PlacesSearchStatistics statistics = statistics(DRINKS);
+        assertEquals(1, statistics.typeCalls());
+        assertEquals(1, statistics.keywordCalls());
+        assertEquals(1, statistics.errors());
+    }
+
+    private PlacesSearchStatistics statistics(ShopTypes shopTypes) {
+        ArgumentCaptor<PlacesSearchStatistics> captor = ArgumentCaptor.forClass(PlacesSearchStatistics.class);
+        verify(placesStatisticsService, times(1)).record(eq(shopTypes), captor.capture());
+        return captor.getValue();
     }
 
     private List<DiscoveredShop> search(ShopTypes shopTypes) {
