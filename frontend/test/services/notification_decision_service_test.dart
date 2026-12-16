@@ -280,6 +280,37 @@ void main() {
     });
   });
 
+  test('a chosen chain has one notification, for its closest shop', () {
+    fakeAsync((async) {
+      service.initialize();
+      for (final (name, latitude) in [('Lidl Nord', 44.453), ('Lidl Sud', 44.451)]) {
+        geofences[name] = ShopLocation(
+          name: name,
+          latitude: latitude,
+          longitude: 26.07,
+          products: ['lapte', 'paine'],
+          chainProducts: ['lapte', 'paine'],
+          chainId: 'lidl',
+        );
+      }
+
+      enter(async, ['Lidl Nord', 'Lidl Sud']);
+
+      verify(
+        notificationService.showNotification(
+          id: NotificationDecisionService.notificationIdFor('chain:lidl'),
+          title: 'BuyBeacon',
+          body: 'Ești lângă Lidl Sud, lanțul ales pentru: lapte, paine',
+          color: CategoryStyle.food.notificationColor,
+          icon: CategoryStyle.food.notificationIcon,
+          silent: false,
+          payload: 'Lidl Sud',
+        ),
+      ).called(1);
+      verifyNoMoreInteractions(notificationService);
+    });
+  });
+
   group('when the user is already near the shops', () {
     test('a new product is announced once, with sound', () {
       fakeAsync((async) {

@@ -3,15 +3,28 @@ import 'package:buy_beacon/models/shop_location.dart';
 
 List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Product> products) {
   final targeted = products.where((product) => product.targetShop != null).toList();
-  if (targeted.isEmpty) return foundShops;
+  final chainProducts = <String, List<String>>{};
+  for (final product in products) {
+    final chain = product.targetChain;
+    if (chain != null) chainProducts.putIfAbsent(chain.id, () => []).add(product.name);
+  }
+  if (targeted.isEmpty && chainProducts.isEmpty) return foundShops;
 
-  final names = targeted.map((product) => product.name).toSet();
+  final names = {
+    ...targeted.map((product) => product.name),
+    ...chainProducts.values.expand((products) => products),
+  };
   final shops = [
     for (final shop in foundShops)
-      if (shop.products.any((product) => !names.contains(product)))
+      if (chainProducts.containsKey(shop.chainId) ||
+          shop.products.any((product) => !names.contains(product)))
         shop.copyWith(
-          products: shop.products.where((product) => !names.contains(product)).toList(),
+          products: [
+            ...shop.products.where((product) => !names.contains(product)),
+            ...?chainProducts[shop.chainId],
+          ],
           targetProducts: const [],
+          chainProducts: chainProducts[shop.chainId] ?? const [],
         ),
   ];
 

@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
@@ -102,6 +103,16 @@ void main() {
 
     verify(api.findShops(products, token: 'jwt')).called(1);
     expect(searches, isEmpty);
+  });
+
+  test('an expired session does not search for chains', () async {
+    const lidl = StoreChain(id: 'lidl', name: 'Lidl');
+    final cheddar = Product(id: 9, name: 'cheddar', targetChain: lidl);
+
+    expect(await repository.findShopsForProducts([cheddar]), isEmpty);
+    await repository.findShopsForProducts([cheddar, products.first]);
+
+    expect(searches, [1]);
   });
 
   test('an expired session continues with the guest limit', () async {

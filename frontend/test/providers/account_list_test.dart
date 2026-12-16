@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
@@ -30,6 +31,7 @@ class FakeServerList extends AccountListApiService {
   int _ids = 100;
   int limit = 50;
   bool offline = false;
+  int chainRequests = 0;
   int? offlineAfter;
   bool rejectsToken = false;
   Completer<void>? downloadGate;
@@ -84,6 +86,21 @@ class FakeServerList extends AccountListApiService {
         ? null
         : TargetShop(shopId: shopId, name: 'Mega Image', latitude: 44.5, longitude: 26.2);
     return items[index] = Product(id: id, name: items[index].name, targetShop: shop);
+  }
+
+  @override
+  Future<Product> setTargetChain(String token, int id, String? chainId) async {
+    _check();
+    final index = items.indexWhere((item) => item.id == id);
+    final chain = chainId == null ? null : StoreChain(id: chainId, name: 'Lidl');
+    return items[index] = Product(id: id, name: items[index].name, targetChain: chain);
+  }
+
+  @override
+  Future<List<StoreChain>> getChains(String token) async {
+    _check();
+    chainRequests++;
+    return const [StoreChain(id: 'lidl', name: 'Lidl')];
   }
 }
 
@@ -245,6 +262,29 @@ void main() {
 
       expect(provider.products.single.targetShop, isNull);
       expect(searches, 2);
+    });
+
+    test('or a chain is saved and searches again', () async {
+      await provider.setTargetChain(milk, 'lidl');
+
+      expect(provider.products.single.targetChain?.name, 'Lidl');
+      expect(searches, 1);
+
+      await provider.setTargetChain(milk, null);
+
+      expect(provider.products.single.targetChain, isNull);
+      expect(searches, 2);
+    });
+
+    test('downloads the chains once, and again only after a failure', () async {
+      server.offline = true;
+      await expectLater(provider.getChains(), throwsA(isA<SocketException>()));
+      server.offline = false;
+
+      await provider.getChains();
+
+      expect((await provider.getChains()).single.id, 'lidl');
+      expect(server.chainRequests, 1);
     });
 
     test('made on another phone is shown after a refresh', () async {

@@ -254,6 +254,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   product,
                   needsCategory:
                       product.targetShop == null &&
+                      product.targetChain == null &&
                       (snapshot.data?.needsCategory(product.name) ?? false),
                 );
               },
@@ -266,6 +267,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildProduct(Product product, {required bool needsCategory}) {
     final target = product.targetShop;
+    final chain = product.targetChain;
+    final hasTarget = target != null || chain != null;
     return ListTile(
       title: Text(product.name),
       subtitle: needsCategory
@@ -273,16 +276,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               'Alege categoria ca să căutăm magazine',
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             )
-          : target == null
-          ? null
-          : Text('Doar la ${target.name}'),
+          : target != null
+          ? Text('Doar la ${target.name}')
+          : chain != null
+          ? Text('La orice ${chain.name}')
+          : null,
       onTap: needsCategory ? () => _chooseCategory(product.name) : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (!needsCategory)
             IconButton(
-              icon: Icon(target == null ? Icons.storefront_outlined : Icons.storefront),
+              icon: Icon(hasTarget ? Icons.storefront : Icons.storefront_outlined),
               tooltip: 'Alege magazinul',
               onPressed: () => _chooseTargetShop(product),
             ),
@@ -382,12 +387,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (choice == null) return;
     try {
-      await provider.setTargetShop(product.id!, choice.shopId);
-      _showMessage(
-        choice.shopId == null
-            ? 'Căutăm din nou în toate magazinele.'
-            : 'Magazinul a fost ales.',
-      );
+      if (choice.chainId != null || (choice.shopId == null && product.targetChain != null)) {
+        await provider.setTargetChain(product.id!, choice.chainId);
+      } else {
+        await provider.setTargetShop(product.id!, choice.shopId);
+      }
+      _showMessage(switch (choice) {
+        (chainId: _?, shopId: _) => 'Lanțul a fost ales.',
+        (chainId: _, shopId: _?) => 'Magazinul a fost ales.',
+        _ => 'Căutăm din nou în toate magazinele.',
+      });
     } catch (e, s) {
       log('Could not save the chosen shop.', name: 'HomeScreen', error: e, stackTrace: s);
       _showMessage(errorMessage(e));

@@ -193,6 +193,7 @@ class NotificationDecisionService {
   String _body(ShopHighlight highlight) {
     final shop = highlight.shop.name;
     final products = highlight.products.join(', ');
+    if (highlight.isChain) return 'Ești lângă $shop, lanțul ales pentru: $products';
     return highlight.isTarget
         ? 'Ești lângă $shop, magazinul ales pentru: $products'
         : 'Ești lângă $shop. S-ar putea să găsești: $products';

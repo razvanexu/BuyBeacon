@@ -1,5 +1,6 @@
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/utils/target_shops.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,53 @@ void main() {
 
     expect(result.map((shop) => shop.shopId), ['osm:node:9', 'osm:node:1']);
     expect(result.first.products, ['cafea']);
+  });
+
+  group('chains', () {
+    const lidl = StoreChain(id: 'lidl', name: 'Lidl');
+    final cheddar = Product(name: 'cheddar', targetChain: lidl);
+    final butter = Product(name: 'unt', targetChain: lidl);
+
+    ShopLocation lidlShop(String id, List<String> products) => ShopLocation(
+      shopId: id,
+      name: 'Lidl',
+      latitude: 44.45,
+      longitude: 26.2,
+      products: products,
+      chainId: 'lidl',
+    );
+
+    test('every shop of the chain gets the products assigned to it', () {
+      final result = withTargetShops(
+        [lidlShop('a', []), lidlShop('b', ['cafea']), shop('osm:node:9', 44.4, ['cheddar'])],
+        [cheddar, butter, Product(name: 'cafea')],
+      );
+
+      expect(result.map((shop) => shop.shopId), ['a', 'b']);
+      expect(result.first.products, ['cheddar', 'unt']);
+      expect(result.last.products, ['cafea', 'cheddar', 'unt']);
+      expect(result.last.chainProducts, ['cheddar', 'unt']);
+      expect(result.last.targetProducts, isEmpty);
+    });
+
+    test('applying the same list again changes nothing', () {
+      final once = withTargetShops([lidlShop('a', [])], [cheddar]);
+      final twice = withTargetShops(once, [cheddar]);
+
+      expect(twice.single.products, ['cheddar']);
+      expect(twice.single.chainProducts, ['cheddar']);
+    });
+
+    test('a shop can be chosen for one product and its chain for another', () {
+      final result = withTargetShops(
+        [lidlShop('osm:node:1', [])],
+        [cheddar, Product(name: 'lapte', targetShop: mega)],
+      );
+
+      expect(result.single.products, ['cheddar', 'lapte']);
+      expect(result.single.chainProducts, ['cheddar']);
+      expect(result.single.targetProducts, ['lapte']);
+    });
   });
 
   test('changing the chosen shop leaves the old one', () {

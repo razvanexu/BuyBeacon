@@ -5,6 +5,8 @@ class ShopLocation {
   final double longitude;
   final List<String> products;
   final List<String> targetProducts;
+  final List<String> chainProducts;
+  final String? chainId;
   final String source;
   final String matchConfidence;
 
@@ -15,15 +17,28 @@ class ShopLocation {
     required this.longitude,
     required this.products,
     this.targetProducts = const [],
+    this.chainProducts = const [],
+    this.chainId,
     this.source = 'unknown',
     this.matchConfidence = 'CATEGORY_MATCH',
   });
 
   bool get isOpenStreetMap => source == 'openstreetmap';
 
-  String get evidenceLabel => 'Magazin potrivit după categorie';
+  bool get isChosen => targetProducts.isNotEmpty || chainProducts.isNotEmpty;
 
-  ShopLocation copyWith({List<String>? products, List<String>? targetProducts}) {
+  String get evidenceLabel => matchConfidence == 'CHAIN_MATCH'
+      ? 'Magazin din lanțul ales'
+      : 'Magazin potrivit după categorie';
+
+  bool isChosenFor(String product) =>
+      targetProducts.contains(product) || chainProducts.contains(product);
+
+  ShopLocation copyWith({
+    List<String>? products,
+    List<String>? targetProducts,
+    List<String>? chainProducts,
+  }) {
     return ShopLocation(
       shopId: shopId,
       name: name,
@@ -31,6 +46,8 @@ class ShopLocation {
       longitude: longitude,
       products: products ?? this.products,
       targetProducts: targetProducts ?? this.targetProducts,
+      chainProducts: chainProducts ?? this.chainProducts,
+      chainId: chainId,
       source: source,
       matchConfidence: matchConfidence,
     );
@@ -43,6 +60,7 @@ class ShopLocation {
       latitude: (map['latitude'] as num).toDouble(),
       longitude: (map['longitude'] as num).toDouble(),
       products: List<String>.from(map['products'] as List<dynamic>),
+      chainId: map['chainId'] as String?,
       source: map['source'] as String? ?? 'unknown',
       matchConfidence: map['matchConfidence'] as String? ?? 'CATEGORY_MATCH',
     );

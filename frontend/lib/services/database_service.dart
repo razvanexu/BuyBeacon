@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -25,7 +26,7 @@ class DatabaseService {
     final path = p.join(dbPath, 'buybeacon.db');
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -43,10 +44,14 @@ class DatabaseService {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _createAccountProducts(db);
-    } else if (oldVersion < 3) {
-      for (final column in _targetShopColumns) {
-        await db.execute('ALTER TABLE account_products ADD COLUMN $column');
-      }
+      return;
+    }
+    final newColumns = [
+      if (oldVersion < 3) ..._targetShopColumns,
+      if (oldVersion < 4) ..._targetChainColumns,
+    ];
+    for (final column in newColumns) {
+      await db.execute('ALTER TABLE account_products ADD COLUMN $column');
     }
   }
 
@@ -57,12 +62,17 @@ class DatabaseService {
     'target_shop_longitude REAL',
   ];
 
+  static const List<String> _targetChainColumns = [
+    'target_chain_id TEXT',
+    'target_chain_name TEXT',
+  ];
+
   Future<void> _createAccountProducts(Database db) async {
     await db.execute('''CREATE TABLE account_products(
       id INTEGER PRIMARY KEY,
       owner TEXT NOT NULL,
       name TEXT NOT NULL,
-      ${_targetShopColumns.join(', ')})
+      ${[..._targetShopColumns, ..._targetChainColumns].join(', ')})
     ''');
   }
 
@@ -124,7 +134,12 @@ class DatabaseService {
   }
 
   Map<String, dynamic> _accountRow(String owner, Product product) {
-    return {...product.toMap(), ...TargetShop.toRow(product.targetShop), 'owner': owner};
+    return {
+      ...product.toMap(),
+      ...TargetShop.toRow(product.targetShop),
+      ...StoreChain.toRow(product.targetChain),
+      'owner': owner,
+    };
   }
 
   Future<void> deleteAccountProduct(int id) async {

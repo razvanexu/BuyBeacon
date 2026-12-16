@@ -4,20 +4,21 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _i4;
-import 'dart:ui' as _i11;
+import 'dart:ui' as _i12;
 
-import 'package:buy_beacon/models/app_geofence_event.dart' as _i10;
-import 'package:buy_beacon/models/app_location.dart' as _i14;
-import 'package:buy_beacon/models/category_option.dart' as _i8;
+import 'package:buy_beacon/models/app_geofence_event.dart' as _i11;
+import 'package:buy_beacon/models/app_location.dart' as _i15;
+import 'package:buy_beacon/models/category_option.dart' as _i9;
 import 'package:buy_beacon/models/product.dart' as _i5;
 import 'package:buy_beacon/models/product_category.dart' as _i2;
-import 'package:buy_beacon/models/shop_location.dart' as _i7;
+import 'package:buy_beacon/models/shop_location.dart' as _i8;
+import 'package:buy_beacon/models/store_chain.dart' as _i6;
 import 'package:buy_beacon/repositories/product_repository.dart' as _i3;
-import 'package:buy_beacon/services/api_exception.dart' as _i6;
-import 'package:buy_beacon/services/geofence_service.dart' as _i9;
-import 'package:buy_beacon/services/location_service.dart' as _i12;
+import 'package:buy_beacon/services/api_exception.dart' as _i7;
+import 'package:buy_beacon/services/geofence_service.dart' as _i10;
+import 'package:buy_beacon/services/location_service.dart' as _i13;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
-    as _i13;
+    as _i14;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -95,6 +96,25 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
+  _i4.Future<void> setTargetChain(int? id, String? chainId) =>
+      (super.noSuchMethod(
+            Invocation.method(#setTargetChain, [id, chainId]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<List<_i6.StoreChain>> getChains() =>
+      (super.noSuchMethod(
+            Invocation.method(#getChains, []),
+            returnValue: _i4.Future<List<_i6.StoreChain>>.value(
+              <_i6.StoreChain>[],
+            ),
+          )
+          as _i4.Future<List<_i6.StoreChain>>);
+
+  @override
   _i4.Future<List<_i5.Product>> getGuestProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getGuestProducts, []),
@@ -103,14 +123,14 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<List<_i5.Product>>);
 
   @override
-  _i4.Future<List<_i6.ApiException>> moveGuestListToAccount() =>
+  _i4.Future<List<_i7.ApiException>> moveGuestListToAccount() =>
       (super.noSuchMethod(
             Invocation.method(#moveGuestListToAccount, []),
-            returnValue: _i4.Future<List<_i6.ApiException>>.value(
-              <_i6.ApiException>[],
+            returnValue: _i4.Future<List<_i7.ApiException>>.value(
+              <_i7.ApiException>[],
             ),
           )
-          as _i4.Future<List<_i6.ApiException>>);
+          as _i4.Future<List<_i7.ApiException>>);
 
   @override
   _i4.Future<void> refreshAccountList() =>
@@ -131,7 +151,7 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
-  _i4.Future<List<_i7.ShopLocation>> findShopsForProducts(
+  _i4.Future<List<_i8.ShopLocation>> findShopsForProducts(
     List<_i5.Product>? products, {
     double? latitude,
     double? longitude,
@@ -142,11 +162,11 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
               [products],
               {#latitude: latitude, #longitude: longitude},
             ),
-            returnValue: _i4.Future<List<_i7.ShopLocation>>.value(
-              <_i7.ShopLocation>[],
+            returnValue: _i4.Future<List<_i8.ShopLocation>>.value(
+              <_i8.ShopLocation>[],
             ),
           )
-          as _i4.Future<List<_i7.ShopLocation>>);
+          as _i4.Future<List<_i8.ShopLocation>>);
 
   @override
   _i4.Future<_i2.ProductCategory> getProductCategory(String? product) =>
@@ -183,30 +203,30 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
-  _i4.Future<List<_i8.CategoryOption>> searchCategories(String? query) =>
+  _i4.Future<List<_i9.CategoryOption>> searchCategories(String? query) =>
       (super.noSuchMethod(
             Invocation.method(#searchCategories, [query]),
-            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
-              <_i8.CategoryOption>[],
+            returnValue: _i4.Future<List<_i9.CategoryOption>>.value(
+              <_i9.CategoryOption>[],
             ),
           )
-          as _i4.Future<List<_i8.CategoryOption>>);
+          as _i4.Future<List<_i9.CategoryOption>>);
 
   @override
-  _i4.Future<List<_i8.CategoryOption>> getMainCategories() =>
+  _i4.Future<List<_i9.CategoryOption>> getMainCategories() =>
       (super.noSuchMethod(
             Invocation.method(#getMainCategories, []),
-            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
-              <_i8.CategoryOption>[],
+            returnValue: _i4.Future<List<_i9.CategoryOption>>.value(
+              <_i9.CategoryOption>[],
             ),
           )
-          as _i4.Future<List<_i8.CategoryOption>>);
+          as _i4.Future<List<_i9.CategoryOption>>);
 }
 
 /// A class which mocks [GeofenceService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
+class MockGeofenceService extends _i1.Mock implements _i10.GeofenceService {
   MockGeofenceService() {
     _i1.throwOnMissingStub(this);
   }
@@ -220,20 +240,20 @@ class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
           as _i4.Stream<void>);
 
   @override
-  _i4.Stream<_i10.AppGeofenceEvent> get onGeofenceEvent =>
+  _i4.Stream<_i11.AppGeofenceEvent> get onGeofenceEvent =>
       (super.noSuchMethod(
             Invocation.getter(#onGeofenceEvent),
-            returnValue: _i4.Stream<_i10.AppGeofenceEvent>.empty(),
+            returnValue: _i4.Stream<_i11.AppGeofenceEvent>.empty(),
           )
-          as _i4.Stream<_i10.AppGeofenceEvent>);
+          as _i4.Stream<_i11.AppGeofenceEvent>);
 
   @override
-  Map<String, _i7.ShopLocation> get geofenceData =>
+  Map<String, _i8.ShopLocation> get geofenceData =>
       (super.noSuchMethod(
             Invocation.getter(#geofenceData),
-            returnValue: <String, _i7.ShopLocation>{},
+            returnValue: <String, _i8.ShopLocation>{},
           )
-          as Map<String, _i7.ShopLocation>);
+          as Map<String, _i8.ShopLocation>);
 
   @override
   Set<String> get activeGeofenceIdentifiers =>
@@ -244,12 +264,12 @@ class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
           as Set<String>);
 
   @override
-  List<_i7.ShopLocation> get nearbyShops =>
+  List<_i8.ShopLocation> get nearbyShops =>
       (super.noSuchMethod(
             Invocation.getter(#nearbyShops),
-            returnValue: <_i7.ShopLocation>[],
+            returnValue: <_i8.ShopLocation>[],
           )
-          as List<_i7.ShopLocation>);
+          as List<_i8.ShopLocation>);
 
   @override
   bool get hasListeners =>
@@ -281,7 +301,7 @@ class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
   );
 
   @override
-  _i4.Future<void> addGeofences(List<_i7.ShopLocation>? newLocations) =>
+  _i4.Future<void> addGeofences(List<_i8.ShopLocation>? newLocations) =>
       (super.noSuchMethod(
             Invocation.method(#addGeofences, [newLocations]),
             returnValue: _i4.Future<void>.value(),
@@ -290,13 +310,13 @@ class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
           as _i4.Future<void>);
 
   @override
-  void addListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );
@@ -311,7 +331,7 @@ class MockGeofenceService extends _i1.Mock implements _i9.GeofenceService {
 /// A class which mocks [LocationService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockLocationService extends _i1.Mock implements _i12.LocationService {
+class MockLocationService extends _i1.Mock implements _i13.LocationService {
   MockLocationService() {
     _i1.throwOnMissingStub(this);
   }
@@ -331,7 +351,7 @@ class MockLocationService extends _i1.Mock implements _i12.LocationService {
 
   @override
   _i4.Future<void> initialize({
-    required _i13.AndroidNotificationChannel? channel,
+    required _i14.AndroidNotificationChannel? channel,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#initialize, [], {#channel: channel}),
@@ -377,21 +397,21 @@ class MockLocationService extends _i1.Mock implements _i12.LocationService {
           as _i4.Future<void>);
 
   @override
-  _i4.Future<_i14.AppLocation?> getCurrentLocation() =>
+  _i4.Future<_i15.AppLocation?> getCurrentLocation() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentLocation, []),
-            returnValue: _i4.Future<_i14.AppLocation?>.value(),
+            returnValue: _i4.Future<_i15.AppLocation?>.value(),
           )
-          as _i4.Future<_i14.AppLocation?>);
+          as _i4.Future<_i15.AppLocation?>);
 
   @override
-  void addListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );

@@ -40,6 +40,7 @@ String _messageForCode(String? code) {
     ApiException.productNameRequired => 'Scrie numele produsului.',
     'SHOP_DETAILS_UNAVAILABLE' => 'Magazinul nu poate fi salvat acum. Încearcă mai târziu.',
     'SHOP_NOT_FOUND' => 'Magazinul nu mai poate fi ales. Alege altul.',
+    'CHAIN_NOT_FOUND' => 'Lanțul nu mai poate fi ales. Alege altul.',
     'UNKNOWN_CATEGORY' => 'Alege altă categorie.',
     'PRODUCT_NAME_TOO_LONG' => 'Numele produsului este prea lung.',
     ApiException.productLimitExceeded => 'Ai atins numărul maxim de produse.',

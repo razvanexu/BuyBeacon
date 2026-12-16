@@ -5,12 +5,13 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _i4;
 
-import 'package:buy_beacon/models/category_option.dart' as _i8;
+import 'package:buy_beacon/models/category_option.dart' as _i9;
 import 'package:buy_beacon/models/product.dart' as _i5;
 import 'package:buy_beacon/models/product_category.dart' as _i2;
-import 'package:buy_beacon/models/shop_location.dart' as _i7;
+import 'package:buy_beacon/models/shop_location.dart' as _i8;
+import 'package:buy_beacon/models/store_chain.dart' as _i6;
 import 'package:buy_beacon/repositories/product_repository.dart' as _i3;
-import 'package:buy_beacon/services/api_exception.dart' as _i6;
+import 'package:buy_beacon/services/api_exception.dart' as _i7;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -88,6 +89,25 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
+  _i4.Future<void> setTargetChain(int? id, String? chainId) =>
+      (super.noSuchMethod(
+            Invocation.method(#setTargetChain, [id, chainId]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
+          )
+          as _i4.Future<void>);
+
+  @override
+  _i4.Future<List<_i6.StoreChain>> getChains() =>
+      (super.noSuchMethod(
+            Invocation.method(#getChains, []),
+            returnValue: _i4.Future<List<_i6.StoreChain>>.value(
+              <_i6.StoreChain>[],
+            ),
+          )
+          as _i4.Future<List<_i6.StoreChain>>);
+
+  @override
   _i4.Future<List<_i5.Product>> getGuestProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getGuestProducts, []),
@@ -96,14 +116,14 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<List<_i5.Product>>);
 
   @override
-  _i4.Future<List<_i6.ApiException>> moveGuestListToAccount() =>
+  _i4.Future<List<_i7.ApiException>> moveGuestListToAccount() =>
       (super.noSuchMethod(
             Invocation.method(#moveGuestListToAccount, []),
-            returnValue: _i4.Future<List<_i6.ApiException>>.value(
-              <_i6.ApiException>[],
+            returnValue: _i4.Future<List<_i7.ApiException>>.value(
+              <_i7.ApiException>[],
             ),
           )
-          as _i4.Future<List<_i6.ApiException>>);
+          as _i4.Future<List<_i7.ApiException>>);
 
   @override
   _i4.Future<void> refreshAccountList() =>
@@ -124,7 +144,7 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
-  _i4.Future<List<_i7.ShopLocation>> findShopsForProducts(
+  _i4.Future<List<_i8.ShopLocation>> findShopsForProducts(
     List<_i5.Product>? products, {
     double? latitude,
     double? longitude,
@@ -135,11 +155,11 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
               [products],
               {#latitude: latitude, #longitude: longitude},
             ),
-            returnValue: _i4.Future<List<_i7.ShopLocation>>.value(
-              <_i7.ShopLocation>[],
+            returnValue: _i4.Future<List<_i8.ShopLocation>>.value(
+              <_i8.ShopLocation>[],
             ),
           )
-          as _i4.Future<List<_i7.ShopLocation>>);
+          as _i4.Future<List<_i8.ShopLocation>>);
 
   @override
   _i4.Future<_i2.ProductCategory> getProductCategory(String? product) =>
@@ -176,22 +196,22 @@ class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
           as _i4.Future<void>);
 
   @override
-  _i4.Future<List<_i8.CategoryOption>> searchCategories(String? query) =>
+  _i4.Future<List<_i9.CategoryOption>> searchCategories(String? query) =>
       (super.noSuchMethod(
             Invocation.method(#searchCategories, [query]),
-            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
-              <_i8.CategoryOption>[],
+            returnValue: _i4.Future<List<_i9.CategoryOption>>.value(
+              <_i9.CategoryOption>[],
             ),
           )
-          as _i4.Future<List<_i8.CategoryOption>>);
+          as _i4.Future<List<_i9.CategoryOption>>);
 
   @override
-  _i4.Future<List<_i8.CategoryOption>> getMainCategories() =>
+  _i4.Future<List<_i9.CategoryOption>> getMainCategories() =>
       (super.noSuchMethod(
             Invocation.method(#getMainCategories, []),
-            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
-              <_i8.CategoryOption>[],
+            returnValue: _i4.Future<List<_i9.CategoryOption>>.value(
+              <_i9.CategoryOption>[],
             ),
           )
-          as _i4.Future<List<_i8.CategoryOption>>);
+          as _i4.Future<List<_i9.CategoryOption>>);
 }

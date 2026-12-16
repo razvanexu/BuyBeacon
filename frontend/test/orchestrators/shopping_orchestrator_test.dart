@@ -6,6 +6,7 @@ import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -431,6 +432,7 @@ void main() {
 
   group('chosen shops', () {
     const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+    const lidl = StoreChain(id: 'lidl', name: 'Lidl');
     final milk = Product(id: 1, name: 'lapte', targetShop: mega);
     final coffee = Product(id: 2, name: 'cafea');
 
@@ -535,7 +537,7 @@ void main() {
       await load([milk]);
       when(
         mockProductRepository.findShopsForProducts(
-          [milk],
+          any,
           latitude: anyNamed('latitude'),
           longitude: anyNamed('longitude'),
         ),
@@ -545,6 +547,65 @@ void main() {
 
       expect(nearby.single.shop.name, 'near');
       expect(orchestrator.currentState.shopLocations.single.name, 'Mega Image');
+    });
+
+    test('a chain is searched at the first location, even for a product without a category', () async {
+      final cheddar = Product(id: 3, name: 'cheddar', targetChain: lidl);
+      when(mockProductRepository.resolveCategories(any)).thenAnswer(
+        (_) async => {'cheddar': const ProductCategory.missing()},
+      );
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          ShopLocation(
+            name: 'Lidl',
+            latitude: 44.461,
+            longitude: 26.07,
+            products: [],
+            chainId: 'lidl',
+          ),
+        ],
+      );
+
+      when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
+      await load([cheddar]);
+      verifyNoSearch();
+
+      when(mockLocationService.userLocation).thenReturn(
+        AppLocation(
+          latitude: 44.46,
+          longitude: 26.07,
+          accuracy: 5,
+          isMoving: true,
+          timestamp: DateTime.now(),
+        ),
+      );
+      final onLocation =
+          verify(mockLocationService.addListener(captureAny)).captured.single
+              as void Function();
+      onLocation();
+      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+
+      expect(state.shopLocations.single.chainProducts, ['cheddar']);
+      expect(state.shopLocations.single.products, ['cheddar']);
+    });
+
+    test('a product with a chain can pick from all the shops', () async {
+      await orchestrator.findShopsFor(Product(id: 3, name: 'cheddar', targetChain: lidl));
+
+      final searched = verify(
+        mockProductRepository.findShopsForProducts(
+          captureAny,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).captured.single as List<Product>;
+      expect((searched.single.name, searched.single.targetChain), ('cheddar', null));
     });
 
     test('cannot be picked without a location', () async {
