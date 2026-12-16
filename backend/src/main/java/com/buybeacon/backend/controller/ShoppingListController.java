@@ -1,6 +1,7 @@
 package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.AddListItemRequestDto;
+import com.buybeacon.backend.dto.SetTargetShopRequestDto;
 import com.buybeacon.backend.dto.ShoppingListItemDto;
 import com.buybeacon.backend.dto.UpdateListItemRequestDto;
 import com.buybeacon.backend.service.ShoppingListService;
@@ -59,6 +60,26 @@ public class ShoppingListController {
                                           @RequestBody UpdateListItemRequestDto request,
                                           Principal principal) {
         return shoppingListService.updateItem(userId(principal), id, request.name(), request.resolved());
+    }
+
+    @PutMapping("/{id}/target-shop")
+    @Operation(summary = "Choose the only shop for a product",
+            description = "Only OpenStreetMap shops found by a recent search can be chosen.")
+    @ApiResponse(responseCode = "200", description = "Shop chosen")
+    @ApiResponse(responseCode = "400", description = "Missing shop id")
+    @ApiResponse(responseCode = "404", description = "Product not in the caller's list or unknown shop")
+    public ShoppingListItemDto setTargetShop(@PathVariable long id,
+                                             @RequestBody SetTargetShopRequestDto request,
+                                             Principal principal) {
+        return shoppingListService.setTargetShop(userId(principal), id, request.shopId());
+    }
+
+    @DeleteMapping("/{id}/target-shop")
+    @Operation(summary = "Accept any shop for a product again")
+    @ApiResponse(responseCode = "200", description = "No shop chosen any more")
+    @ApiResponse(responseCode = "404", description = "Product not in the caller's list")
+    public ShoppingListItemDto clearTargetShop(@PathVariable long id, Principal principal) {
+        return shoppingListService.clearTargetShop(userId(principal), id);
     }
 
     @DeleteMapping("/{id}")

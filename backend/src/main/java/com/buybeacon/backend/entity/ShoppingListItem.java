@@ -1,6 +1,7 @@
 package com.buybeacon.backend.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -31,6 +32,9 @@ public class ShoppingListItem {
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Embedded
+    private TargetShop targetShop;
 
     protected ShoppingListItem() {
     }
@@ -73,5 +77,13 @@ public class ShoppingListItem {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public TargetShop getTargetShop() {
+        return targetShop;
+    }
+
+    public void setTargetShop(TargetShop targetShop) {
+        this.targetShop = targetShop;
     }
 }

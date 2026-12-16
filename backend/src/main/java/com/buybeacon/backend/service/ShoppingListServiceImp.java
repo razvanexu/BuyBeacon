@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShoppingListItemDto;
 import com.buybeacon.backend.entity.ShoppingListItem;
+import com.buybeacon.backend.entity.TargetShop;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
@@ -20,15 +21,18 @@ public class ShoppingListServiceImp implements ShoppingListService {
     private final ShoppingListItemRepository itemRepository;
     private final UserRepository userRepository;
     private final ProductLimitService productLimitService;
+    private final ShopAreaCacheService shopAreaCacheService;
     private final Clock clock;
 
     public ShoppingListServiceImp(ShoppingListItemRepository itemRepository,
                                   UserRepository userRepository,
                                   ProductLimitService productLimitService,
+                                  ShopAreaCacheService shopAreaCacheService,
                                   Clock clock) {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
         this.productLimitService = productLimitService;
+        this.shopAreaCacheService = shopAreaCacheService;
         this.clock = clock;
     }
 
@@ -61,8 +65,7 @@ public class ShoppingListServiceImp implements ShoppingListService {
         }
         String cleanName = name == null ? null : validName(name);
         lockList(userId);
-        ShoppingListItem item = itemRepository.findByIdAndUserId(itemId, userId)
-                .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_NOT_FOUND));
+        ShoppingListItem item = findItem(userId, itemId);
         if (cleanName != null) {
             rename(item, cleanName);
         }
@@ -74,11 +77,42 @@ public class ShoppingListServiceImp implements ShoppingListService {
 
     @Override
     @Transactional
+    public ShoppingListItemDto setTargetShop(long userId, long itemId, String shopId) {
+        if (shopId == null || shopId.isBlank()) {
+            throw new ApiException(ErrorCode.MALFORMED_REQUEST);
+        }
+        lockList(userId);
+        ShoppingListItem item = findItem(userId, itemId);
+        TargetShop current = item.getTargetShop();
+        if (current == null || !current.getShopId().equals(shopId)) {
+            item.setTargetShop(shopAreaCacheService.findShop(shopId)
+                    .map(shop -> new TargetShop(shop.sourceId(), shop.name(), shop.latitude(), shop.longitude()))
+                    .orElseThrow(() -> new ApiException(ErrorCode.SHOP_NOT_FOUND)));
+        }
+        return ShoppingListItemDto.from(itemRepository.save(item));
+    }
+
+    @Override
+    @Transactional
+    public ShoppingListItemDto clearTargetShop(long userId, long itemId) {
+        lockList(userId);
+        ShoppingListItem item = findItem(userId, itemId);
+        item.setTargetShop(null);
+        return ShoppingListItemDto.from(itemRepository.save(item));
+    }
+
+    @Override
+    @Transactional
     public void deleteItem(long userId, long itemId) {
         lockList(userId);
         if (itemRepository.deleteByIdAndUserId(itemId, userId) == 0) {
             throw new ApiException(ErrorCode.PRODUCT_NOT_FOUND);
         }
+    }
+
+    private ShoppingListItem findItem(long userId, long itemId) {
+        return itemRepository.findByIdAndUserId(itemId, userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_NOT_FOUND));
     }
 
     private void rename(ShoppingListItem item, String cleanName) {

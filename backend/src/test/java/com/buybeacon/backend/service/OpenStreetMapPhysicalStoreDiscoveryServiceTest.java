@@ -284,6 +284,11 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
         private boolean broken;
 
         @Override
+        public Optional<PhysicalStoreCandidate> findShop(String sourceId) {
+            return Optional.empty();
+        }
+
+        @Override
         public synchronized Optional<CachedArea> find(MapCell cell, String osmTags, int radiusMeters) {
             failIfBroken();
             return Optional.ofNullable(areas.get(cell + osmTags)).map(stores -> new CachedArea(fresh, stores));

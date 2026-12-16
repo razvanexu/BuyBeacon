@@ -21,6 +21,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
+    SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no saved OpenStreetMap shop with this ID."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
     MAPPING_NOT_FOUND(HttpStatus.NOT_FOUND, "The category has no mapping of its own."),
     PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),
