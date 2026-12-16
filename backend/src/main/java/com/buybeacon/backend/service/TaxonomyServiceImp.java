@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.entity.CategoryMapping;
 import com.buybeacon.backend.entity.TaxonomyCategory;
+import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.CategoryMappingRepository;
@@ -42,6 +43,22 @@ public class TaxonomyServiceImp implements TaxonomyService {
     @Transactional(readOnly = true)
     public PlacesCategory toPlacesCategory(String categoryId) {
         return findNearest(categoryId, PlacesCategory::fromTaxonomyId).orElse(PlacesCategory.STORE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ExactCategory> findExactCategory(String categoryId) {
+        if (GENERIC_CATEGORY.equals(categoryId)) {
+            return Optional.empty();
+        }
+        return categoryRepository.findById(categoryId)
+                .map(category -> new ExactCategory(category.getId(), category.getNameRo(), shopGroup(categoryId)));
+    }
+
+    private String shopGroup(String categoryId) {
+        return findNearest(categoryId, mappingRepository::findById)
+                .map(CategoryMapping::getCategoryId)
+                .orElse(GENERIC_CATEGORY);
     }
 
     private <T> Optional<T> findNearest(String categoryId, Function<String, Optional<T>> lookup) {
