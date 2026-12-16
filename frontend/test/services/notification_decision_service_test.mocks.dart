@@ -52,6 +52,14 @@ class MockGeofenceService extends _i1.Mock implements _i3.GeofenceService {
   }
 
   @override
+  _i4.Stream<void> get onShopsUpdated =>
+      (super.noSuchMethod(
+            Invocation.getter(#onShopsUpdated),
+            returnValue: _i4.Stream<void>.empty(),
+          )
+          as _i4.Stream<void>);
+
+  @override
   _i4.Stream<_i5.AppGeofenceEvent> get onGeofenceEvent =>
       (super.noSuchMethod(
             Invocation.getter(#onGeofenceEvent),
@@ -74,6 +82,14 @@ class MockGeofenceService extends _i1.Mock implements _i3.GeofenceService {
             returnValue: <String>{},
           )
           as Set<String>);
+
+  @override
+  List<_i6.ShopLocation> get nearbyShops =>
+      (super.noSuchMethod(
+            Invocation.getter(#nearbyShops),
+            returnValue: <_i6.ShopLocation>[],
+          )
+          as List<_i6.ShopLocation>);
 
   @override
   bool get hasListeners =>

@@ -5,6 +5,7 @@ import 'package:buy_beacon/models/app_geofence_event.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
+import 'package:buy_beacon/services/notification_state_store.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../utils/closest_shops.dart';
@@ -16,26 +17,33 @@ class NotificationDecisionService {
   final NotificationService _notificationService;
   final LocationService _locationService;
   final ProductRepository _productRepository;
+  final NotificationStateStore _stateStore;
   final DateTime Function() _clock;
 
   StreamSubscription? _geofenceSubscription;
+  StreamSubscription? _shopsSubscription;
   Timer? _notificationDebouncetimer;
   final Set<String> _pendingNotificationGeofences = {};
+  bool _checkNearbyShops = false;
   final duration = Duration(seconds: 5);
 
   static const Duration _alertPause = Duration(minutes: 20);
   final Map<String, DateTime> _lastAlertAt = {};
+  Set<String> _announced = {};
+  late final Future<Set<String>> _announcedBeforeRestart = _stateStore.load();
 
   NotificationDecisionService({
     required GeofenceService geofenceService,
     required NotificationService notificationService,
     required LocationService locationService,
     required ProductRepository productRepository,
+    NotificationStateStore? stateStore,
     DateTime Function() clock = DateTime.now,
   }) : _geofenceService = geofenceService,
        _notificationService = notificationService,
        _locationService = locationService,
        _productRepository = productRepository,
+       _stateStore = stateStore ?? NotificationStateStore(),
        _clock = clock;
 
   void initialize() {
@@ -46,6 +54,10 @@ class NotificationDecisionService {
     _geofenceSubscription = _geofenceService.onGeofenceEvent.listen(
       _onGeofenceEvent,
     );
+    _shopsSubscription = _geofenceService.onShopsUpdated.listen((_) {
+      _checkNearbyShops = true;
+      _startTimer();
+    });
   }
 
   void dispose() {
@@ -54,17 +66,19 @@ class NotificationDecisionService {
       name: 'NotificationDecisionService',
     );
     _geofenceSubscription?.cancel();
+    _shopsSubscription?.cancel();
     _notificationDebouncetimer?.cancel();
+  }
+
+  void _startTimer() {
+    _notificationDebouncetimer?.cancel();
+    _notificationDebouncetimer = Timer(duration, _processPendingNotifications);
   }
 
   void _onGeofenceEvent(AppGeofenceEvent event) {
     if (event.action == GeofenceAction.enter) {
       _pendingNotificationGeofences.add(event.identifier);
-      _notificationDebouncetimer?.cancel();
-      _notificationDebouncetimer = Timer(
-        duration,
-        _processPendingNotifications,
-      );
+      _startTimer();
       log(
         '[NotificationDecisionService] Added ${event.identifier} to pending and started 15s timer.',
         name: 'NotificationDecisionService',
@@ -79,10 +93,12 @@ class NotificationDecisionService {
       '[NotificationDecisionService] Debounce timer fired. Processing ${_pendingNotificationGeofences.length} pending geofences.',
       name: 'NotificationDecisionService',
     );
-    if (_pendingNotificationGeofences.isEmpty) return;
+    if (_pendingNotificationGeofences.isEmpty && !_checkNearbyShops) return;
 
     final identifiers = _pendingNotificationGeofences.toSet();
     _pendingNotificationGeofences.clear();
+    final checkNearbyShops = _checkNearbyShops;
+    _checkNearbyShops = false;
 
     final currentLocation = await _locationService.getCurrentLocation();
     if (currentLocation == null) {
@@ -93,33 +109,68 @@ class NotificationDecisionService {
       return;
     }
 
-    final shops = identifiers
+    final userPosition = LatLng(currentLocation.latitude, currentLocation.longitude);
+    final announcedBeforeRestart = await _announcedBeforeRestart;
+
+    final enteredShops = identifiers
         .map((identifier) => _geofenceService.geofenceData[identifier])
         .whereType<ShopLocation>()
         .toList();
-    final productCategories = await _productRepository.resolveCategories(
-      shops.expand((shop) => shop.products).toSet().toList(),
-    );
-    final highlights = closestShopHighlights(
-      shops: shops,
-      productCategories: productCategories,
-      userPosition: LatLng(currentLocation.latitude, currentLocation.longitude),
-    );
+    final highlights = await _highlights(enteredShops, userPosition);
 
     log(
       '[NotificationDecisionService] Sending ${highlights.length} notifications.',
       name: 'NotificationDecisionService',
     );
-    highlights.forEach(_notify);
+    for (final highlight in highlights) {
+      _notify(highlight, silent: _isPaused(highlight));
+      _announced.addAll(_announcementsOf(highlight));
+    }
+
+    if (checkNearbyShops) {
+      final nearby = await _highlights(_geofenceService.nearbyShops, userPosition);
+      for (final highlight in nearby) {
+        final missing = _announcementsOf(highlight).difference(_announced);
+        if (missing.isEmpty) continue;
+        _notify(highlight, silent: announcedBeforeRestart.containsAll(missing));
+      }
+      _announced = nearby.expand(_announcementsOf).toSet();
+    }
+    announcedBeforeRestart.removeAll(_announced);
+    await _stateStore.save(_announced);
   }
 
-  void _notify(ShopHighlight highlight) {
+  Future<List<ShopHighlight>> _highlights(
+    List<ShopLocation> shops,
+    LatLng userPosition,
+  ) async {
+    if (shops.isEmpty) return [];
+    final productCategories = await _productRepository.resolveCategories(
+      shops.expand((shop) => shop.products).toSet().toList(),
+    );
+    return closestShopHighlights(
+      shops: shops,
+      productCategories: productCategories,
+      userPosition: userPosition,
+    );
+  }
+
+  Set<String> _announcementsOf(ShopHighlight highlight) {
+    final prefix = highlight.isTarget ? '${highlight.shopGroups.first}|' : '';
+    return highlight.products.map((product) => '$prefix$product').toSet();
+  }
+
+  bool _isPaused(ShopHighlight highlight) {
     final now = _clock();
-    final silent = highlight.shopGroups.every((group) {
+    return highlight.shopGroups.every((group) {
       final lastAlert = _lastAlertAt[group];
       return lastAlert != null && now.difference(lastAlert) < _alertPause;
     });
+  }
+
+  void _notify(ShopHighlight highlight, {required bool silent}) {
     if (!silent) {
+      final now = _clock();
       for (final group in highlight.shopGroups) {
         _lastAlertAt[group] = now;
       }

@@ -10,12 +10,23 @@ import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
+import 'package:buy_beacon/services/notification_state_store.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
 
 import 'notification_decision_service_test.mocks.dart';
+
+class InMemoryNotificationStateStore extends NotificationStateStore {
+  Set<String> saved = {};
+
+  @override
+  Future<Set<String>> load() async => {...saved};
+
+  @override
+  Future<void> save(Set<String> announced) async => saved = {...announced};
+}
 
 @GenerateMocks([GeofenceService, NotificationService, LocationService, ProductRepository])
 void main() {
@@ -30,9 +41,23 @@ void main() {
   late MockLocationService locationService;
   late MockProductRepository productRepository;
   late StreamController<AppGeofenceEvent> events;
+  late StreamController<void> updates;
+  late InMemoryNotificationStateStore stateStore;
   late Map<String, ShopLocation> geofences;
+  late List<String> nearby;
   late NotificationDecisionService service;
   late DateTime now;
+
+  NotificationDecisionService createService() {
+    return NotificationDecisionService(
+      geofenceService: geofenceService,
+      notificationService: notificationService,
+      locationService: locationService,
+      productRepository: productRepository,
+      stateStore: stateStore,
+      clock: () => now,
+    );
+  }
 
   setUp(() {
     geofenceService = MockGeofenceService();
@@ -40,11 +65,18 @@ void main() {
     locationService = MockLocationService();
     productRepository = MockProductRepository();
     events = StreamController<AppGeofenceEvent>.broadcast();
+    updates = StreamController<void>.broadcast();
+    stateStore = InMemoryNotificationStateStore();
     geofences = {};
+    nearby = [];
     now = DateTime(2026, 12, 13, 10);
 
     when(geofenceService.onGeofenceEvent).thenAnswer((_) => events.stream);
     when(geofenceService.geofenceData).thenAnswer((_) => geofences);
+    when(geofenceService.onShopsUpdated).thenAnswer((_) => updates.stream);
+    when(
+      geofenceService.nearbyShops,
+    ).thenAnswer((_) => nearby.map((name) => geofences[name]!).toList());
     when(locationService.getCurrentLocation()).thenAnswer(
       (_) async => AppLocation(latitude: 44.45, longitude: 26.07, accuracy: 5, isMoving: true),
     );
@@ -62,16 +94,11 @@ void main() {
     ).thenAnswer((_) async {});
     when(notificationService.cancelNotification(any)).thenAnswer((_) async {});
 
-    service = NotificationDecisionService(
-      geofenceService: geofenceService,
-      notificationService: notificationService,
-      locationService: locationService,
-      productRepository: productRepository,
-      clock: () => now,
-    );
+    service = createService();
   });
 
   tearDown(() {
+    updates.close();
     service.dispose();
     events.close();
   });
@@ -89,6 +116,12 @@ void main() {
     for (final name in names) {
       events.add(AppGeofenceEvent(identifier: name, action: GeofenceAction.enter));
     }
+    async.flushMicrotasks();
+    async.elapse(const Duration(seconds: 6));
+  }
+
+  void update(FakeAsync async) {
+    updates.add(null);
     async.flushMicrotasks();
     async.elapse(const Duration(seconds: 6));
   }
@@ -244,6 +277,105 @@ void main() {
         ),
       ).called(1);
       verifyNoMoreInteractions(notificationService);
+    });
+  });
+
+  group('when the user is already near the shops', () {
+    test('a new product is announced once, with sound', () {
+      fakeAsync((async) {
+        service.initialize();
+        addShop('Grocery', 0.001, ['paine']);
+        enter(async, ['Grocery']);
+        nearby = ['Grocery'];
+        update(async);
+        verifyShown(CategoryStyle.food, 'Grocery', 'paine', silent: false);
+        verifyNoMoreInteractions(notificationService);
+
+        addShop('Grocery', 0.001, ['paine', 'lapte']);
+        now = now.add(const Duration(minutes: 1));
+        update(async);
+        update(async);
+
+        verifyShown(
+          CategoryStyle.food,
+          'Grocery',
+          'paine, lapte',
+          silent: false,
+          group: 'fb-2-1',
+        );
+      });
+    });
+
+    test('choosing the shop for a product is announced', () {
+      fakeAsync((async) {
+        service.initialize();
+        addShop('Grocery', 0.001, ['paine']);
+        nearby = ['Grocery'];
+        enter(async, ['Grocery']);
+        clearInteractions(notificationService);
+
+        geofences['Grocery'] = geofences['Grocery']!.copyWith(targetProducts: ['paine']);
+        update(async);
+
+        final body = verify(
+          notificationService.showNotification(
+            id: anyNamed('id'),
+            title: anyNamed('title'),
+            body: captureAnyNamed('body'),
+            color: anyNamed('color'),
+            icon: anyNamed('icon'),
+            silent: false,
+            payload: anyNamed('payload'),
+          ),
+        ).captured.single;
+        expect(body, 'Ești lângă Grocery, magazinul ales pentru: paine');
+      });
+    });
+
+    test('a product removed and added again is announced again', () {
+      fakeAsync((async) {
+        service.initialize();
+        addShop('Grocery', 0.001, ['paine']);
+        nearby = ['Grocery'];
+        update(async);
+        nearby = [];
+        update(async);
+        nearby = ['Grocery'];
+        update(async);
+
+        verify(
+          notificationService.showNotification(
+            id: anyNamed('id'),
+            title: anyNamed('title'),
+            body: anyNamed('body'),
+            color: anyNamed('color'),
+            icon: anyNamed('icon'),
+            silent: false,
+            payload: anyNamed('payload'),
+          ),
+        ).called(2);
+      });
+    });
+
+    test('a restart shows the notifications again without sound', () {
+      fakeAsync((async) {
+        service.initialize();
+        addShop('Grocery', 0.001, ['paine']);
+        nearby = ['Grocery'];
+        enter(async, ['Grocery']);
+        service.dispose();
+        clearInteractions(notificationService);
+
+        service = createService()..initialize();
+        addShop('Electronics', 0.002, ['baterie']);
+        nearby = ['Grocery', 'Electronics'];
+        update(async);
+        update(async);
+
+        verifyShown(CategoryStyle.food, 'Grocery', 'paine', silent: true);
+        verifyShown(CategoryStyle.electronics, 'Electronics', 'baterie', silent: false);
+        verifyNoMoreInteractions(notificationService);
+      });
     });
   });
 

@@ -294,6 +294,76 @@ void main() {
 
     Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+    group('a shop added while the user is not moving', () {
+      late List<AppGeofenceEvent> events;
+      late void Function() listener;
+
+      void moveTo(double latitude) {
+        when(mockLocationService.userLocation).thenReturn(
+          AppLocation(latitude: latitude, longitude: 1.0, accuracy: 5.0, isMoving: false),
+        );
+        listener();
+      }
+
+      setUp(() async {
+        await geofenceService.initialize();
+        listener =
+            verify(mockLocationService.addListener(captureAny)).captured.single
+                as void Function();
+        events = [];
+        geofenceService.onGeofenceEvent.listen(events.add);
+      });
+
+      Future<void> add() async {
+        await geofenceService.addGeofences([
+          ShopLocation(name: 'Shop 1', latitude: 1.0, longitude: 1.0, products: ['lapte']),
+        ]);
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      test('is entered at once when the last two positions are near it', () async {
+        moveTo(1.0);
+        moveTo(1.00001);
+        moveTo(1.00001);
+
+        await add();
+
+        expect(events.single.action, GeofenceAction.enter);
+        expect(geofenceService.nearbyShops.single.name, 'Shop 1');
+      });
+
+      test('waits for another position when only the last one is near it', () async {
+        moveTo(2.0);
+        moveTo(1.0);
+
+        await add();
+        expect(events, isEmpty);
+
+        moveTo(1.00001);
+        await Future<void>.delayed(Duration.zero);
+        expect(events.single.action, GeofenceAction.enter);
+      });
+    });
+
+    test('shops remembered from before a restart are nearby only if they still are', () async {
+      stateStore.saved = {'shop_1.0_1.0': DateTime.now(), 'shop_2.0_1.0': DateTime.now()};
+      await geofenceService.initialize();
+      var updates = 0;
+      geofenceService.onShopsUpdated.listen((_) => updates++);
+      when(mockLocationService.userLocation).thenReturn(
+        const AppLocation(latitude: 1.0, longitude: 1.0, accuracy: 5.0, isMoving: false),
+      );
+
+      await geofenceService.addGeofences([
+        ShopLocation(name: 'Here', latitude: 1.0, longitude: 1.0, products: []),
+        ShopLocation(name: 'Far', latitude: 2.0, longitude: 1.0, products: []),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(geofenceService.nearbyShops.map((shop) => shop.name), ['Here']);
+      expect(updates, 1);
+    });
+
     test('the same fix checked twice does not count as two confirmations', () async {
       await geofenceService.initialize();
       final listener =

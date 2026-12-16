@@ -59,10 +59,16 @@ class GeofenceService extends ChangeNotifier {
   final Map<String, int> _pendingExitCounts = {};
   // identifier -> signature of the last fix counted towards a confirmation.
   final Map<String, String> _lastCountedFix = {};
+  AppLocation? _latestFix;
+  AppLocation? _previousFix;
   DateTime? _lastPersistedAt;
   bool _persistScheduled = false;
 
   final _geofenceEventController = StreamController<AppGeofenceEvent>.broadcast();
+
+  final _shopsUpdatedController = StreamController<void>.broadcast();
+
+  Stream<void> get onShopsUpdated => _shopsUpdatedController.stream;
 
   Stream<AppGeofenceEvent> get onGeofenceEvent => _geofenceEventController.stream;
 
@@ -70,6 +76,16 @@ class GeofenceService extends ChangeNotifier {
 
   Set<String> get activeGeofenceIdentifiers =>
       Set.unmodifiable(_lastInsideAt.keys.toSet());
+
+  List<ShopLocation> get nearbyShops {
+    final location = _locationService.userLocation;
+    if (location == null) return [];
+    final radius = _exitRadius(location);
+    return [
+      for (final MapEntry(key: identifier, value: shop) in _geofenceData.entries)
+        if (_lastInsideAt.containsKey(identifier) && _distanceTo(shop, location) <= radius) shop,
+    ];
+  }
 
   GeofenceService({
     required LocationService locationService,
@@ -127,6 +143,7 @@ class GeofenceService extends ChangeNotifier {
   void dispose() {
     _locationService.removeListener(_checkProximity);
     _geofenceEventController.close();
+    _shopsUpdatedController.close();
     super.dispose();
   }
 
@@ -141,6 +158,7 @@ class GeofenceService extends ChangeNotifier {
         '[GeofenceService] No locations to add as geofences. Clearing all geofences.',
         name: 'GeofenceService',
       );
+      _shopsUpdatedController.add(null);
       return;
     }
 
@@ -194,6 +212,7 @@ class GeofenceService extends ChangeNotifier {
         );
       } else {
         _geofenceData[identifier] = location;
+        _countPreviousFix(identifier, location);
         try {
           await tl.Tracelet.addGeofence(
             tl.Geofence(
@@ -236,7 +255,36 @@ class GeofenceService extends ChangeNotifier {
     // class doc comment), so check immediately instead of waiting for the
     // next location update.
     _checkProximity();
+    _shopsUpdatedController.add(null);
   }
+
+  void _countPreviousFix(String identifier, ShopLocation shop) {
+    final previous = _previousFix;
+    if (previous != null && _distanceTo(shop, previous) <= _geofenceRadiusMeters) {
+      _pendingEnterCounts[identifier] = 1;
+    }
+  }
+
+  void _rememberFix(AppLocation location) {
+    final latest = _latestFix;
+    if (latest != null &&
+        latest.latitude == location.latitude &&
+        latest.longitude == location.longitude) {
+      return;
+    }
+    _previousFix = latest;
+    _latestFix = location;
+  }
+
+  double _distanceTo(ShopLocation shop, AppLocation location) {
+    return calculateDistance(
+      LatLng(location.latitude, location.longitude),
+      LatLng(shop.latitude, shop.longitude),
+    );
+  }
+
+  double _exitRadius(AppLocation location) =>
+      _geofenceRadiusMeters + max(location.accuracy, _minExitBufferMeters);
 
   /// Computes ENTER/EXIT transitions in software from the current location,
   /// since native geofence transitions can't be relied on (see class doc
@@ -254,9 +302,8 @@ class GeofenceService extends ChangeNotifier {
   void _checkProximity() {
     final userLocation = _locationService.userLocation;
     if (userLocation == null) return;
-    final userPosition = LatLng(userLocation.latitude, userLocation.longitude);
-    final exitRadius =
-        _geofenceRadiusMeters + max(userLocation.accuracy, _minExitBufferMeters);
+    _rememberFix(userLocation);
+    final exitRadius = _exitRadius(userLocation);
     final now = DateTime.now();
 
     _lastInsideAt.removeWhere(
@@ -267,11 +314,7 @@ class GeofenceService extends ChangeNotifier {
 
     for (final entry in _geofenceData.entries) {
       final identifier = entry.key;
-      final shop = entry.value;
-      final distance = calculateDistance(
-        userPosition,
-        LatLng(shop.latitude, shop.longitude),
-      );
+      final distance = _distanceTo(entry.value, userLocation);
       final wasInside = _lastInsideAt.containsKey(identifier);
 
       if (!wasInside) {
