@@ -171,6 +171,7 @@ class MockNotificationService extends _i1.Mock
     required String? title,
     required String? body,
     required _i7.Color? color,
+    required String? icon,
     bool? silent = false,
     String? payload,
   }) =>
@@ -180,6 +181,7 @@ class MockNotificationService extends _i1.Mock
               #title: title,
               #body: body,
               #color: color,
+              #icon: icon,
               #silent: silent,
               #payload: payload,
             }),

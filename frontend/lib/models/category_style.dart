@@ -26,6 +26,8 @@ enum CategoryStyle {
   final double markerHue;
   final Color notificationColor;
 
+  String get notificationIcon => 'ic_category_$name';
+
   static CategoryStyle fromCategoryId(String? id) {
     var best = other;
     for (final style in values) {

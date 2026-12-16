@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -21,6 +23,18 @@ void main() {
       expect(CategoryStyle.fromCategoryId('me-3'), CategoryStyle.other);
       expect(CategoryStyle.fromCategoryId('lb-1'), CategoryStyle.other);
       expect(CategoryStyle.fromCategoryId(null), CategoryStyle.other);
+    });
+
+    test('each category has its own flat notification icon in the app', () {
+      final shapes = <String>{};
+      for (final style in CategoryStyle.values) {
+        final file = File('android/app/src/main/res/drawable/${style.notificationIcon}.xml');
+        final icon = file.readAsStringSync();
+
+        expect(icon, isNot(contains('?attr/')));
+        shapes.add(RegExp('pathData="([^"]+)"').firstMatch(icon)!.group(1)!);
+      }
+      expect(shapes, hasLength(CategoryStyle.values.length));
     });
 
     test('category colours never reuse the distance colours', () {
