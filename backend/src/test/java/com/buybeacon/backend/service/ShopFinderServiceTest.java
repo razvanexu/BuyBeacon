@@ -28,6 +28,9 @@ class ShopFinderServiceTest {
     @Mock
     private ProductCategoryService productCategoryService;
 
+    @Mock
+    private StoreChainService storeChainService;
+
     private ExecutorService executorService;
     private ShopFinderServiceImp shopFinderService;
 
@@ -36,7 +39,8 @@ class ShopFinderServiceTest {
         // Single-threaded executor keeps test execution deterministic while still exercising
         // the same CompletableFuture-based code path used in production.
         executorService = Executors.newSingleThreadExecutor();
-        shopFinderService = new ShopFinderServiceImp(webSearchService, productCategoryService, executorService);
+        shopFinderService = new ShopFinderServiceImp(
+                webSearchService, productCategoryService, storeChainService, executorService);
         lenient().when(productCategoryService.findShopTypes(anyString()))
                 .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
@@ -53,7 +57,7 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Mic magazin", 44.457, 26.074, "osm:node:42")
         ));
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), 44.456, 26.073);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), 44.456, 26.073);
 
         assertEquals(2, result.size());
         ShopResponseDto places = shopNamed(result, "Carrefour Vitan");
@@ -77,7 +81,7 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk", "bread"), null, null);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk", "bread"), List.of(), null, null);
 
         assertEquals(3, result.size(), "Should find 3 unique shops");
         assertEquals(List.of("milk", "bread"), shopNamed(result, "Carrefour Vitan").products());
@@ -92,7 +96,7 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Mega Image", 44.40, 26.10, "branchA"),
                 new DiscoveredShop("Mega Image", 44.41, 26.12, "branchB")));
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), null, null);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), null, null);
 
         assertEquals(2, result.size());
         assertTrue(result.stream().anyMatch(s -> s.latitude() == 44.40 && s.longitude() == 26.10));
@@ -105,7 +109,7 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Nameless location", null, null, null),
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), null, null);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), null, null);
 
         assertEquals(1, result.size());
         assertEquals("Lidl Discount", result.get(0).storeName());
@@ -117,7 +121,7 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Mic magazin", 44.457, 26.074, "osm:node:42")));
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk", "bread"), null, null);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk", "bread"), List.of(), null, null);
 
         assertFalse(result.isEmpty());
         assertTrue(result.stream().noneMatch(s -> "retailer_catalog".equals(s.source())));
@@ -128,19 +132,16 @@ class ShopFinderServiceTest {
     void findShops_shouldReturnEmptyList_whenNothingIsFound() {
         when(webSearchService.findShopLocations(types("milk"), null, null)).thenReturn(Collections.emptyList());
 
-        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), null, null);
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), null, null);
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
     }
 
     @Test
-    void findShops_shouldReturnEmptyList_whenProductsAreNullOrEmpty() {
-        List<ShopResponseDto> resultForNull = shopFinderService.findShops(null, null, null);
-        List<ShopResponseDto> resultForEmpty = shopFinderService.findShops(Collections.emptyList(), null, null);
+    void findShops_shouldReturnEmptyList_whenThereAreNoProductsAndNoChains() {
+        List<ShopResponseDto> resultForEmpty = shopFinderService.findShops(Collections.emptyList(), List.of(), null, null);
 
-        assertNotNull(resultForNull);
-        assertTrue(resultForNull.isEmpty(), "Should return an empty list for a null product input");
         assertNotNull(resultForEmpty);
         assertTrue(resultForEmpty.isEmpty(), "Should return an empty list for an empty product input");
         verify(webSearchService, never()).findShopLocations(any(), any(), any());
@@ -155,12 +156,44 @@ class ShopFinderServiceTest {
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
 
         List<ShopResponseDto> result =
-                shopFinderService.findShops(List.of("milk", "nails", "bread", "milk"), 44.456, 26.073);
+                shopFinderService.findShops(List.of("milk", "nails", "bread", "milk"), List.of(), 44.456, 26.073);
 
         assertEquals(List.of("milk", "nails", "bread"), shopNamed(result, "Lidl Discount").products());
         verify(webSearchService, times(1)).findShopLocations(types("milk"), 44.456, 26.073);
         verify(webSearchService, times(1)).findShopLocations(types("nails"), 44.456, 26.073);
         verifyNoMoreInteractions(webSearchService);
+    }
+
+    @Test
+    void chainShopsAreMergedWithTheShopsFoundByCategory() {
+        when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
+                new DiscoveredShop("Lidl", 44.45, 26.05, "osm:way:1"),
+                new DiscoveredShop("Penny", 44.46, 26.06, "osm:way:2")));
+        when(storeChainService.findShops(List.of("lidl"), 44.456, 26.073)).thenReturn(List.of(
+                new ChainShop("lidl", new DiscoveredShop("Lidl", 44.45, 26.05, "osm:way:1")),
+                new ChainShop("lidl", new DiscoveredShop("Lidl Nord", 44.47, 26.07, "osm:way:3"))));
+
+        List<ShopResponseDto> result =
+                shopFinderService.findShops(List.of("milk"), List.of("lidl"), 44.456, 26.073);
+
+        assertEquals(3, result.size());
+        assertEquals("lidl", shopNamed(result, "Lidl").chainId());
+        assertEquals(List.of("milk"), shopNamed(result, "Lidl").products());
+        assertEquals("CATEGORY_MATCH", shopNamed(result, "Lidl").matchConfidence());
+        assertNull(shopNamed(result, "Penny").chainId());
+        assertEquals("lidl", shopNamed(result, "Lidl Nord").chainId());
+        assertEquals(List.of(), shopNamed(result, "Lidl Nord").products());
+        assertEquals("CHAIN_MATCH", shopNamed(result, "Lidl Nord").matchConfidence());
+    }
+
+    @Test
+    void chainsCanBeSearchedWithoutProducts() {
+        when(storeChainService.findShops(List.of("lidl"), 44.456, 26.073)).thenReturn(List.of(
+                new ChainShop("lidl", new DiscoveredShop("Lidl", 44.45, 26.05, "osm:way:1"))));
+
+        assertEquals(1, shopFinderService.findShops(List.of(), List.of("lidl"), 44.456, 26.073).size());
+
+        verifyNoInteractions(webSearchService);
     }
 
     private static ShopTypes types(String name) {

@@ -23,6 +23,7 @@ public class ShoppingListServiceImp implements ShoppingListService {
     private final UserRepository userRepository;
     private final ProductLimitService productLimitService;
     private final TargetShopFinder targetShopFinder;
+    private final StoreChainService storeChainService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
@@ -30,12 +31,14 @@ public class ShoppingListServiceImp implements ShoppingListService {
                                   UserRepository userRepository,
                                   ProductLimitService productLimitService,
                                   TargetShopFinder targetShopFinder,
+                                  StoreChainService storeChainService,
                                   TransactionTemplate transactionTemplate,
                                   Clock clock) {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
         this.productLimitService = productLimitService;
         this.targetShopFinder = targetShopFinder;
+        this.storeChainService = storeChainService;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
@@ -105,6 +108,27 @@ public class ShoppingListServiceImp implements ShoppingListService {
         lockList(userId);
         ShoppingListItem item = findItem(userId, itemId);
         item.setTargetShop(null);
+        return ShoppingListItemDto.from(itemRepository.save(item));
+    }
+
+    @Override
+    @Transactional
+    public ShoppingListItemDto setTargetChain(long userId, long itemId, String chainId) {
+        if (chainId == null || chainId.isBlank()) {
+            throw new ApiException(ErrorCode.MALFORMED_REQUEST);
+        }
+        lockList(userId);
+        ShoppingListItem item = findItem(userId, itemId);
+        item.setTargetChain(storeChainService.getChain(chainId));
+        return ShoppingListItemDto.from(itemRepository.save(item));
+    }
+
+    @Override
+    @Transactional
+    public ShoppingListItemDto clearTargetChain(long userId, long itemId) {
+        lockList(userId);
+        ShoppingListItem item = findItem(userId, itemId);
+        item.setTargetChain(null);
         return ShoppingListItemDto.from(itemRepository.save(item));
     }
 

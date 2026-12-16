@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,22 +20,28 @@ import java.util.concurrent.ExecutorService;
 public class ShopFinderServiceImp implements ShopFinderService {
     private static final Logger logger = LoggerFactory.getLogger(ShopFinderServiceImp.class);
 
+    private static final String CHAIN_MATCH = "CHAIN_MATCH";
+
     private final WebSearchService webSearchService;
     private final ProductCategoryService productCategoryService;
+    private final StoreChainService storeChainService;
     private final ExecutorService scrapingExecutor;
 
     public ShopFinderServiceImp(WebSearchService webSearchService,
                                 ProductCategoryService productCategoryService,
+                                StoreChainService storeChainService,
                                 @Qualifier("scrapingExecutor") ExecutorService scrapingExecutor) {
         this.webSearchService = webSearchService;
         this.productCategoryService = productCategoryService;
+        this.storeChainService = storeChainService;
         this.scrapingExecutor = scrapingExecutor;
     }
 
     @Override
-    public List<ShopResponseDto> findShops(List<String> products, Double latitude, Double longitude) {
-        if (products == null || products.isEmpty()) {
-            logger.warn("findShops called with a null or empty list");
+    public List<ShopResponseDto> findShops(
+            List<String> products, List<String> chainIds, Double latitude, Double longitude) {
+        if (products.isEmpty() && chainIds.isEmpty()) {
+            logger.warn("findShops called without products and chains");
             return Collections.emptyList();
         }
 
@@ -46,6 +53,11 @@ public class ShopFinderServiceImp implements ShopFinderService {
             searches.computeIfAbsent(shopTypes, types -> CompletableFuture.supplyAsync(
                     () -> webSearchService.findShopLocations(types, latitude, longitude), scrapingExecutor));
         }
+
+        CompletableFuture<List<ChainShop>> chainSearch = chainIds.isEmpty()
+                ? CompletableFuture.completedFuture(List.of())
+                : CompletableFuture.supplyAsync(
+                        () -> storeChainService.findShops(chainIds, latitude, longitude), scrapingExecutor);
 
         // Group discoveries by shop identity (Places place_id / OSM id, across all products) --
         // NOT by name, since chains like Mega Image/Carrefour Express/Froo reuse the exact same
@@ -62,6 +74,14 @@ public class ShopFinderServiceImp implements ShopFinderService {
             }
         }
 
+        Map<String, String> chainIdByShopKey = new HashMap<>();
+        for (ChainShop chainShop : chainSearch.join()) {
+            String key = chainShop.shop().identityKey();
+            chainIdByShopKey.put(key, chainShop.chainId());
+            shopKeyToProducts.computeIfAbsent(key, k -> new ArrayList<>());
+            shopByKey.putIfAbsent(key, chainShop.shop());
+        }
+
         List<ShopResponseDto> shops = new ArrayList<>();
         for (Map.Entry<String, List<String>> entry : shopKeyToProducts.entrySet()) {
             DiscoveredShop shop = shopByKey.get(entry.getKey());
@@ -70,7 +90,8 @@ public class ShopFinderServiceImp implements ShopFinderService {
                 continue;
             }
             shops.add(new ShopResponseDto(shop.name(), shop.latitude(), shop.longitude(), entry.getValue(),
-                    shop.source(), shop.matchConfidence(), shop.shopId()));
+                    shop.source(), entry.getValue().isEmpty() ? CHAIN_MATCH : shop.matchConfidence(),
+                    shop.shopId(), chainIdByShopKey.get(entry.getKey())));
         }
         logger.info("Returning {} shops out of {} candidates: {}",
                 shops.size(), shopKeyToProducts.size(), shops.stream().map(ShopResponseDto::storeName).toList());

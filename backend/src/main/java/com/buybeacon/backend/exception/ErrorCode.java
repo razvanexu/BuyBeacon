@@ -22,6 +22,7 @@ public enum ErrorCode {
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
     SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no shop with this ID."),
+    CHAIN_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no store chain with this ID."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
     MAPPING_NOT_FOUND(HttpStatus.NOT_FOUND, "The category has no mapping of its own."),
     PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),

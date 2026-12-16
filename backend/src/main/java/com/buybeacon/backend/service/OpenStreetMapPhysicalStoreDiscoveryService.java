@@ -57,6 +57,11 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
 
     @Override
     public List<PhysicalStoreCandidate> findNearby(List<String> osmTags, double latitude, double longitude) {
+        return findAllNearby(osmTags, latitude, longitude).stream().limit(maxResults).toList();
+    }
+
+    @Override
+    public List<PhysicalStoreCandidate> findAllNearby(List<String> osmTags, double latitude, double longitude) {
         if (!enabled || osmTags.isEmpty() || !validCoordinates(latitude, longitude)) {
             return List.of();
         }
@@ -67,7 +72,6 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                         latitude, longitude, store.latitude(), store.longitude()) <= radiusMeters)
                 .sorted(Comparator.comparingDouble(store -> distanceMeters(
                         latitude, longitude, store.latitude(), store.longitude())))
-                .limit(maxResults)
                 .toList();
     }
 

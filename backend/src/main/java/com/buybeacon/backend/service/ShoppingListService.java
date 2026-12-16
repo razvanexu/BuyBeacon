@@ -16,5 +16,9 @@ public interface ShoppingListService {
 
     ShoppingListItemDto clearTargetShop(long userId, long itemId);
 
+    ShoppingListItemDto setTargetChain(long userId, long itemId, String chainId);
+
+    ShoppingListItemDto clearTargetChain(long userId, long itemId);
+
     void deleteItem(long userId, long itemId);
 }

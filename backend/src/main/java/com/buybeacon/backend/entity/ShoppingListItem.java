@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
@@ -35,6 +37,10 @@ public class ShoppingListItem {
 
     @Embedded
     private TargetShop targetShop;
+
+    @ManyToOne
+    @JoinColumn(name = "target_chain_id")
+    private StoreChain targetChain;
 
     protected ShoppingListItem() {
     }
@@ -85,5 +91,19 @@ public class ShoppingListItem {
 
     public void setTargetShop(TargetShop targetShop) {
         this.targetShop = targetShop;
+        if (targetShop != null) {
+            this.targetChain = null;
+        }
+    }
+
+    public StoreChain getTargetChain() {
+        return targetChain;
+    }
+
+    public void setTargetChain(StoreChain targetChain) {
+        this.targetChain = targetChain;
+        if (targetChain != null) {
+            this.targetShop = null;
+        }
     }
 }
