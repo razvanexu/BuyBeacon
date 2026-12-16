@@ -21,6 +21,10 @@ public record DiscoveredShop(String name, Double latitude, Double longitude, Str
                 "CATEGORY_MATCH");
     }
 
+    public String openStreetMapId() {
+        return placeId != null && placeId.startsWith("osm:") ? placeId : null;
+    }
+
     public boolean hasCoordinates() {
         return latitude != null && longitude != null;
     }

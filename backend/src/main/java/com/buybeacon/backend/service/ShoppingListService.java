@@ -12,5 +12,9 @@ public interface ShoppingListService {
 
     ShoppingListItemDto updateItem(long userId, long itemId, String name, Boolean resolved);
 
+    ShoppingListItemDto setTargetShop(long userId, long itemId, String shopId);
+
+    ShoppingListItemDto clearTargetShop(long userId, long itemId);
+
     void deleteItem(long userId, long itemId);
 }

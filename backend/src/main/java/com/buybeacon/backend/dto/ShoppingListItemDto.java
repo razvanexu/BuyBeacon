@@ -11,9 +11,12 @@ public record ShoppingListItemDto(
         String name,
         @Schema(description = "Whether the product was bought")
         boolean resolved,
-        Instant createdAt) {
+        Instant createdAt,
+        @Schema(description = "The only shop the user wants for this product, null if any shop will do")
+        TargetShopDto targetShop) {
 
     public static ShoppingListItemDto from(ShoppingListItem item) {
-        return new ShoppingListItemDto(item.getId(), item.getName(), item.isResolved(), item.getCreatedAt());
+        return new ShoppingListItemDto(item.getId(), item.getName(), item.isResolved(), item.getCreatedAt(),
+                TargetShopDto.from(item.getTargetShop()));
     }
 }

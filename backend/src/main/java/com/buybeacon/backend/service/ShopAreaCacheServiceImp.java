@@ -5,6 +5,7 @@ import com.buybeacon.backend.entity.ShopArea;
 import com.buybeacon.backend.model.MapCell;
 import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.repository.ShopAreaRepository;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,16 +50,24 @@ public class ShopAreaCacheServiceImp implements ShopAreaCacheService {
         shopAreaRepository.save(area);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PhysicalStoreCandidate> findShop(String sourceId) {
+        return shopAreaRepository.findShops(sourceId, Limit.of(1)).stream().map(this::toStore).findFirst();
+    }
+
     private boolean isFresh(ShopArea area, int radiusMeters) {
         return area.getRadiusMeters() == radiusMeters
                 && area.getFetchedAt().plus(Duration.ofDays(cacheDays())).isAfter(Instant.now());
     }
 
     private List<PhysicalStoreCandidate> toStores(ShopArea area) {
-        return area.getShops().stream()
-                .map(shop -> new PhysicalStoreCandidate(shop.getSourceId(), shop.getName(),
-                        shop.getLatitude(), shop.getLongitude(), shop.getStoreType(), SOURCE))
-                .toList();
+        return area.getShops().stream().map(this::toStore).toList();
+    }
+
+    private PhysicalStoreCandidate toStore(CachedShop shop) {
+        return new PhysicalStoreCandidate(shop.getSourceId(), shop.getName(),
+                shop.getLatitude(), shop.getLongitude(), shop.getStoreType(), SOURCE);
     }
 
     private CachedShop toCachedShop(PhysicalStoreCandidate store) {

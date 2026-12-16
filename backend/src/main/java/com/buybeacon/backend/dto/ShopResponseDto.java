@@ -13,9 +13,12 @@ public record ShopResponseDto(
         @Schema(description = "Discovery source: google_places or openstreetmap")
         String source,
         @Schema(description = "Evidence level; currently always CATEGORY_MATCH")
-        String matchConfidence
+        String matchConfidence,
+        @Schema(description = "OpenStreetMap id, can be chosen as target shop; null for Google Places",
+                example = "osm:node:123456")
+        String shopId
 ) {
     public ShopResponseDto(String storeName, double latitude, double longitude, List<String> products) {
-        this(storeName, latitude, longitude, products, "unknown", "CATEGORY_MATCH");
+        this(storeName, latitude, longitude, products, "unknown", "CATEGORY_MATCH", null);
     }
 }

@@ -10,4 +10,6 @@ public interface ShopAreaCacheService {
     Optional<CachedArea> find(MapCell cell, String osmTags, int radiusMeters);
 
     void save(MapCell cell, String osmTags, int radiusMeters, List<PhysicalStoreCandidate> stores);
+
+    Optional<PhysicalStoreCandidate> findShop(String sourceId);
 }
