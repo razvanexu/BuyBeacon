@@ -88,6 +88,18 @@ class TaxonomyMigrationIntegrationTest {
     }
 
     @Test
+    void foodIsNotSearchedInGeneralStores() {
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT category_id FROM category_mappings
+                WHERE (category_id = 'fb' OR category_id LIKE 'fb-%') AND osm_tags LIKE '%shop=general%'
+                """, String.class)).isEmpty();
+        assertThat(osmTags("fb")).isEqualTo("shop=supermarket,shop=convenience,shop=grocery");
+        assertThat(osmTags("fb-2-1"))
+                .isEqualTo("shop=bakery,shop=pastry,shop=supermarket,shop=convenience,shop=grocery");
+        assertThat(osmTags("na")).isEqualTo("shop=general,shop=department_store,shop=variety_store");
+    }
+
+    @Test
     void servicesSoftwareAndAddOnsAreNotSearched() {
         assertThat(jdbcTemplate.queryForList(
                 "SELECT category_id FROM category_mappings WHERE NOT searchable", String.class))
