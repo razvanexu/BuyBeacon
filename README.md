@@ -33,12 +33,13 @@ This monorepo has two halves:
    stored in a small shared product → category dictionary on the backend.
 2. The app sends the product list plus its current location to
    `POST /api/shops/find`.
-3. For each product, the backend combines several sources:
-   - **Google Places API (New)**: Nearby Search with all the place types of the
-     category in one request, plus Text Search for categories that have a keyword.
-   - **OpenStreetMap (Overpass)** for small neighbourhood shops Places often
-     misses. It's optional: if Overpass is unavailable, the search continues
-     with Places alone.
+3. The backend groups the products by the types of shops that sell them and
+   searches once per group:
+   - **OpenStreetMap (Overpass)** is the main source. Results are saved per area
+     in the database and reused for 7 days.
+   - **Google Places API (New)** is called only when OpenStreetMap has fewer than
+     5 matching shops within 1 km, up to a daily cap. If Overpass is unavailable,
+     the same rule applies.
 4. Results are deduplicated per physical branch (Google `place_id`, or name +
    ≤75 m across sources) and returned with each shop's `source`
    (`google_places` or `openstreetmap`) and `matchConfidence` (currently

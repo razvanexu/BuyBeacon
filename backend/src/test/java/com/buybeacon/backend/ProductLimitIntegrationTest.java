@@ -1,5 +1,8 @@
 package com.buybeacon.backend;
 
+import com.buybeacon.backend.model.ShopTypes;
+import com.buybeacon.backend.service.ProductCategoryService;
+import org.junit.jupiter.api.BeforeEach;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.entity.AppSetting;
 import com.buybeacon.backend.entity.User;
@@ -30,6 +33,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,6 +66,14 @@ class ProductLimitIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private ProductCategoryService productCategoryService;
+
+    @BeforeEach
+    void everyProductHasItsOwnShopTypes() {
+        when(productCategoryService.findShopTypes(anyString()))
+                .thenAnswer(invocation -> types(invocation.getArgument(0)));
+    }
 
     @Test
     void guestCanSearchForThreeProducts() throws Exception {
@@ -164,5 +177,9 @@ class ProductLimitIntegrationTest {
 
     private MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder request, String token) {
         return token == null ? request : request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+    }
+
+    private static ShopTypes types(String name) {
+        return new ShopTypes(true, List.of("shop=" + name), List.of(), List.of());
     }
 }

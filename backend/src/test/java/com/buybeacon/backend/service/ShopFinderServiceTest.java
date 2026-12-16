@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.model.ShopTypes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,9 @@ class ShopFinderServiceTest {
     @Mock
     private WebSearchService webSearchService;
 
+    @Mock
+    private ProductCategoryService productCategoryService;
+
     private ExecutorService executorService;
     private ShopFinderServiceImp shopFinderService;
 
@@ -32,7 +36,9 @@ class ShopFinderServiceTest {
         // Single-threaded executor keeps test execution deterministic while still exercising
         // the same CompletableFuture-based code path used in production.
         executorService = Executors.newSingleThreadExecutor();
-        shopFinderService = new ShopFinderServiceImp(webSearchService, executorService);
+        shopFinderService = new ShopFinderServiceImp(webSearchService, productCategoryService, executorService);
+        lenient().when(productCategoryService.findShopTypes(anyString()))
+                .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
 
     @AfterEach
@@ -42,7 +48,7 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldReturnDiscoveredShopsWithTheirCoordinatesAndEvidence() {
-        when(webSearchService.findShopLocations("milk", 44.456, 26.073)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Mic magazin", 44.457, 26.074, "osm:node:42")
         ));
@@ -64,10 +70,10 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldMergeTheSameShopAcrossProducts() {
-        when(webSearchService.findShopLocations("milk", null, null)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("milk"), null, null)).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Mega Image Unirii", 44.42, 26.11, "place2")));
-        when(webSearchService.findShopLocations("bread", null, null)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("bread"), null, null)).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
 
@@ -82,7 +88,7 @@ class ShopFinderServiceTest {
     @Test
     void findShops_shouldKeepSeparateBranchesThatShareADisplayName() {
         // Chains reuse the exact same name for many branches; identity is the place id, not the name.
-        when(webSearchService.findShopLocations("milk", null, null)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("milk"), null, null)).thenReturn(List.of(
                 new DiscoveredShop("Mega Image", 44.40, 26.10, "branchA"),
                 new DiscoveredShop("Mega Image", 44.41, 26.12, "branchB")));
 
@@ -95,7 +101,7 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldSkipCandidatesWithoutCoordinates() {
-        when(webSearchService.findShopLocations("milk", null, null)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("milk"), null, null)).thenReturn(List.of(
                 new DiscoveredShop("Nameless location", null, null, null),
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
 
@@ -107,7 +113,7 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldNeverReturnRetailerCatalogResults() {
-        when(webSearchService.findShopLocations(anyString(), any(), any())).thenReturn(List.of(
+        when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Vitan", 44.4, 26.1, "place1"),
                 new DiscoveredShop("Mic magazin", 44.457, 26.074, "osm:node:42")));
 
@@ -120,7 +126,7 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldReturnEmptyList_whenNothingIsFound() {
-        when(webSearchService.findShopLocations("milk", null, null)).thenReturn(Collections.emptyList());
+        when(webSearchService.findShopLocations(types("milk"), null, null)).thenReturn(Collections.emptyList());
 
         List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), null, null);
 
@@ -137,7 +143,28 @@ class ShopFinderServiceTest {
         assertTrue(resultForNull.isEmpty(), "Should return an empty list for a null product input");
         assertNotNull(resultForEmpty);
         assertTrue(resultForEmpty.isEmpty(), "Should return an empty list for an empty product input");
-        verify(webSearchService, never()).findShopLocations(anyString(), any(), any());
+        verify(webSearchService, never()).findShopLocations(any(), any(), any());
+    }
+
+    @Test
+    void findShops_shouldSearchOnceForProductsWithTheSameShopTypes() {
+        when(productCategoryService.findShopTypes("bread")).thenReturn(types("milk"));
+        when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
+                new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
+        when(webSearchService.findShopLocations(types("nails"), 44.456, 26.073)).thenReturn(List.of(
+                new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
+
+        List<ShopResponseDto> result =
+                shopFinderService.findShops(List.of("milk", "nails", "bread", "milk"), 44.456, 26.073);
+
+        assertEquals(List.of("milk", "nails", "bread"), shopNamed(result, "Lidl Discount").products());
+        verify(webSearchService, times(1)).findShopLocations(types("milk"), 44.456, 26.073);
+        verify(webSearchService, times(1)).findShopLocations(types("nails"), 44.456, 26.073);
+        verifyNoMoreInteractions(webSearchService);
+    }
+
+    private static ShopTypes types(String name) {
+        return new ShopTypes(true, List.of("shop=" + name), List.of(), List.of());
     }
 
     private static ShopResponseDto shopNamed(List<ShopResponseDto> shops, String name) {

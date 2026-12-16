@@ -1,13 +1,9 @@
 package com.buybeacon.backend.service;
 
-import com.buybeacon.backend.entity.AppSetting;
 import com.buybeacon.backend.entity.CachedShop;
 import com.buybeacon.backend.entity.ShopArea;
 import com.buybeacon.backend.model.MapCell;
-import com.buybeacon.backend.repository.AppSettingRepository;
 import com.buybeacon.backend.repository.ShopAreaRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +20,13 @@ public class ShopAreaCacheServiceImp implements ShopAreaCacheService {
     static final int RETENTION_DAYS = 30;
 
     private static final String SOURCE = "openstreetmap";
-    private static final Logger logger = LoggerFactory.getLogger(ShopAreaCacheServiceImp.class);
 
     private final ShopAreaRepository shopAreaRepository;
-    private final AppSettingRepository appSettingRepository;
+    private final AppSettingsService appSettingsService;
 
-    public ShopAreaCacheServiceImp(ShopAreaRepository shopAreaRepository, AppSettingRepository appSettingRepository) {
+    public ShopAreaCacheServiceImp(ShopAreaRepository shopAreaRepository, AppSettingsService appSettingsService) {
         this.shopAreaRepository = shopAreaRepository;
-        this.appSettingRepository = appSettingRepository;
+        this.appSettingsService = appSettingsService;
     }
 
     @Override
@@ -73,16 +68,6 @@ public class ShopAreaCacheServiceImp implements ShopAreaCacheService {
     }
 
     private int cacheDays() {
-        String value = appSettingRepository.findById(CACHE_DAYS_KEY).map(AppSetting::getSettingValue).orElse("");
-        try {
-            int days = Integer.parseInt(value.trim());
-            if (days > 0) {
-                return days;
-            }
-        } catch (NumberFormatException e) {
-            logger.debug("Setting {} is not a number", CACHE_DAYS_KEY);
-        }
-        logger.warn("Setting {} is missing or invalid, using {}", CACHE_DAYS_KEY, DEFAULT_CACHE_DAYS);
-        return DEFAULT_CACHE_DAYS;
+        return appSettingsService.positiveNumber(CACHE_DAYS_KEY, DEFAULT_CACHE_DAYS);
     }
 }

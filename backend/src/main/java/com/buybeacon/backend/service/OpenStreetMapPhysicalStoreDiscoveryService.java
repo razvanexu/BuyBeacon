@@ -47,7 +47,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
             ShopAreaCacheService shopAreaCacheService,
             @Value("${openstreetmap.overpass.enabled:true}") boolean enabled,
             @Value("${openstreetmap.overpass.radius-meters:2000}") int radiusMeters,
-            @Value("${openstreetmap.overpass.max-results:20}") int maxResults) {
+            @Value("${openstreetmap.overpass.max-results:40}") int maxResults) {
         this.overpassClient = overpassClient;
         this.shopAreaCacheService = shopAreaCacheService;
         this.enabled = enabled;

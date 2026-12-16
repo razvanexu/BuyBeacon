@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.model.PlacesCategory;
+import com.buybeacon.backend.model.ShopTypes;
 
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,8 @@ public interface ProductCategoryService {
      * @return the taxonomy category id for this product, if it has any submissions.
      */
     Optional<String> findTaxonomyId(String product);
+
+    ShopTypes findShopTypes(String product);
 
     /**
      * Records a category submission for a product.

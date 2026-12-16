@@ -40,7 +40,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2", "3", "4", "5", "6", "7");
+                .contains("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -58,6 +58,13 @@ class SchemaMigrationIntegrationTest {
     @Test
     void shopsFromOpenStreetMapAreKeptForSevenDaysByDefault() {
         assertThat(setting("osm.cache-days")).isEqualTo("7");
+    }
+
+    @Test
+    void placesIsALimitedFallbackByDefault() {
+        assertThat(setting("places.enabled")).isEqualTo("true");
+        assertThat(setting("places.min-osm-shops")).isEqualTo("5");
+        assertThat(setting("places.daily-cap")).isEqualTo("150");
     }
 
     @Test
