@@ -311,11 +311,12 @@ class GeofenceService extends ChangeNotifier {
   /// False when this exact fix already counted towards a confirmation for
   /// [identifier] -- the same fix is re-checked right after [addGeofences],
   /// and Tracelet re-emits the last position as a new record (new timestamp,
-  /// identical coordinates and accuracy) e.g. after getCurrentLocation(),
-  /// which used to let a single fix count as both confirmations. Compared by
-  /// position + accuracy, since a genuinely new fix is never bit-identical.
+  /// identical coordinates, sometimes another accuracy) e.g. after
+  /// getCurrentLocation(), which used to let a single fix count as both
+  /// confirmations. Compared by position only, since a genuinely new fix is
+  /// never bit-identical.
   bool _isNewFix(String identifier, AppLocation location) {
-    final signature = '${location.latitude},${location.longitude},${location.accuracy}';
+    final signature = '${location.latitude},${location.longitude}';
     if (_lastCountedFix[identifier] == signature) return false;
     _lastCountedFix[identifier] = signature;
     return true;
