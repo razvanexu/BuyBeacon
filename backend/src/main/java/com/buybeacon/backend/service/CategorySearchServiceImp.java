@@ -7,7 +7,6 @@ import com.buybeacon.backend.repository.CategoryMappingRepository;
 import com.buybeacon.backend.repository.TaxonomyCategoryRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -21,38 +20,37 @@ public class CategorySearchServiceImp implements CategorySearchService {
 
     private static final int MAX_SUGGESTIONS = 8;
     private static final int MAX_QUERY_WORDS = 6;
-    private static final int MIN_STEM_WORD_LENGTH = 4;
-    private static final int MAX_ENDING_LENGTH = 3;
-    private static final int NO_MATCH = -1;
-    private static final int SAME_WORD = 0;
-    private static final int SAME_STEM = 1;
-    private static final int SAME_START = 2;
-    private static final Set<String> LINK_WORDS =
-            Set.of("a", "al", "ale", "cu", "de", "din", "in", "la", "pe", "pentru", "sau", "si");
-    private static final Set<String> LESS_LIKELY_ROOTS = Set.of("ap", "bi", "ma", "vp");
+    private static final double QUERY_WEIGHT = 0.6;
+    private static final double CATEGORY_WEIGHT = 0.2;
+    private static final double FIRST_WORD_WEIGHT = 0.2;
+    private static final double LESS_LIKELY_PENALTY = 0.1;
+    private static final double UNKNOWN_WORD_WEIGHT = 4.0;
+    private static final double MAIN_WORD_FACTOR = 1.5;
+    private static final double MIN_SCORE = 0.58;
+    private static final Set<String> LESS_LIKELY_ROOTS = Set.of("ap", "bi", "lb", "ma", "vp");
     private static final Comparator<Match> BEST_FIRST = Comparator
-            .comparing(Match::onlySameStart)
-            .thenComparing(Match::lessLikely)
-            .thenComparing(Match::hasOtherWords)
-            .thenComparing(Match::startsDifferently)
-            .thenComparing(Match::difference)
+            .comparingDouble(Match::score).reversed()
             .thenComparing(match -> match.category().level())
-            .thenComparing(match -> match.category().words().size())
+            .thenComparing(match -> match.category().name().length())
             .thenComparing(match -> match.category().id());
 
     private final TaxonomyCategoryRepository categoryRepository;
     private final CategoryMappingRepository mappingRepository;
+    private final CategorySynonyms synonyms;
     private volatile Map<String, Category> categories;
 
     public CategorySearchServiceImp(
-            TaxonomyCategoryRepository categoryRepository, CategoryMappingRepository mappingRepository) {
+            TaxonomyCategoryRepository categoryRepository, CategoryMappingRepository mappingRepository,
+            CategorySynonyms synonyms) {
         this.categoryRepository = categoryRepository;
         this.mappingRepository = mappingRepository;
+        this.synonyms = synonyms;
     }
 
     @Override
     public List<CategorySuggestionDto> search(String query) {
-        List<String> words = words(query).stream().distinct().limit(MAX_QUERY_WORDS).toList();
+        List<String> words = synonyms.apply(
+                ProductNames.words(query).stream().distinct().limit(MAX_QUERY_WORDS).toList());
         if (words.isEmpty()) {
             return List.of();
         }
@@ -60,62 +58,68 @@ public class CategorySearchServiceImp implements CategorySearchService {
         Map<String, Boolean> searchable = mappingRepository.findAll().stream()
                 .collect(Collectors.toMap(CategoryMapping::getCategoryId, CategoryMapping::isSearchable));
 
-        List<CategorySuggestionDto> suggestions = search(words, all, searchable);
-        return suggestions.isEmpty() && words.size() > 1
-                ? search(words.subList(0, 1), all, searchable)
-                : suggestions;
-    }
-
-    private List<CategorySuggestionDto> search(
-            List<String> words, Map<String, Category> all, Map<String, Boolean> searchable) {
-        List<Match> matches = new ArrayList<>();
-        for (Category category : all.values()) {
-            Match match = match(words, category);
-            if (match != null && isSearchable(category, all, searchable)) {
-                matches.add(match);
-            }
-        }
-        return matches.stream()
+        List<Candidate> candidates = all.values().stream()
+                .map(category -> compare(words, category))
+                .filter(candidate -> candidate.hasMatch() && isSearchable(candidate.category(), all, searchable))
+                .toList();
+        double[] weights = weights(words, candidates, all.size());
+        return candidates.stream()
+                .map(candidate -> new Match(
+                        candidate.category(),
+                        score(candidate, weights),
+                        isNamedBy(words.getFirst(), candidate.category())))
+                .filter(match -> match.namedByMainWord() || match.score() >= MIN_SCORE)
                 .sorted(BEST_FIRST)
                 .limit(MAX_SUGGESTIONS)
                 .map(match -> toSuggestion(match.category(), all))
                 .toList();
     }
 
-    private Match match(List<String> words, Category category) {
-        int worst = SAME_WORD;
-        for (String word : words) {
-            int best = NO_MATCH;
-            for (String categoryWord : category.words()) {
-                int difference = compare(word, categoryWord);
-                if (difference != NO_MATCH && (best == NO_MATCH || difference < best)) {
-                    best = difference;
-                }
-            }
-            if (best == NO_MATCH) {
-                return null;
-            }
-            worst = Math.max(worst, best);
-        }
-        return new Match(
-                category,
-                worst == SAME_START,
-                LESS_LIKELY_ROOTS.contains(category.id().split("-")[0]),
-                category.words().size() != words.size(),
-                compare(words.getFirst(), category.words().getFirst()) == NO_MATCH,
-                worst);
+    private boolean isNamedBy(String mainWord, Category category) {
+        return category.words().size() == 1
+                && WordMatch.between(mainWord, category.words().getFirst()).isSameProduct();
     }
 
-    private int compare(String word, String categoryWord) {
-        if (categoryWord.equals(word)) {
-            return SAME_WORD;
+    private Candidate compare(List<String> words, Category category) {
+        double[] queryQualities = new double[words.size()];
+        double[] categoryQualities = new double[category.words().size()];
+        for (int i = 0; i < queryQualities.length; i++) {
+            for (int j = 0; j < categoryQualities.length; j++) {
+                double quality = WordMatch.between(words.get(i), category.words().get(j)).quality();
+                queryQualities[i] = Math.max(queryQualities[i], quality);
+                categoryQualities[j] = Math.max(categoryQualities[j], quality);
+            }
         }
-        String stem = word.length() >= MIN_STEM_WORD_LENGTH ? word.substring(0, word.length() - 1) : word;
-        if (stem.length() >= MIN_STEM_WORD_LENGTH - 1 && categoryWord.startsWith(stem)
-                && categoryWord.length() - word.length() <= MAX_ENDING_LENGTH) {
-            return SAME_STEM;
+        return new Candidate(category, queryQualities, categoryQualities);
+    }
+
+    private double[] weights(List<String> words, List<Candidate> candidates, int categoryCount) {
+        double[] weights = new double[words.size()];
+        for (int i = 0; i < weights.length; i++) {
+            int index = i;
+            long matches = candidates.stream().filter(candidate -> candidate.queryQualities()[index] > 0).count();
+            if (matches > 0) {
+                weights[i] = Math.log(1.0 + (double) categoryCount / matches);
+            } else if (words.get(i).chars().noneMatch(Character::isDigit)) {
+                weights[i] = UNKNOWN_WORD_WEIGHT;
+            }
         }
-        return word.length() >= MIN_STEM_WORD_LENGTH - 1 && categoryWord.startsWith(word) ? SAME_START : NO_MATCH;
+        weights[0] *= MAIN_WORD_FACTOR;
+        return weights;
+    }
+
+    private double score(Candidate candidate, double[] weights) {
+        double matched = 0;
+        for (int i = 0; i < weights.length; i++) {
+            matched += weights[i] * candidate.queryQualities()[i];
+        }
+        double total = Arrays.stream(weights).sum();
+        double score = QUERY_WEIGHT * (total == 0 ? 0 : matched / total)
+                + CATEGORY_WEIGHT * Arrays.stream(candidate.categoryQualities()).average().orElse(0)
+                + FIRST_WORD_WEIGHT * candidate.categoryQualities()[0];
+        return LESS_LIKELY_ROOTS.contains(candidate.category().id().split("-")[0])
+                ? score - LESS_LIKELY_PENALTY
+                : score;
     }
 
     private boolean isSearchable(Category category, Map<String, Category> all, Map<String, Boolean> searchable) {
@@ -152,19 +156,19 @@ public class CategorySearchServiceImp implements CategorySearchService {
 
     private Category toCategory(TaxonomyCategory category) {
         return new Category(category.getId(), category.getParentId(), category.getLevel(),
-                category.getNameRo(), words(category.getNameRo()));
-    }
-
-    private List<String> words(String text) {
-        return Arrays.stream(ProductNames.normalize(text).split("[^\\p{L}\\p{N}]+"))
-                .filter(word -> !word.isEmpty() && !LINK_WORDS.contains(word))
-                .toList();
+                category.getNameRo(), ProductNames.words(category.getNameRo()).stream().distinct().toList());
     }
 
     private record Category(String id, String parentId, int level, String name, List<String> words) {
     }
 
-    private record Match(Category category, boolean onlySameStart, boolean lessLikely, boolean hasOtherWords,
-                         boolean startsDifferently, int difference) {
+    private record Candidate(Category category, double[] queryQualities, double[] categoryQualities) {
+
+        boolean hasMatch() {
+            return Arrays.stream(queryQualities).anyMatch(quality -> quality > 0);
+        }
+    }
+
+    private record Match(Category category, double score, boolean namedByMainWord) {
     }
 }
