@@ -78,9 +78,10 @@ void main() {
   testWidgets('without suggestions the main categories remain', (tester) async {
     when(provider.searchCategories(any)).thenAnswer((_) async => []);
 
-    await open(tester, 'paracetamol');
+    await open(tester, 'cabinet veterinar');
 
-    expect(find.text('Nicio sugestie pentru „paracetamol”.'), findsOneWidget);
+    expect(find.text('Nicio sugestie pentru „cabinet veterinar”.'), findsOneWidget);
+    expect(find.textContaining('produse din magazine, nu servicii'), findsOneWidget);
     expect(find.text('Alimentar'), findsOneWidget);
   });
 
