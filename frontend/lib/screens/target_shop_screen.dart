@@ -2,25 +2,31 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
+import 'package:buy_beacon/utils/product_count.dart';
+import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:diacritic/diacritic.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-typedef TargetShopChoice = ({String? shopId, String? chainId});
-
 class TargetShopScreen extends StatefulWidget {
-  final Product product;
+  final List<Product> products;
 
-  const TargetShopScreen({super.key, required this.product});
+  const TargetShopScreen({super.key, this.products = const []});
 
   @override
   State<TargetShopScreen> createState() => _TargetShopScreenState();
 }
 
 class _TargetShopScreenState extends State<TargetShopScreen> {
+  late final Set<StoreChoice> _currentChoices = widget.products.map(StoreChoice.of).toSet();
+  late final List<StoreChoice> _listedStores = groupByStore(
+    context.read<ProductProvider>().products,
+  ).keys.where((store) => !store.isAnywhere).toList();
+
   List<NearbyShop> _shops = [];
   bool _isLoadingShops = true;
   Object? _shopsError;
@@ -44,7 +50,10 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
       _shopsError = null;
     });
     try {
-      final shops = await context.read<ShoppingOrchestrator>().findShopsFor(widget.product);
+      final orchestrator = context.read<ShoppingOrchestrator>();
+      final shops = widget.products.length == 1
+          ? await orchestrator.findShopsFor(widget.products.single)
+          : await orchestrator.knownShops();
       if (!mounted) return;
       setState(() {
         _shops = shops.where((nearby) => nearby.shop.shopId != null).toList();
@@ -85,12 +94,26 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
   @override
   Widget build(BuildContext context) {
     final isLoading = _isLoadingShops || _isLoadingChains;
-    final shops = _shops.where((nearby) => _matches(nearby.shop.name)).toList();
-    final chains = _chains.where((chain) => _matches(chain.name)).toList();
-    final nothingMatches = _query.isNotEmpty && !isLoading && shops.isEmpty && chains.isEmpty;
+    final listed = _listedStores.where((store) => _matches(store.label)).toList();
+    final shops = [
+      for (final (:shop, :distance) in _shops)
+        if (_matches(shop.name))
+          if (StoreChoice.shop(shop.shopId!, shop.name) case final store
+              when !_listedStores.contains(store))
+            (store: store, distance: distance),
+    ];
+    final chains = [
+      for (final chain in _chains)
+        if (_matches(chain.name))
+          if (StoreChoice.chain(chain.id, chain.name) case final store
+              when !_listedStores.contains(store))
+            store,
+    ];
+    final nothingMatches =
+        _query.isNotEmpty && !isLoading && listed.isEmpty && shops.isEmpty && chains.isEmpty;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Magazin pentru ${widget.product.name}'),
+        title: Text(_title()),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4.0),
           child: isLoading ? const LinearProgressIndicator() : const SizedBox(height: 4.0),
@@ -112,21 +135,28 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
           Expanded(
             child: ListView(
               children: [
-                if (_query.isEmpty) ..._buildCurrentChoice(),
+                if (_query.isEmpty && widget.products.isNotEmpty)
+                  _buildOption(
+                    const StoreChoice.anywhere(),
+                    title: 'Orice magazin',
+                    subtitle: 'Te anunțăm lângă cel mai apropiat magazin potrivit',
+                  ),
+                for (final store in listed) _buildOption(store, subtitle: _listedSubtitle(store)),
                 if (nothingMatches)
                   const ListTile(title: Text('Nu am găsit niciun lanț sau magazin cu acest nume.')),
                 if (_shopsError case final error?)
                   _buildError(error, _loadShops)
-                else if (!_isLoadingShops && _shops.isEmpty && _query.isEmpty)
-                  const ListTile(title: Text('Nu am găsit magazine apropiate pentru acest produs.')),
+                else if (!_isLoadingShops &&
+                    _shops.isEmpty &&
+                    _query.isEmpty &&
+                    widget.products.length == 1)
+                  const ListTile(
+                    title: Text('Nu am găsit magazine apropiate pentru acest produs.'),
+                  ),
                 if (shops.isNotEmpty) ...[
                   _buildHeader('Magazine apropiate'),
-                  for (final nearby in shops)
-                    _buildOption(
-                      title: nearby.shop.name,
-                      subtitle: _distance(nearby.distance),
-                      shopId: nearby.shop.shopId,
-                    ),
+                  for (final (:store, :distance) in shops)
+                    _buildOption(store, subtitle: _distance(distance)),
                   Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: Text(_sources(), style: const TextStyle(fontSize: 12)),
@@ -135,8 +165,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                 if (_chainsError case final error?) _buildError(error, _loadChains),
                 if (chains.isNotEmpty) ...[
                   _buildHeader('Lanțuri'),
-                  for (final chain in chains)
-                    _buildOption(title: 'Orice ${chain.name}', chainId: chain.id),
+                  for (final store in chains) _buildOption(store),
                 ],
               ],
             ),
@@ -146,25 +175,20 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
     );
   }
 
-  List<Widget> _buildCurrentChoice() {
-    final shop = widget.product.targetShop;
-    final chain = widget.product.targetChain;
-    final shopIsListed = _shops.any((nearby) => nearby.shop.shopId == shop?.shopId);
-    return [
-      _buildOption(
-        title: 'Orice magazin',
-        subtitle: 'Te anunțăm lângă cel mai apropiat magazin potrivit',
-      ),
-      if (shop != null && !shopIsListed)
-        _buildOption(title: shop.name, subtitle: 'Magazinul ales acum', shopId: shop.shopId),
-      if (chain != null)
-        _buildOption(
-          title: 'Orice ${chain.name}',
-          subtitle: 'Lanțul ales acum',
-          chainId: chain.id,
-        ),
-    ];
+  String _title() {
+    final products = widget.products;
+    if (products.isEmpty) return 'Alege magazinul';
+    if (products.length == 1) return 'Magazin pentru ${products.single.name}';
+    return 'Magazin pentru ${productCount(products.length)}';
   }
+
+  String _listedSubtitle(StoreChoice store) {
+    if (!_isCurrent(store)) return 'Din lista ta';
+    return store.isChain ? 'Lanțul ales acum' : 'Magazinul ales acum';
+  }
+
+  bool _isCurrent(StoreChoice store) =>
+      _currentChoices.length == 1 && _currentChoices.single == store;
 
   Widget _buildHeader(String title) {
     return Padding(
@@ -181,24 +205,14 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
     );
   }
 
-  Widget _buildOption({
-    required String title,
-    String? subtitle,
-    String? shopId,
-    String? chainId,
-  }) {
-    final product = widget.product;
-    final isSelected =
-        product.targetShop?.shopId == shopId && product.targetChain?.id == chainId;
+  Widget _buildOption(StoreChoice store, {String? title, String? subtitle}) {
+    final isCurrent = _isCurrent(store);
     return ListTile(
-      leading: Icon(isSelected ? Icons.radio_button_checked : Icons.radio_button_off),
-      title: Text(title),
+      leading: Icon(isCurrent ? Icons.radio_button_checked : Icons.radio_button_off),
+      title: Text(title ?? store.label),
       subtitle: subtitle == null ? null : Text(subtitle),
-      selected: isSelected,
-      onTap: () => Navigator.pop<TargetShopChoice>(
-        context,
-        isSelected ? null : (shopId: shopId, chainId: chainId),
-      ),
+      selected: isCurrent,
+      onTap: () => Navigator.pop<StoreChoice>(context, isCurrent ? null : store),
     );
   }
 

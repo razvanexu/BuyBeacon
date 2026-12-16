@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/store_chain.dart';
+import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
@@ -11,6 +12,7 @@ import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/auth_api_service.dart';
 import 'package:buy_beacon/services/database_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -92,6 +94,7 @@ class FakeServerList extends AccountListApiService {
   Future<Product> setTargetChain(String token, int id, String? chainId) async {
     _check();
     final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) throw ApiException('x', statusCode: 404, code: ApiException.productNotFound);
     final chain = chainId == null ? null : StoreChain(id: chainId, name: 'Lidl');
     return items[index] = Product(id: id, name: items[index].name, targetChain: chain);
   }
@@ -243,6 +246,8 @@ void main() {
   });
 
   group('choosing a shop', () {
+    const mega = StoreChoice.shop('osm:node:1', 'Mega Image');
+    const lidl = StoreChoice.chain('lidl', 'Lidl');
     late int milk;
 
     setUp(() async {
@@ -253,27 +258,98 @@ void main() {
     });
 
     test('is saved and searches again', () async {
-      await provider.setTargetShop(milk, 'osm:node:1');
+      await provider.moveProducts([provider.products.single], mega);
 
       expect(provider.products.single.targetShop?.shopId, 'osm:node:1');
       expect(searches, 1);
 
-      await provider.setTargetShop(milk, null);
+      await provider.moveProducts(
+        [provider.products.single],
+        const StoreChoice.anywhere(),
+      );
 
       expect(provider.products.single.targetShop, isNull);
       expect(searches, 2);
     });
 
     test('or a chain is saved and searches again', () async {
-      await provider.setTargetChain(milk, 'lidl');
+      await provider.moveProducts([provider.products.single], lidl);
 
       expect(provider.products.single.targetChain?.name, 'Lidl');
       expect(searches, 1);
 
-      await provider.setTargetChain(milk, null);
+      await provider.moveProducts(
+        [provider.products.single],
+        const StoreChoice.anywhere(),
+      );
 
       expect(provider.products.single.targetChain, isNull);
       expect(searches, 2);
+    });
+
+    test('a product added to a store goes straight there, with one search', () async {
+      await provider.addProduct('unt', store: lidl);
+
+      expect(provider.products.last.targetChain?.id, 'lidl');
+      expect(searches, 1);
+    });
+
+    test('a product added without reaching its store stays in the list', () async {
+      server.offlineAfter = 1;
+
+      await expectLater(
+        provider.addProduct('unt', store: lidl),
+        throwsA(isA<ProductAddedWithoutStoreException>()),
+      );
+
+      expect(shown(), ['lapte', 'unt']);
+      expect(provider.products.last.targetChain, isNull);
+    });
+
+    test('many products are moved together, with one search', () async {
+      await provider.addProduct('unt', store: lidl);
+      searches = 0;
+
+      await provider.moveProducts(provider.products.toList(), mega);
+
+      expect(provider.products.map((product) => product.targetShop?.shopId), everyElement(mega.shopId));
+      expect(provider.products.map((product) => product.targetChain), everyElement(isNull));
+      expect(searches, 1);
+    });
+
+    test('products with a shop and with a chain can both be moved back', () async {
+      await provider.addProduct('unt', store: lidl);
+      await provider.moveProducts([provider.products.first], mega);
+
+      await provider.moveProducts(provider.products.toList(), const StoreChoice.anywhere());
+
+      expect(provider.products.map(StoreChoice.of).toSet(), {const StoreChoice.anywhere()});
+    });
+
+    test('an interrupted move shows what was moved', () async {
+      await provider.addProduct('unt');
+      server.offlineAfter = 1;
+
+      await expectLater(
+        provider.moveProducts(provider.products.toList(), lidl),
+        throwsA(
+          isA<ProductsPartlyMovedException>()
+              .having((e) => e.moved, 'moved', 1)
+              .having((e) => e.total, 'total', 2),
+        ),
+      );
+
+      expect(provider.products.map((product) => product.targetChain?.id), ['lidl', null]);
+    });
+
+    test('a product deleted on another phone does not stop the others', () async {
+      await provider.addProduct('unt');
+      server.items.removeAt(0);
+
+      await provider.moveProducts(provider.products.toList(), lidl);
+
+      expect(shown(), ['unt']);
+      expect(provider.products.single.targetChain?.id, 'lidl');
     });
 
     test('downloads the chains once, and again only after a failure', () async {
@@ -300,7 +376,7 @@ void main() {
       server.offline = true;
 
       await expectLater(
-        provider.setTargetShop(milk, 'osm:node:1'),
+        provider.moveProducts([provider.products.single], mega),
         throwsA(isA<SocketException>()),
       );
 
@@ -311,7 +387,7 @@ void main() {
       server.items.clear();
 
       await expectLater(
-        provider.setTargetShop(milk, 'osm:node:1'),
+        provider.moveProducts([provider.products.single], mega),
         throwsA(isA<ApiException>()),
       );
 
