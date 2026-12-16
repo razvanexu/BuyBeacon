@@ -3,6 +3,7 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.PlacesCategory;
+import com.buybeacon.backend.model.ShopTypes;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -33,6 +34,12 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
             return Optional.empty();
         }
         return productCategoryStore.findCategory(ProductNames.normalize(product));
+    }
+
+    @Override
+    public ShopTypes findShopTypes(String product) {
+        return taxonomyService.resolveShopTypes(
+                findTaxonomyId(product).orElse(PlacesCategory.STORE.getTaxonomyId()));
     }
 
     @Override

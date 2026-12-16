@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -13,23 +14,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.stream.Collectors;
 
-/**
- * Orchestrates shop discovery for a list of products: runs {@link WebSearchService} (Google Places
- * + OpenStreetMap) per product, then merges the candidates into one list of shops, each carrying
- * every requested product it matched.
- */
 @Service
 public class ShopFinderServiceImp implements ShopFinderService {
     private static final Logger logger = LoggerFactory.getLogger(ShopFinderServiceImp.class);
 
     private final WebSearchService webSearchService;
+    private final ProductCategoryService productCategoryService;
     private final ExecutorService scrapingExecutor;
 
     public ShopFinderServiceImp(WebSearchService webSearchService,
+                                ProductCategoryService productCategoryService,
                                 @Qualifier("scrapingExecutor") ExecutorService scrapingExecutor) {
         this.webSearchService = webSearchService;
+        this.productCategoryService = productCategoryService;
         this.scrapingExecutor = scrapingExecutor;
     }
 
@@ -40,16 +38,14 @@ public class ShopFinderServiceImp implements ShopFinderService {
             return Collections.emptyList();
         }
 
-        // Each product's discovery is independent, so run them concurrently on the bounded
-        // scrapingExecutor rather than one after another.
-        List<CompletableFuture<Map.Entry<String, List<DiscoveredShop>>>> discoveryFutures = products.stream()
-                .map(product -> CompletableFuture.supplyAsync(
-                        () -> Map.entry(product, findShopsForProduct(product, latitude, longitude)), scrapingExecutor))
-                .toList();
+        Map<String, ShopTypes> typesByProduct = new LinkedHashMap<>();
+        products.forEach(product -> typesByProduct.computeIfAbsent(product, productCategoryService::findShopTypes));
 
-        Map<String, List<DiscoveredShop>> productToShops = discoveryFutures.stream()
-                .map(CompletableFuture::join)
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));
+        Map<ShopTypes, CompletableFuture<List<DiscoveredShop>>> searches = new LinkedHashMap<>();
+        for (ShopTypes shopTypes : typesByProduct.values()) {
+            searches.computeIfAbsent(shopTypes, types -> CompletableFuture.supplyAsync(
+                    () -> webSearchService.findShopLocations(types, latitude, longitude), scrapingExecutor));
+        }
 
         // Group discoveries by shop identity (Places place_id / OSM id, across all products) --
         // NOT by name, since chains like Mega Image/Carrefour Express/Froo reuse the exact same
@@ -57,9 +53,9 @@ public class ShopFinderServiceImp implements ShopFinderService {
         // name alone would silently collapse separate nearby branches into a single pin.
         Map<String, List<String>> shopKeyToProducts = new LinkedHashMap<>();
         Map<String, DiscoveredShop> shopByKey = new LinkedHashMap<>();
-        for (Map.Entry<String, List<DiscoveredShop>> entry : productToShops.entrySet()) {
+        for (Map.Entry<String, ShopTypes> entry : typesByProduct.entrySet()) {
             String product = entry.getKey();
-            for (DiscoveredShop shop : entry.getValue()) {
+            for (DiscoveredShop shop : searches.get(entry.getValue()).join()) {
                 String key = shop.identityKey();
                 shopKeyToProducts.computeIfAbsent(key, k -> new ArrayList<>()).add(product);
                 shopByKey.putIfAbsent(key, shop);
@@ -79,13 +75,5 @@ public class ShopFinderServiceImp implements ShopFinderService {
         logger.info("Returning {} shops out of {} candidates: {}",
                 shops.size(), shopKeyToProducts.size(), shops.stream().map(ShopResponseDto::storeName).toList());
         return shops;
-    }
-
-    private List<DiscoveredShop> findShopsForProduct(String product, Double latitude, Double longitude) {
-        Map<String, DiscoveredShop> shops = new LinkedHashMap<>();
-        for (DiscoveredShop shop : webSearchService.findShopLocations(product, latitude, longitude)) {
-            shops.put(shop.identityKey(), shop);
-        }
-        return new ArrayList<>(shops.values());
     }
 }

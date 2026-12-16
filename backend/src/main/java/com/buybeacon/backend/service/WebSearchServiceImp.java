@@ -2,7 +2,6 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
-import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,7 +12,6 @@ import org.springframework.stereotype.Service;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,12 +19,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 
-/**
- * Discovers candidate shops for a product using Google Places Nearby Search, based on
- * the product's crowdsourced category (see ProductCategoryService) rather than matching the
- * product name as free text — Places has no notion of which shops sell a given product, only
- * of place categories/types, so category-based search is what actually finds relevant shops.
- */
 @Service
 public class WebSearchServiceImp implements WebSearchService {
     private static final Logger logger = LoggerFactory.getLogger(WebSearchServiceImp.class);
@@ -40,72 +32,75 @@ public class WebSearchServiceImp implements WebSearchService {
             "srl", "sa", "si", "and", "the", "de", "la");
     private static final int MIN_DISTINCTIVE_LENGTH = 4;
 
+    static final String MIN_OSM_SHOPS_KEY = "places.min-osm-shops";
+    static final int DEFAULT_MIN_OSM_SHOPS = 5;
+    private static final double NEARBY_METERS = 1_000;
+
     private final GooglePlacesClient googlePlacesClient;
-    private final ProductCategoryService productCategoryService;
-    private final TaxonomyService taxonomyService;
     private final PhysicalStoreDiscoveryService physicalStoreDiscoveryService;
+    private final PlacesUsageService placesUsageService;
+    private final AppSettingsService appSettingsService;
 
     @Autowired
     public WebSearchServiceImp(GooglePlacesClient googlePlacesClient,
-                                ProductCategoryService productCategoryService,
-                                TaxonomyService taxonomyService,
-                                PhysicalStoreDiscoveryService physicalStoreDiscoveryService) {
+                               PhysicalStoreDiscoveryService physicalStoreDiscoveryService,
+                               PlacesUsageService placesUsageService,
+                               AppSettingsService appSettingsService) {
         this.googlePlacesClient = googlePlacesClient;
-        this.productCategoryService = productCategoryService;
-        this.taxonomyService = taxonomyService;
         this.physicalStoreDiscoveryService = physicalStoreDiscoveryService;
+        this.placesUsageService = placesUsageService;
+        this.appSettingsService = appSettingsService;
     }
 
     @Override
-    public List<DiscoveredShop> findShopLocations(String product, Double latitude, Double longitude) {
-        if (product == null || product.isBlank()) {
-            return Collections.emptyList();
-        }
-
+    public List<DiscoveredShop> findShopLocations(ShopTypes shopTypes, Double latitude, Double longitude) {
         if (latitude == null || longitude == null) {
-            logger.warn("Cannot perform category-based shop discovery for product '{}' without coordinates", product);
-            return Collections.emptyList();
+            logger.warn("Cannot search shops without coordinates");
+            return List.of();
+        }
+        if (!shopTypes.searchable()) {
+            return List.of();
         }
 
-        String categoryId = productCategoryService.findTaxonomyId(product)
-                .orElse(PlacesCategory.STORE.getTaxonomyId());
-        ShopTypes shopTypes = taxonomyService.resolveShopTypes(categoryId);
-        if (!shopTypes.searchable()) {
-            logger.info("Category '{}' of product '{}' is not searched in shops", categoryId, product);
-            return Collections.emptyList();
+        List<DiscoveredShop> osmShops = physicalStoreDiscoveryService
+                .findNearby(shopTypes.osmTags(), latitude, longitude).stream()
+                .map(store -> new DiscoveredShop(
+                        store.name(), store.latitude(), store.longitude(), store.sourceId()))
+                .toList();
+        if (hasEnoughShopsNearby(osmShops, latitude, longitude)) {
+            return osmShops;
         }
 
         Map<String, DiscoveredShop> shopsByKey = new LinkedHashMap<>();
-        List<String> types = shopTypes.placesTypes();
-        if (!types.isEmpty()) {
-            for (DiscoveredShop shop : searchPlaces(
-                    () -> googlePlacesClient.findNearbyPlaces(types, latitude, longitude))) {
-                shopsByKey.putIfAbsent(shop.identityKey(), shop);
+        osmShops.forEach(shop -> shopsByKey.put(shop.identityKey(), shop));
+        for (DiscoveredShop place : findPlaces(shopTypes, latitude, longitude)) {
+            if (osmShops.stream().noneMatch(osmShop -> samePhysicalStore(osmShop, place))) {
+                shopsByKey.putIfAbsent(place.identityKey(), place);
             }
         }
-
-        for (String keyword : shopTypes.placesKeywords()) {
-            for (DiscoveredShop shop : searchPlaces(
-                    () -> googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude))) {
-                shopsByKey.putIfAbsent(shop.identityKey(), shop);
-            }
-        }
-
-        // OpenStreetMap fills the main coverage gap left by Places: independent
-        // neighbourhood shops. The OSM provider only returns customer-facing
-        // physical retail features and deliberately excludes offices,
-        // warehouses, private locations and online-only entries.
-        for (PhysicalStoreCandidate candidate :
-                physicalStoreDiscoveryService.findNearby(shopTypes.osmTags(), latitude, longitude)) {
-            DiscoveredShop osmShop = new DiscoveredShop(
-                    candidate.name(), candidate.latitude(), candidate.longitude(), candidate.sourceId());
-            if (shopsByKey.values().stream().noneMatch(existing -> samePhysicalStore(existing, osmShop))) {
-                shopsByKey.putIfAbsent(osmShop.identityKey(), osmShop);
-            }
-        }
-
-        logger.info("Found {} potential shops for product {}", shopsByKey.size(), product);
+        logger.info("Found {} shops in OpenStreetMap, {} after adding Places", osmShops.size(), shopsByKey.size());
         return new ArrayList<>(shopsByKey.values());
+    }
+
+    private boolean hasEnoughShopsNearby(List<DiscoveredShop> shops, double latitude, double longitude) {
+        long nearby = shops.stream()
+                .filter(shop -> distanceMeters(latitude, longitude, shop.latitude(), shop.longitude())
+                        <= NEARBY_METERS)
+                .count();
+        return nearby >= appSettingsService.positiveNumber(MIN_OSM_SHOPS_KEY, DEFAULT_MIN_OSM_SHOPS);
+    }
+
+    private List<DiscoveredShop> findPlaces(ShopTypes shopTypes, double latitude, double longitude) {
+        List<DiscoveredShop> places = new ArrayList<>();
+        if (!shopTypes.placesTypes().isEmpty()) {
+            places.addAll(searchPlaces(
+                    () -> googlePlacesClient.findNearbyPlaces(shopTypes.placesTypes(), latitude, longitude)));
+        }
+        for (String keyword : shopTypes.placesKeywords()) {
+            places.addAll(searchPlaces(
+                    () -> googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude)));
+        }
+        return places;
     }
 
     /**
@@ -187,6 +182,9 @@ public class WebSearchServiceImp implements WebSearchService {
 
     private List<DiscoveredShop> searchPlaces(Supplier<List<Place>> search) {
         try {
+            if (!placesUsageService.tryUse()) {
+                return List.of();
+            }
             return search.get().stream()
                     .map(place -> new DiscoveredShop(
                             place.name(), place.latitude(), place.longitude(), place.id()))

@@ -1,5 +1,8 @@
 package com.buybeacon.backend;
 
+import com.buybeacon.backend.model.ShopTypes;
+import com.buybeacon.backend.service.ProductCategoryService;
+import org.junit.jupiter.api.BeforeEach;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.service.DiscoveredShop;
 import com.buybeacon.backend.service.WebSearchService;
@@ -54,6 +57,14 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private ProductCategoryService productCategoryService;
+
+    @BeforeEach
+    void everyProductHasItsOwnShopTypes() {
+        when(productCategoryService.findShopTypes(anyString()))
+                .thenAnswer(invocation -> types(invocation.getArgument(0)));
+    }
 
     @Test
     void contextStartsWithoutAnySeleniumConfiguration() {
@@ -87,10 +98,10 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
 
     @Test
     void findShopsReturnsPlacesAndOsmShopsEndToEnd() throws Exception {
-        when(webSearchService.findShopLocations("lapte", 44.456, 26.073)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("lapte"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Market Domenii", 44.4570, 26.0740, "placeA"),
                 new DiscoveredShop("Mic magazin", 44.4565, 26.0725, "osm:node:42")));
-        when(webSearchService.findShopLocations("paine", 44.456, 26.073)).thenReturn(List.of(
+        when(webSearchService.findShopLocations(types("paine"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Carrefour Market Domenii", 44.4570, 26.0740, "placeA"),
                 new DiscoveredShop("Mega Image", 44.4550, 26.0710, "placeB")));
 
@@ -119,7 +130,7 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
 
     @Test
     void findShopsReturnsEmptyListWhenNoSourceFindsAnything() throws Exception {
-        when(webSearchService.findShopLocations(anyString(), any(), any())).thenReturn(List.of());
+        when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of());
 
         mockMvc.perform(post("/api/shops/find")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -132,5 +143,9 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
         // Previously an empty discovery could still yield a geocoded Carrefour pin; now nothing
         // else is consulted.
         verifyNoInteractions(googlePlacesClient);
+    }
+
+    private static ShopTypes types(String name) {
+        return new ShopTypes(true, List.of("shop=" + name), List.of(), List.of());
     }
 }

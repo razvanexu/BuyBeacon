@@ -2,6 +2,7 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.model.PlacesCategory;
+import com.buybeacon.backend.model.ShopTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -39,6 +40,24 @@ class ProductCategoryServiceTest {
 
         assertTrue(result.isPresent());
         assertEquals("hardware_store", result.get());
+    }
+
+    @Test
+    void findShopTypes_shouldUseTheStoredCategory() {
+        ShopTypes hardware = new ShopTypes(true, List.of("shop=hardware"), List.of("hardware_store"), List.of());
+        when(productCategoryStore.findCategory("ciocan")).thenReturn(Optional.of("ha-15"));
+        when(taxonomyService.resolveShopTypes("ha-15")).thenReturn(hardware);
+
+        assertEquals(hardware, productCategoryService.findShopTypes("ciocan"));
+    }
+
+    @Test
+    void findShopTypes_shouldUseTheGenericCategory_whenProductIsUnknown() {
+        ShopTypes generic = new ShopTypes(true, List.of("shop=general"), List.of("store"), List.of());
+        when(productCategoryStore.findCategory("unobtainium")).thenReturn(Optional.empty());
+        when(taxonomyService.resolveShopTypes("na")).thenReturn(generic);
+
+        assertEquals(generic, productCategoryService.findShopTypes("unobtainium"));
     }
 
     @Test
