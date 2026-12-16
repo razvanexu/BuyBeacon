@@ -113,6 +113,7 @@ class LocationService extends ChangeNotifier {
               // app with CannotPostForegroundServiceNotificationException --
               // same underlying issue hit with the previous plugin.
               notificationSmallIcon: 'ic_stat_notify',
+              notificationPriority: tl.NotificationPriority.low,
             ),
           ),
           logger: tl.LoggerConfig(debug: kDebugMode, logLevel: tl.LogLevel.error),
