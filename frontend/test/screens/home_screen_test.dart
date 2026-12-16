@@ -4,9 +4,11 @@ import 'dart:io';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
+import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/home_screen.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
@@ -26,6 +28,8 @@ import 'home_screen_test.mocks.dart';
 // We now need to mock the orchestrator as well.
 @GenerateMocks([ProductProvider, ShoppingOrchestrator, LocationService])
 void main() {
+  const food = ProductCategory(id: 'fb-1-3', shopGroup: 'fb-1-3');
+
   late MockProductProvider mockProductProvider;
   late MockShoppingOrchestrator mockShoppingOrchestrator;
   late MockLocationService mockLocationService;
@@ -112,7 +116,7 @@ void main() {
       WidgetTester tester,) async {
     // ARRANGE
     const productName = 'New Item';
-    when(mockProductProvider.lookupCategory(productName)).thenAnswer((_) async => 'supermarket');
+    when(mockProductProvider.lookupCategory(productName)).thenAnswer((_) async => food);
     when(mockProductProvider.addProduct(any)).thenAnswer((_) async {});
     await tester.pumpWidget(createHomeScreen());
 
@@ -123,7 +127,7 @@ void main() {
 
     // ASSERT
     verify(mockProductProvider.addProduct(productName)).called(1);
-    expect(find.byType(SimpleDialog), findsNothing);
+    expect(find.byType(CategoryPickerScreen), findsNothing);
   });
 
   testWidgets(
@@ -132,11 +136,12 @@ void main() {
     // ARRANGE
     const productName = 'Unobtainium';
     final options = [
-      CategoryOption(code: 'hardware_store', label: 'Bricolaj'),
-      CategoryOption(code: 'supermarket', label: 'Alimentar'),
+      const CategoryOption(id: 'ha', name: 'Bricolaj'),
+      const CategoryOption(id: 'fb', name: 'Alimentar'),
     ];
-    when(mockProductProvider.lookupCategory(productName)).thenAnswer((_) async => null);
-    when(mockProductProvider.getCategoryOptions()).thenAnswer((_) async => options);
+    when(mockProductProvider.lookupCategory(productName)).thenAnswer((_) async => const ProductCategory.missing());
+    when(mockProductProvider.searchCategories(any)).thenAnswer((_) async => []);
+    when(mockProductProvider.getMainCategories()).thenAnswer((_) async => options);
     when(
       mockProductProvider.addProductWithCategory(any, any),
     ).thenAnswer((_) async {});
@@ -147,8 +152,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
 
-    // ASSERT: dialog is showing with both options.
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    // ASSERT: the picker is showing with both options.
+    expect(find.byType(CategoryPickerScreen), findsOneWidget);
     expect(find.text('Bricolaj'), findsOneWidget);
     expect(find.text('Alimentar'), findsOneWidget);
 
@@ -157,8 +162,35 @@ void main() {
     await tester.pumpAndSettle();
 
     // ASSERT
-    verify(mockProductProvider.addProductWithCategory(productName, 'hardware_store')).called(1);
+    verify(mockProductProvider.addProductWithCategory(productName, 'ha')).called(1);
     verifyNever(mockProductProvider.addProduct(any));
+  });
+
+  testWidgets('a product without a category asks for one, the others do not', (tester) async {
+    when(mockProductProvider.products).thenReturn(
+      UnmodifiableListView([Product(id: 1, name: 'caiet'), Product(id: 2, name: 'cafea')]),
+    );
+    when(mockShoppingOrchestrator.currentState).thenReturn(
+      ShoppingState(
+        productCategories: const {'caiet': ProductCategory.missing(), 'cafea': food},
+      ),
+    );
+    when(mockProductProvider.searchCategories('caiet')).thenAnswer(
+      (_) async => [
+        const CategoryOption(id: 'os-4', name: 'Caiete', parentName: 'Papetărie'),
+      ],
+    );
+    when(mockProductProvider.getMainCategories()).thenAnswer((_) async => []);
+    when(mockProductProvider.chooseCategory(any, any)).thenAnswer((_) async {});
+    await tester.pumpWidget(createHomeScreen());
+
+    await tester.tap(find.text('Alege categoria ca să căutăm magazine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Caiete'));
+    await tester.pumpAndSettle();
+
+    verify(mockProductProvider.chooseCategory('caiet', 'os-4')).called(1);
+    expect(find.text('Categoria a fost salvată.'), findsOneWidget);
   });
 
   testWidgets('tapping the delete icon should call deleteProduct on the provider', (
@@ -228,7 +260,7 @@ void main() {
     }
 
     testWidgets('an added product is confirmed and the field is emptied', (tester) async {
-      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => 'supermarket');
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => food);
       when(mockProductProvider.addProduct(any)).thenAnswer((_) async {});
 
       await add(tester, 'lapte');
@@ -238,7 +270,7 @@ void main() {
     });
 
     testWidgets('a refused product shows the reason and stays in the field', (tester) async {
-      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => 'supermarket');
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => food);
       when(mockProductProvider.addProduct(any)).thenAnswer(
         (_) async => throw ApiException('x', code: ApiException.productAlreadyInList),
       );
@@ -261,13 +293,12 @@ void main() {
     });
 
     testWidgets('closing the category picker adds nothing and shows nothing', (tester) async {
-      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => null);
-      when(mockProductProvider.getCategoryOptions()).thenAnswer(
-        (_) async => [CategoryOption(code: 'store', label: 'Altele')],
-      );
+      when(mockProductProvider.lookupCategory(any)).thenAnswer((_) async => const ProductCategory.missing());
+      when(mockProductProvider.searchCategories(any)).thenAnswer((_) async => []);
+      when(mockProductProvider.getMainCategories()).thenAnswer((_) async => []);
 
       await add(tester, 'lapte');
-      await tester.tapAt(const Offset(5, 5));
+      await tester.pageBack();
       await tester.pumpAndSettle();
 
       expect(find.byType(SnackBar), findsNothing);
@@ -276,7 +307,7 @@ void main() {
     });
 
     testWidgets('a second tap does not add twice', (tester) async {
-      final lookup = Completer<String?>();
+      final lookup = Completer<ProductCategory>();
       when(mockProductProvider.lookupCategory(any)).thenAnswer((_) => lookup.future);
       when(mockProductProvider.addProduct(any)).thenAnswer((_) async {});
       await tester.pumpWidget(createHomeScreen());
@@ -285,7 +316,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.add));
       await tester.pump();
       await tester.tap(find.byIcon(Icons.add));
-      lookup.complete('supermarket');
+      lookup.complete(food);
       await tester.pumpAndSettle();
 
       verify(mockProductProvider.addProduct('lapte')).called(1);

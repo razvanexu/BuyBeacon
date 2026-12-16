@@ -4,21 +4,23 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 void main() {
   group('CategoryStyle', () {
-    test('finds the style for every category code', () {
-      for (final style in CategoryStyle.values) {
-        expect(CategoryStyle.fromCode(style.code), style);
+    test('finds the style of each main category and of its subcategories', () {
+      for (final style in CategoryStyle.values.where((style) => style != CategoryStyle.other)) {
+        expect(CategoryStyle.fromCategoryId(style.categoryId), style);
+        expect(CategoryStyle.fromCategoryId('${style.categoryId}-9-1'), style);
       }
     });
 
-    test('uses the generic store style for unknown or missing codes', () {
-      expect(CategoryStyle.fromCode('florist'), CategoryStyle.store);
-      expect(CategoryStyle.fromCode(null), CategoryStyle.store);
+    test('pharmacy wins over beauty only for its own categories', () {
+      expect(CategoryStyle.fromCategoryId('hb-1-16-2'), CategoryStyle.pharmacy);
+      expect(CategoryStyle.fromCategoryId('hb-1-160'), CategoryStyle.beauty);
+      expect(CategoryStyle.fromCategoryId('hb-1'), CategoryStyle.beauty);
     });
 
-    test('every category has its own notification id', () {
-      final ids = CategoryStyle.values.map((style) => style.notificationId).toSet();
-
-      expect(ids, hasLength(CategoryStyle.values.length));
+    test('uses the other style for unknown or missing categories', () {
+      expect(CategoryStyle.fromCategoryId('me-3'), CategoryStyle.other);
+      expect(CategoryStyle.fromCategoryId('lb-1'), CategoryStyle.other);
+      expect(CategoryStyle.fromCategoryId(null), CategoryStyle.other);
     });
 
     test('category colours never reuse the distance colours', () {

@@ -1,8 +1,8 @@
 import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
-import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
 import 'package:buy_beacon/services/api_exception.dart';
@@ -18,7 +18,7 @@ class ProductRepository {
   final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
   final GuestService? _guestService;
-  final Map<String, String> _categoryCache = {};
+  final Map<String, ProductCategory> _categoryCache = {};
   Future<void> _lastAccountOperation = Future.value();
 
   static const Duration _categoryLookupTimeout = Duration(seconds: 5);
@@ -196,17 +196,19 @@ class ProductRepository {
     }
   }
 
-  Future<String?> getProductCategory(String product) {
+  Future<ProductCategory> getProductCategory(String product) {
     return _apiService.getProductCategory(product);
   }
 
-  Future<Map<String, String>> resolveCategories(Iterable<String> products) async {
+  Future<Map<String, ProductCategory>> resolveCategories(Iterable<String> products) async {
     final names = products.toSet().toList();
     final categories = await Future.wait(names.map(_resolveCategory));
-    return Map.fromIterables(names, categories);
+    return {
+      for (final (index, name) in names.indexed) name: ?categories[index],
+    };
   }
 
-  Future<String> _resolveCategory(String product) async {
+  Future<ProductCategory?> _resolveCategory(String product) async {
     final key = _nameKey(product);
     final cached = _categoryCache[key];
     if (cached != null) return cached;
@@ -215,10 +217,8 @@ class ProductRepository {
       final category = await _apiService
           .getProductCategory(product)
           .timeout(_categoryLookupTimeout);
-      if (category != null) {
-        _categoryCache[key] = category;
-        return category;
-      }
+      if (category.isChosen) _categoryCache[key] = category;
+      return category;
     } catch (e, s) {
       log(
         'Category lookup failed for "$product".',
@@ -226,18 +226,22 @@ class ProductRepository {
         error: e,
         stackTrace: s,
       );
+      return null;
     }
-    return CategoryStyle.store.code;
   }
 
-  Future<void> saveProductCategory(String product, String category) async {
-    await _apiService.saveProductCategory(product, category);
+  Future<void> saveProductCategory(String product, String categoryId) async {
+    await _apiService.saveProductCategory(product, categoryId);
     _categoryCache.remove(_nameKey(product));
   }
 
   String _nameKey(String product) => Product.normalizeName(product).toLowerCase();
 
-  Future<List<CategoryOption>> getCategoryOptions() {
-    return _apiService.getCategoryOptions();
+  Future<List<CategoryOption>> searchCategories(String query) {
+    return _apiService.searchCategories(query);
+  }
+
+  Future<List<CategoryOption>> getMainCategories() {
+    return _apiService.getMainCategories();
   }
 }

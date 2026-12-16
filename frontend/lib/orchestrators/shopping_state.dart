@@ -1,8 +1,9 @@
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 
 class ShoppingState {
   final List<ShopLocation> shopLocations;
-  final Map<String, String> productCategories;
+  final Map<String, ProductCategory> productCategories;
   final bool isLoading;
   final bool hasConnectionError;
 
@@ -13,9 +14,11 @@ class ShoppingState {
     this.hasConnectionError = false,
   });
 
+  bool needsCategory(String product) => productCategories[product]?.isChosen == false;
+
   ShoppingState copyWith({
     List<ShopLocation>? shopLocations,
-    Map<String, String>? productCategories,
+    Map<String, ProductCategory>? productCategories,
     bool? isLoading,
     bool? hasConnectionError,
   }) {

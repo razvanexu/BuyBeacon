@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:buy_beacon/models/app_geofence_event.dart';
-import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
@@ -101,40 +100,47 @@ class NotificationDecisionService {
     final productCategories = await _productRepository.resolveCategories(
       shops.expand((shop) => shop.products).toSet().toList(),
     );
-    final closestShops = closestShopByCategory(
+    final highlights = closestShopHighlights(
       shops: shops,
       productCategories: productCategories,
       userPosition: LatLng(currentLocation.latitude, currentLocation.longitude),
     );
 
     log(
-      '[NotificationDecisionService] Closest shops found for ${closestShops.length} categories.',
+      '[NotificationDecisionService] Sending ${highlights.length} notifications.',
       name: 'NotificationDecisionService',
     );
-    for (final MapEntry(key: category, value: shop) in closestShops.entries) {
-      final products = shop.products.where(
-        (product) => productCategories[product] == category,
-      );
-      _notify(category, shop, products);
-    }
+    highlights.forEach(_notify);
   }
 
-  void _notify(String category, ShopLocation shop, Iterable<String> products) {
-    final style = CategoryStyle.fromCode(category);
+  void _notify(ShopHighlight highlight) {
     final now = _clock();
-    final lastAlert = _lastAlertAt[category];
-    final silent = lastAlert != null && now.difference(lastAlert) < _alertPause;
+    final silent = highlight.shopGroups.every((group) {
+      final lastAlert = _lastAlertAt[group];
+      return lastAlert != null && now.difference(lastAlert) < _alertPause;
+    });
     if (!silent) {
-      _lastAlertAt[category] = now;
+      for (final group in highlight.shopGroups) {
+        _lastAlertAt[group] = now;
+      }
     }
 
+    for (final group in highlight.shopGroups.skip(1)) {
+      _notificationService.cancelNotification(notificationIdFor(group));
+    }
     _notificationService.showNotification(
-      id: style.notificationId,
+      id: notificationIdFor(highlight.shopGroups.first),
       title: 'BuyBeacon',
-      body: 'Ești lângă ${shop.name}. S-ar putea să găsești: ${products.join(', ')}',
-      color: style.notificationColor,
+      body:
+          'Ești lângă ${highlight.shop.name}. '
+          'S-ar putea să găsești: ${highlight.products.join(', ')}',
+      color: highlight.style.notificationColor,
       silent: silent,
-      payload: shop.name,
+      payload: highlight.shop.name,
     );
+  }
+
+  static int notificationIdFor(String shopGroup) {
+    return shopGroup.codeUnits.fold(7, (id, unit) => (id * 31 + unit) & 0x7fffffff);
   }
 }

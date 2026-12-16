@@ -59,6 +59,15 @@ class MockNotificationService extends _i1.Mock
           as _i3.Future<void>);
 
   @override
+  _i3.Future<void> cancelNotification(int? id) =>
+      (super.noSuchMethod(
+            Invocation.method(#cancelNotification, [id]),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<void> showNotification({
     required int? id,
     required String? title,

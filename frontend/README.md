@@ -33,7 +33,7 @@ branches of the same chain each get their own pin.
 lib/
 ├── main.dart
 ├── models/            # Product, ShopLocation, AppLocation, AppGeofenceEvent,
-│                       CategoryOption — the app's own domain types
+│                       ProductCategory, CategoryOption — the app's own domain types
 ├── repositories/       # product_repository.dart — combines local DB + remote API
 ├── providers/          # product_provider.dart — ChangeNotifier for the product list
 ├── orchestrators/       # shopping_orchestrator.dart — the "brain": reacts to product
@@ -43,11 +43,12 @@ lib/
 │   ├── api_service.dart                   # HTTP client to the Spring Boot backend
 │   ├── location_service.dart              # live location via Tracelet
 │   ├── geofence_service.dart              # geofence register/clear via Tracelet
-│   ├── notification_decision_service.dart # debounce + "closest shop only" logic
+│   ├── notification_decision_service.dart # debounce + one notification per shop group
 │   ├── notification_service.dart          # push notification display
 │   └── notification_channel_service.dart  # Android notification channel setup
 ├── screens/
-│   ├── home_screen.dart   # product list + category picker
+│   ├── home_screen.dart   # product list
+│   ├── category_picker_screen.dart  # category suggestions for a product
 │   └── map_screen.dart    # GoogleMap with user location + color-coded shop pins
 └── utils/
     └── debug_file_logger.dart  # temporary remote debug-log pipeline

@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/session_service.dart';
@@ -215,26 +216,33 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Looks up the crowdsourced category for a product name. Returns null if
-  /// the product isn't categorized yet — the caller should prompt the user
-  /// with [getCategoryOptions] and then call [addProductWithCategory].
-  Future<String?> lookupCategory(String name) async {
+  /// Looks up the crowdsourced category for a product name. If it isn't chosen
+  /// yet, the caller should let the user pick one and then call
+  /// [addProductWithCategory].
+  Future<ProductCategory> lookupCategory(String name) async {
     _validName(name);
     await _productRepository.checkGuestLimit();
     return _productRepository.getProductCategory(name);
   }
 
-  /// The fixed, closed list of categories a user can pick from when a
-  /// product isn't categorized yet.
-  Future<List<CategoryOption>> getCategoryOptions() {
-    return _productRepository.getCategoryOptions();
+  Future<List<CategoryOption>> searchCategories(String query) {
+    return _productRepository.searchCategories(query);
+  }
+
+  Future<List<CategoryOption>> getMainCategories() {
+    return _productRepository.getMainCategories();
   }
 
   /// Submits a category for a previously-uncategorized product, then adds it
   /// via the normal [addProduct] flow.
-  Future<void> addProductWithCategory(String name, String category) async {
-    await _productRepository.saveProductCategory(name, category);
+  Future<void> addProductWithCategory(String name, String categoryId) async {
+    await _productRepository.saveProductCategory(name, categoryId);
     await addProduct(name);
+  }
+
+  Future<void> chooseCategory(String name, String categoryId) async {
+    await _productRepository.saveProductCategory(name, categoryId);
+    onProductsChanged?.call();
   }
 
   Future<void> deleteProduct(int id) {

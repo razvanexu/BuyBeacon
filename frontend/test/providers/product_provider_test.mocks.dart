@@ -3,13 +3,14 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i3;
+import 'dart:async' as _i4;
 
-import 'package:buy_beacon/models/category_option.dart' as _i7;
-import 'package:buy_beacon/models/product.dart' as _i4;
-import 'package:buy_beacon/models/shop_location.dart' as _i6;
-import 'package:buy_beacon/repositories/product_repository.dart' as _i2;
-import 'package:buy_beacon/services/api_exception.dart' as _i5;
+import 'package:buy_beacon/models/category_option.dart' as _i8;
+import 'package:buy_beacon/models/product.dart' as _i5;
+import 'package:buy_beacon/models/product_category.dart' as _i2;
+import 'package:buy_beacon/models/shop_location.dart' as _i7;
+import 'package:buy_beacon/repositories/product_repository.dart' as _i3;
+import 'package:buy_beacon/services/api_exception.dart' as _i6;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -28,88 +29,94 @@ import 'package:mockito/mockito.dart' as _i1;
 // ignore_for_file: subtype_of_sealed_class
 // ignore_for_file: invalid_use_of_internal_member
 
+class _FakeProductCategory_0 extends _i1.SmartFake
+    implements _i2.ProductCategory {
+  _FakeProductCategory_0(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
 /// A class which mocks [ProductRepository].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
+class MockProductRepository extends _i1.Mock implements _i3.ProductRepository {
   MockProductRepository() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<List<_i4.Product>> getAllProducts() =>
+  _i4.Future<List<_i5.Product>> getAllProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getAllProducts, []),
-            returnValue: _i3.Future<List<_i4.Product>>.value(<_i4.Product>[]),
+            returnValue: _i4.Future<List<_i5.Product>>.value(<_i5.Product>[]),
           )
-          as _i3.Future<List<_i4.Product>>);
+          as _i4.Future<List<_i5.Product>>);
 
   @override
-  _i3.Future<void> addProduct(_i4.Product? product) =>
+  _i4.Future<void> addProduct(_i5.Product? product) =>
       (super.noSuchMethod(
             Invocation.method(#addProduct, [product]),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<void> checkGuestLimit() =>
+  _i4.Future<void> checkGuestLimit() =>
       (super.noSuchMethod(
             Invocation.method(#checkGuestLimit, []),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<void> deleteProduct(int? id) =>
+  _i4.Future<void> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<List<_i4.Product>> getGuestProducts() =>
+  _i4.Future<List<_i5.Product>> getGuestProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getGuestProducts, []),
-            returnValue: _i3.Future<List<_i4.Product>>.value(<_i4.Product>[]),
+            returnValue: _i4.Future<List<_i5.Product>>.value(<_i5.Product>[]),
           )
-          as _i3.Future<List<_i4.Product>>);
+          as _i4.Future<List<_i5.Product>>);
 
   @override
-  _i3.Future<List<_i5.ApiException>> moveGuestListToAccount() =>
+  _i4.Future<List<_i6.ApiException>> moveGuestListToAccount() =>
       (super.noSuchMethod(
             Invocation.method(#moveGuestListToAccount, []),
-            returnValue: _i3.Future<List<_i5.ApiException>>.value(
-              <_i5.ApiException>[],
+            returnValue: _i4.Future<List<_i6.ApiException>>.value(
+              <_i6.ApiException>[],
             ),
           )
-          as _i3.Future<List<_i5.ApiException>>);
+          as _i4.Future<List<_i6.ApiException>>);
 
   @override
-  _i3.Future<void> refreshAccountList() =>
+  _i4.Future<void> refreshAccountList() =>
       (super.noSuchMethod(
             Invocation.method(#refreshAccountList, []),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<void> clearAccountList() =>
+  _i4.Future<void> clearAccountList() =>
       (super.noSuchMethod(
             Invocation.method(#clearAccountList, []),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<List<_i6.ShopLocation>> findShopsForProducts(
-    List<_i4.Product>? products, {
+  _i4.Future<List<_i7.ShopLocation>> findShopsForProducts(
+    List<_i5.Product>? products, {
     double? latitude,
     double? longitude,
   }) =>
@@ -119,48 +126,63 @@ class MockProductRepository extends _i1.Mock implements _i2.ProductRepository {
               [products],
               {#latitude: latitude, #longitude: longitude},
             ),
-            returnValue: _i3.Future<List<_i6.ShopLocation>>.value(
-              <_i6.ShopLocation>[],
+            returnValue: _i4.Future<List<_i7.ShopLocation>>.value(
+              <_i7.ShopLocation>[],
             ),
           )
-          as _i3.Future<List<_i6.ShopLocation>>);
+          as _i4.Future<List<_i7.ShopLocation>>);
 
   @override
-  _i3.Future<String?> getProductCategory(String? product) =>
+  _i4.Future<_i2.ProductCategory> getProductCategory(String? product) =>
       (super.noSuchMethod(
             Invocation.method(#getProductCategory, [product]),
-            returnValue: _i3.Future<String?>.value(),
+            returnValue: _i4.Future<_i2.ProductCategory>.value(
+              _FakeProductCategory_0(
+                this,
+                Invocation.method(#getProductCategory, [product]),
+              ),
+            ),
           )
-          as _i3.Future<String?>);
+          as _i4.Future<_i2.ProductCategory>);
 
   @override
-  _i3.Future<Map<String, String>> resolveCategories(
+  _i4.Future<Map<String, _i2.ProductCategory>> resolveCategories(
     Iterable<String>? products,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#resolveCategories, [products]),
-            returnValue: _i3.Future<Map<String, String>>.value(
-              <String, String>{},
+            returnValue: _i4.Future<Map<String, _i2.ProductCategory>>.value(
+              <String, _i2.ProductCategory>{},
             ),
           )
-          as _i3.Future<Map<String, String>>);
+          as _i4.Future<Map<String, _i2.ProductCategory>>);
 
   @override
-  _i3.Future<void> saveProductCategory(String? product, String? category) =>
+  _i4.Future<void> saveProductCategory(String? product, String? categoryId) =>
       (super.noSuchMethod(
-            Invocation.method(#saveProductCategory, [product, category]),
-            returnValue: _i3.Future<void>.value(),
-            returnValueForMissingStub: _i3.Future<void>.value(),
+            Invocation.method(#saveProductCategory, [product, categoryId]),
+            returnValue: _i4.Future<void>.value(),
+            returnValueForMissingStub: _i4.Future<void>.value(),
           )
-          as _i3.Future<void>);
+          as _i4.Future<void>);
 
   @override
-  _i3.Future<List<_i7.CategoryOption>> getCategoryOptions() =>
+  _i4.Future<List<_i8.CategoryOption>> searchCategories(String? query) =>
       (super.noSuchMethod(
-            Invocation.method(#getCategoryOptions, []),
-            returnValue: _i3.Future<List<_i7.CategoryOption>>.value(
-              <_i7.CategoryOption>[],
+            Invocation.method(#searchCategories, [query]),
+            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
+              <_i8.CategoryOption>[],
             ),
           )
-          as _i3.Future<List<_i7.CategoryOption>>);
+          as _i4.Future<List<_i8.CategoryOption>>);
+
+  @override
+  _i4.Future<List<_i8.CategoryOption>> getMainCategories() =>
+      (super.noSuchMethod(
+            Invocation.method(#getMainCategories, []),
+            returnValue: _i4.Future<List<_i8.CategoryOption>>.value(
+              <_i8.CategoryOption>[],
+            ),
+          )
+          as _i4.Future<List<_i8.CategoryOption>>);
 }
