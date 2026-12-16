@@ -348,6 +348,43 @@ void main() {
       expect(events, isEmpty);
     });
 
+    test('the same position re-emitted with another accuracy does not count twice', () async {
+      await geofenceService.initialize();
+      final listener =
+          verify(mockLocationService.addListener(captureAny)).captured.single
+              as void Function();
+      final events = <AppGeofenceEvent>[];
+      geofenceService.onGeofenceEvent.listen(events.add);
+      Future<void> receive(double latitude, double accuracy) async {
+        when(mockLocationService.userLocation).thenReturn(
+          AppLocation(latitude: latitude, longitude: 1.0, accuracy: accuracy, isMoving: false),
+        );
+        listener();
+        await settle();
+      }
+
+      when(mockLocationService.userLocation).thenReturn(
+        const AppLocation(latitude: 1.0, longitude: 1.0, accuracy: 8.0, isMoving: false),
+      );
+      await geofenceService.addGeofences([
+        ShopLocation(name: 'Shop 1', latitude: 1.0, longitude: 1.0, products: []),
+      ]);
+      await receive(1.0, 12.0);
+      expect(events, isEmpty);
+      await receive(1.00001, 8.0);
+      expect(events.single.action, GeofenceAction.enter);
+
+      await receive(1.01, 8.0);
+      await receive(1.01, 14.0);
+      await receive(1.0, 8.0);
+      expect(events, hasLength(1));
+
+      await receive(1.01001, 8.0);
+      await receive(1.01002, 8.0);
+      expect(events.last.action, GeofenceAction.exit);
+      expect(events, hasLength(2));
+    });
+
     test('a shop that drops out of one fetch does not re-fire ENTER when it comes back', () async {
       await geofenceService.initialize();
       final listener =
