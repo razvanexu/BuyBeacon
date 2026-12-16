@@ -7,6 +7,8 @@ public enum ErrorCode {
     PRODUCT_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "Product name must not be blank"),
     PRODUCT_NAME_TOO_LONG(HttpStatus.BAD_REQUEST, "Product name must have at most 255 characters."),
     UNKNOWN_CATEGORY(HttpStatus.BAD_REQUEST, "Unknown category code"),
+    INVALID_SETTING(HttpStatus.BAD_REQUEST, "The value is not allowed for this setting."),
+    INVALID_MAPPING(HttpStatus.BAD_REQUEST, "The category mapping is not valid."),
     CREDENTIALS_REQUIRED(HttpStatus.BAD_REQUEST, "Email and password are required."),
     INVALID_EMAIL(HttpStatus.BAD_REQUEST, "Email address is not valid."),
     PASSWORD_TOO_SHORT(HttpStatus.BAD_REQUEST, "Password must have at least 8 characters."),
@@ -20,9 +22,11 @@ public enum ErrorCode {
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
+    MAPPING_NOT_FOUND(HttpStatus.NOT_FOUND, "The category has no mapping of its own."),
     PRODUCT_ALREADY_IN_LIST(HttpStatus.CONFLICT, "The product is already in the list."),
     EMAIL_ALREADY_USED(HttpStatus.CONFLICT, "An account with this email already exists."),
     CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT, "Admins cannot change their own role or status."),
+    CANNOT_DELETE_GENERIC_MAPPING(HttpStatus.CONFLICT, "The generic mapping cannot be deleted."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
 

@@ -65,6 +65,11 @@ This monorepo has two halves:
 | DELETE | `/api/me/list/{id}`           | Remove a product from the account's list  |
 | GET    | `/api/admin/users`            | List the accounts, admins only            |
 | PUT    | `/api/admin/users/{id}`       | Change a role, disable or enable, admins  |
+| GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |
+| PATCH  | `/api/admin/settings`         | Change some of the settings, admins       |
+| GET    | `/api/admin/category-mappings` | Shops that sell each category, admins    |
+| PUT    | `/api/admin/category-mappings/{id}` | Add or replace a mapping, admins    |
+| DELETE | `/api/admin/category-mappings/{id}` | Delete a mapping, admins            |
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).
