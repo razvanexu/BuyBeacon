@@ -58,7 +58,8 @@ class ExactCategoryIntegrationTest {
             "pâine, fb-2-1-3", "paine, fb-2-1-3", "cafea, fb-1-3", "iaurt, fb-2-6-8", "oua, fb-2-12-1",
             "zahar, fb-2-5-30", "bere, fb-1-1-1", "rosii, fb-2-10-8-51", "carne, fb-2-12-2", "suc, fb-1-7-1",
             "bec, hg-13-7", "cuie, ha-6-14-2", "sampon, hb-3-10-13-3", "pasta de dinti, hb-3-12-19",
-            "hartie igienica, hg-10-7-4", "hrana pisici, ap-2-2-1", "detergent, hg-10-9-17", "tricou, aa-1-13-8"})
+            "hartie igienica, hg-10-7-4", "hrana pisici, ap-2-2-1", "detergent, hg-10-9-17", "tricou, aa-1-13-8",
+            "paracetamol, hb-1-16-4"})
     void commonProductsGetTheRightFirstSuggestion(String product, String categoryId) {
         assertThat(categorySearchService.search(product)).first()
                 .extracting(CategorySuggestionDto::id).isEqualTo(categoryId);
@@ -74,7 +75,7 @@ class ExactCategoryIntegrationTest {
     }
 
     @Test
-    void firstWordIsUsedWhenTheWholeNameIsNotFound() {
+    void unknownWordsDoNotHideTheProduct() {
         assertThat(categorySearchService.search("iaurt grecesc marca x")).first()
                 .extracting(CategorySuggestionDto::id).isEqualTo("fb-2-6-8");
     }
@@ -85,7 +86,7 @@ class ExactCategoryIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "  ", "de", "%", "'; --", "paracetamol", "zzzz"})
+    @ValueSource(strings = {"", "  ", "de", "%", "'; --", "qwerty", "zzzz"})
     void nothingIsSuggestedWithoutAMatch(String query) {
         assertThat(categorySearchService.search(query)).isEmpty();
     }
