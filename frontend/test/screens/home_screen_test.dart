@@ -306,10 +306,10 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Penny');
       await tester.tap(find.text('În apropiere · 10 km'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Oraș · 10 km').last);
+      await tester.tap(find.text('Oraș și împrejurimi').last);
       await tester.pumpAndSettle();
       expect(find.text('Numele orașului'), findsOneWidget);
-      expect(find.text('10 km în jurul centrului orașului'), findsOneWidget);
+      expect(find.text('Din centru până la cel mai îndepărtat punct al graniței'), findsOneWidget);
       expect(find.text('Penny'), findsOneWidget);
       expect(find.text('Magazine apropiate'), findsNothing);
       await tester.tap(find.byTooltip('Caută magazinul'));

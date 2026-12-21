@@ -38,6 +38,7 @@ void main() {
             jsonEncode({
               'latitude': 44,
               'longitude': 26,
+              if (city != null) 'radiusMeters': 17580,
               'shops': [
                 for (final id in ['osm:node:1', 'osm:node:2'])
                   {
@@ -56,7 +57,23 @@ void main() {
     );
   }
 
+  test('nearby reuses a recent location from the main map', () async {
+    when(location.userLocation).thenReturn(
+      AppLocation(
+        latitude: 45,
+        longitude: 25,
+        accuracy: 5,
+        isMoving: false,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await search();
+    expect(body, {'name': 'Mircea', 'latitude': 45, 'longitude': 25});
+    verifyNever(location.getCurrentLocation());
+  });
+
   test('nearby includes GPS and preserves branch identities and diacritics', () async {
+    when(location.userLocation).thenReturn(null);
     when(location.getCurrentLocation()).thenAnswer(
       (_) async => const AppLocation(latitude: 44, longitude: 26, accuracy: 5, isMoving: false),
     );
@@ -67,7 +84,8 @@ void main() {
   });
 
   test('city and viewport do not require GPS', () async {
-    await search(city: ' Brașov ');
+    final result = await search(city: ' Brașov ');
+    expect(result.radiusMeters, 17580);
     expect(body, {'name': 'Mircea', 'city': 'Brașov'});
     await search(
       bounds: LatLngBounds(southwest: const LatLng(44, 26), northeast: const LatLng(44.1, 26.1)),

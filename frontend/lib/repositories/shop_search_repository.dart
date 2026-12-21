@@ -9,7 +9,7 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
-typedef ShopResults = ({LatLng center, List<ShopLocation> shops});
+typedef ShopResults = ({LatLng center, int? radiusMeters, List<ShopLocation> shops});
 
 class ShopSearchRepository {
   final SessionService session;
@@ -31,7 +31,11 @@ class ShopSearchRepository {
     } else if (city != null) {
       body['city'] = city.trim();
     } else {
-      final fix = await location.getCurrentLocation() ?? location.userLocation;
+      final cached = location.userLocation;
+      final timestamp = cached?.timestamp;
+      final fresh =
+          timestamp != null && DateTime.now().difference(timestamp) < const Duration(minutes: 1);
+      final fix = fresh ? cached : await location.getCurrentLocation() ?? cached;
       if (fix == null) throw const LocationUnavailableException();
       body.addAll({'latitude': fix.latitude, 'longitude': fix.longitude});
     }
@@ -48,6 +52,7 @@ class ShopSearchRepository {
     }
     final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return (
+      radiusMeters: data['radiusMeters'] as int?,
       center: LatLng((data['latitude'] as num).toDouble(), (data['longitude'] as num).toDouble()),
       shops: (data['shops'] as List)
           .cast<Map<String, dynamic>>()

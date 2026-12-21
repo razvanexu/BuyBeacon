@@ -98,6 +98,8 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
       if (!mounted || revision != _revision) return;
       setState(
         () => _message = switch (e) {
+          ApiException(code: 'CITY_AMBIGUOUS') =>
+            'Mai multe localități au acest nume. Alege zona pe hartă.',
           ApiException(code: 'CITY_NOT_FOUND') => 'Nu am găsit orașul. Verifică denumirea.',
           ApiException(code: 'SHOP_DETAILS_UNAVAILABLE') =>
             'Căutarea nu este disponibilă acum. Încearcă din nou.',
@@ -145,7 +147,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                     value: _inCity,
                     items: const [
                       DropdownMenuItem(value: false, child: Text('În apropiere · 10 km')),
-                      DropdownMenuItem(value: true, child: Text('Oraș · 10 km')),
+                      DropdownMenuItem(value: true, child: Text('Oraș și împrejurimi')),
                     ],
                     onChanged: (value) => setState(() {
                       _inCity = value!;
@@ -179,6 +181,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                   : ShopSearchMap(
                       results: results,
                       viewport: _viewport,
+                      nearby: !_inCity && !_viewport,
                       onSearch: _searching ? null : _search,
                       onChoose: (store) =>
                           Navigator.pop<StoreChoice>(context, _isCurrent(store) ? null : store),
@@ -206,7 +209,11 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
           ListTile(
             leading: const Icon(Icons.travel_explore),
             title: Text('Caută „${_name.text.trim()}” pe hartă'),
-            subtitle: Text(_inCity ? '10 km în jurul centrului orașului' : '10 km în jurul tău'),
+            subtitle: Text(
+              _inCity
+                  ? 'Din centru până la cel mai îndepărtat punct al graniței'
+                  : '10 km în jurul tău',
+            ),
             onTap: _searching ? null : () => _search(),
           ),
         if (query.isEmpty && widget.products.isNotEmpty)

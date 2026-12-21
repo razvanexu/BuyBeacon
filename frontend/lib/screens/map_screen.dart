@@ -6,6 +6,7 @@ import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -168,13 +169,12 @@ class _MapScreenState extends State<MapScreen> {
               ),
               body: Stack(
                 children: [
-                  GoogleMap(
+                  ShopMap(
                     initialCameraPosition: CameraPosition(
                       target: initialCameraPosition,
                       zoom: 15.0,
                     ),
-                    myLocationEnabled: true,
-                    myLocationButtonEnabled: true,
+                    locationAvailable: true,
                     markers: currentMarkers,
                     onMapCreated: _onMapCreated,
                   ),

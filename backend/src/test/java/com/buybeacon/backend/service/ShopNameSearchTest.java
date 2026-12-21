@@ -59,25 +59,74 @@ class ShopNameSearchTest {
         verify(usage).tryUse();
     }
 
+    private static final String CITY = """
+            {"elements":[{"type":"relation","id":123,"members":[
+              {"type":"way","role":"outer","geometry":[{"lat":44.8,"lon":24.8},{"lat":45.2,"lon":24.8},
+                {"lat":45.2,"lon":25.2}]},
+              {"type":"way","role":"outer","geometry":[{"lat":44.8,"lon":24.8},{"lat":44.8,"lon":25.2},
+                {"lat":45.2,"lon":25.2}]},
+              {"type":"way","role":"inner","geometry":[{"lat":45.01,"lon":25.01},{"lat":45.04,"lon":25.01},
+                {"lat":45.04,"lon":25.04},{"lat":45.01,"lon":25.04},{"lat":45.01,"lon":25.01}]}
+            ]}]}
+            """;
+    private final ShopNameRequest city = new ShopNameRequest("macelaria","Brasov",null,null,null,null,null,null);
+
     @Test
-    void citySearchUsesTheResolvedCenterAndRetainsAccentedNames() {
-        when(osm.execute(anyString())).thenReturn(json.readTree("""
-                {"elements":[{"lat":45,"lon":25}]}
-                """), json.readTree("""
-                {"elements":[{"type":"way","id":8,"center":{"lat":45,"lon":25},
-                "tags":{"name":"Măcelăria Mircea","shop":"butcher"}}]}
+    void includesDistantBranchesAndNearbyEnclaves() {
+        when(osm.execute(anyString())).thenReturn(json.readTree(CITY), json.readTree("""
+                {"elements":[{"type":"way","id":8,"center":{"lat":45.15,"lon":25},
+                "tags":{"name":"Măcelăria Mircea","shop":"butcher"}},
+                {"type":"node","id":9,"lat":45.02,"lon":25.02,"tags":{"name":"Other","shop":"butcher"}}]}
                 """));
-        var result = search.find(new ShopNameRequest("macelaria","Brasov",null,null,null,null,null,null));
+        var result = search.find(city);
         assertThat(result.latitude()).isEqualTo(45);
-        assertThat(result.shops()).extracting("storeName").containsExactly("Măcelăria Mircea");
+        assertThat(result.radiusMeters()).isBetween(27000, 28000);
+        assertThat(result.shops()).extracting("storeName").containsExactly("Other", "Măcelăria Mircea");
         verify(osm).execute(contains("m[aăâĂÂ]cel[aăâĂÂ]r[iîÎ][aăâĂÂ]"));
         verifyNoInteractions(usage, google);
     }
 
     @Test
+    void checksEveryGooglePageAgainstTheCityRadiusAndCountsEachPage() {
+        when(osm.execute(anyString())).thenReturn(json.readTree(CITY), json.readTree("{\"elements\":[]}"));
+        when(usage.tryUse()).thenReturn(true);
+        var first = new Place("a", "Mircea", 45.15, 25);
+        var second = new Place("b", "Mircea", 45.16, 25);
+        var outside = new Place("c", "Mircea", 45.23, 25.25);
+        when(google.searchCityPage(anyString(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), nullable(String.class)))
+                .thenReturn(new GooglePlacesClient.SearchPage(List.of(first, outside), "next"),
+                        new GooglePlacesClient.SearchPage(List.of(first, second), ""));
+        assertThat(search.find(city).shops()).extracting("shopId").containsExactly("place:a", "place:b");
+        verify(usage, times(2)).tryUse();
+    }
+
+    @Test
+    void adminCentreDeterminesRadiusAndIncludesNeighbouringShopsBeyondTheCityBox() {
+        var offset = CITY.replace("\"members\":[", "\"members\":[{\"type\":\"node\",\"role\":\"admin_centre\",\"lat\":45.1,\"lon\":25},");
+        when(osm.execute(anyString())).thenReturn(json.readTree(offset), json.readTree("""
+                {"elements":[{"type":"node","id":9,"lat":45.3,"lon":25,
+                "tags":{"name":"Mircea","shop":"butcher"}}]}
+                """));
+        var result = search.find(city);
+        assertThat(result.latitude()).isEqualTo(45.1);
+        assertThat(result.radiusMeters()).isBetween(36000, 38000);
+        assertThat(result.shops()).hasSize(1);
+        verifyNoInteractions(usage, google);
+    }
+
+    @Test
+    void missingOrBrokenBoundariesNeverFallBackToARadius() {
+        when(osm.execute(anyString())).thenReturn(json.readTree("{\"elements\":[]}"),
+                json.readTree("{\"elements\":[{\"members\":[]}]}"));
+        assertThatThrownBy(() -> search.find(city)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> search.find(city)).isInstanceOf(ApiException.class);
+        verifyNoInteractions(usage, google, cache);
+    }
+
+    @Test
     void cityAndMapRespectQuota() {
         var empty = json.readTree("{\"elements\":[]}");
-        when(osm.execute(anyString())).thenReturn(json.readTree("{\"elements\":[{\"lat\":45,\"lon\":25}]}"), empty);
+        when(osm.execute(anyString())).thenReturn(json.readTree(CITY), empty);
         assertThatThrownBy(() -> search.find(new ShopNameRequest("Lidl","Brasov",null,null,null,null,null,null)))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> search.find(new ShopNameRequest("Lidl",null,null,null,44.,26.,44.1,26.1)))
