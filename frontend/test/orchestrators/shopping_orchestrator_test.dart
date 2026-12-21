@@ -522,6 +522,32 @@ void main() {
       expect(state.shopLocations.map((s) => s.name), ['osm:node:9', 'Mega Image']);
     });
 
+    for (final keepTarget in [true, false]) {
+      test('offline refresh drops deleted products (keep target: $keepTarget)', () async {
+        var offline = false;
+        when(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).thenAnswer((_) async {
+          if (offline) throw Exception('offline');
+          return [
+            shop('osm:node:9', 44.46, ['cafea', 'paine']),
+          ];
+        });
+        await load([milk, coffee, Product(name: 'paine')]);
+        offline = true;
+        final state = await load([if (keepTarget) milk, coffee]);
+        expect(state.hasConnectionError, isTrue);
+        final followed =
+            verify(mockGeofenceService.addGeofences(captureAny)).captured.last
+                as List<ShopLocation>;
+        expect(followed.expand((s) => s.products), ['cafea', if (keepTarget) 'lapte']);
+      });
+    }
+
     test('are followed when the search fails', () async {
       when(
         mockProductRepository.findShopsForProducts(

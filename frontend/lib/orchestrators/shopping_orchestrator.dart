@@ -175,13 +175,27 @@ class ShoppingOrchestrator {
     }
   }
 
-  Future<void> _followOnlyTargetShops() async {
-    final hasChosenShops = _productProvider.products.any(
-      (product) => product.targetShop != null || product.targetChain != null,
-    );
-    if (!hasChosenShops) return;
+  Future<void> _refreshCachedShops() async {
+    final products = _productProvider.products;
+    if (_state.shopLocations.isEmpty &&
+        !products.any((product) => product.targetShop != null || product.targetChain != null) &&
+        _geofenceUpdates == null) {
+      return;
+    }
+    final active = _searchedProducts().map((product) => product.name).toSet();
+    final cached = <ShopLocation>[];
+    for (final shop in _state.shopLocations) {
+      // Rebuild explicit choices from the current list, never from a previous assignment.
+      final remaining = shop.products
+          .where((name) => active.contains(name) && !shop.isChosenFor(name))
+          .toList();
+      if (remaining.isNotEmpty ||
+          (shop.chainId != null && products.any((p) => p.targetChain?.id == shop.chainId))) {
+        cached.add(shop.copyWith(products: remaining, targetProducts: [], chainProducts: []));
+      }
+    }
     try {
-      await _followShops(_state.shopLocations);
+      await _followShops(cached);
     } catch (e, s) {
       log(
         'Could not follow the chosen shops.',
@@ -225,7 +239,7 @@ class ShoppingOrchestrator {
         DebugFileLogger().log(
           'ShoppingOrchestrator._fetchProductsAndShops is waiting for a location',
         );
-        await _followOnlyTargetShops();
+        await _refreshCachedShops();
         return;
       }
       _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
@@ -267,7 +281,7 @@ class ShoppingOrchestrator {
         '[ShoppingOrchestrator] State updated in CATCH block: hasConnectionError = ${_state.hasConnectionError}, isLoading = ${_state.isLoading}',
       );
       _scheduleRetry();
-      await _followOnlyTargetShops();
+      await _refreshCachedShops();
     } finally {
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',
