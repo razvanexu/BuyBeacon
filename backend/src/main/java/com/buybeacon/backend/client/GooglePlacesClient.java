@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,6 +85,24 @@ public class GooglePlacesClient {
                 "textQuery", name, "pageSize", MAX_RESULTS,
                 "locationRestriction", Map.of("rectangle", Map.of(
                         "low", point(south, west), "high", point(north, east)))));
+    }
+
+    public record SearchPage(List<Place> places, String nextToken) {}
+
+    public SearchPage searchCityPage(String name, double south, double west, double north, double east,
+                                     String token) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("textQuery", name);
+        body.put("pageSize", MAX_RESULTS);
+        body.put("locationRestriction", Map.of("rectangle", Map.of(
+                "low", point(south, west), "high", point(north, east))));
+        if (token != null) body.put("pageToken", token);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(FIELD_MASK_HEADER, FIELDS + ",nextPageToken");
+        JsonNode response = record("shop-name", () -> restTemplate.postForObject(
+                TEXT_SEARCH_URL, new HttpEntity<>(body, headers), JsonNode.class));
+        if (response == null) throw new IllegalStateException("Missing Places response");
+        return new SearchPage(toPlaces(response), response.path("nextPageToken").asString(""));
     }
 
     public Optional<Place> findPlace(String placeId) {

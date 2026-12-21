@@ -71,6 +71,23 @@ class GooglePlacesClientTest {
     }
 
     @Test
+    void citySearchRequestsAndFollowsPageTokens() {
+        server.expect(requestTo(TEXT_URL))
+                .andExpect(header("X-Goog-FieldMask", "places.id,places.displayName,places.location,nextPageToken"))
+                .andExpect(jsonPath("$.pageToken").doesNotExist())
+                .andRespond(withSuccess("{\"nextPageToken\":\"page2\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(TEXT_URL))
+                .andExpect(jsonPath("$.pageToken").value("page2"))
+                .andExpect(jsonPath("$.locationRestriction.rectangle.high.latitude").value(45.0))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        var first = client.searchCityPage("Lidl", 44, 25, 45, 26, null);
+        assertThat(first.nextToken()).isEqualTo("page2");
+        assertThat(client.searchCityPage("Lidl", 44, 25, 45, 26, first.nextToken()).nextToken()).isEmpty();
+        server.verify();
+    }
+
+    @Test
     void keywordIsSearchedAsTextInTheSameArea() {
         server.expect(requestTo(TEXT_URL))
                 .andExpect(method(HttpMethod.POST))
