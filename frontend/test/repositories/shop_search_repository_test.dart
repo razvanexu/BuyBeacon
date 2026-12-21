@@ -56,7 +56,23 @@ void main() {
     );
   }
 
+  test('nearby reuses a recent location from the main map', () async {
+    when(location.userLocation).thenReturn(
+      AppLocation(
+        latitude: 45,
+        longitude: 25,
+        accuracy: 5,
+        isMoving: false,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await search();
+    expect(body, {'name': 'Mircea', 'latitude': 45, 'longitude': 25});
+    verifyNever(location.getCurrentLocation());
+  });
+
   test('nearby includes GPS and preserves branch identities and diacritics', () async {
+    when(location.userLocation).thenReturn(null);
     when(location.getCurrentLocation()).thenAnswer(
       (_) async => const AppLocation(latitude: 44, longitude: 26, accuracy: 5, isMoving: false),
     );

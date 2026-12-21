@@ -179,6 +179,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                   : ShopSearchMap(
                       results: results,
                       viewport: _viewport,
+                      nearby: !_inCity && !_viewport,
                       onSearch: _searching ? null : _search,
                       onChoose: (store) =>
                           Navigator.pop<StoreChoice>(context, _isCurrent(store) ? null : store),

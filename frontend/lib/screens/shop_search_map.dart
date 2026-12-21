@@ -3,13 +3,36 @@ import 'dart:math' as math;
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/repositories/shop_search_repository.dart';
+import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
+import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:provider/provider.dart';
+
+typedef ShopDistance = ({ShopLocation shop, double meters});
+
+List<ShopDistance> shopsByDistance(List<ShopLocation> shops, LatLng origin) {
+  return [
+    for (final shop in shops)
+      (shop: shop, meters: calculateDistance(origin, LatLng(shop.latitude, shop.longitude))),
+  ]..sort((a, b) {
+    final distance = a.meters.compareTo(b.meters);
+    return distance != 0 ? distance : a.shop.shopId!.compareTo(b.shop.shopId!);
+  });
+}
+
+String shopDistanceLabel(double meters, {required bool fromUser}) {
+  final distance = meters < 1000
+      ? '${meters.round()} m'
+      : '${(meters / 1000).toStringAsFixed(2).replaceAll(".", ",")} km';
+  return fromUser ? '$distance de tine' : '$distance de centrul căutării';
+}
 
 class ShopSearchMap extends StatefulWidget {
   final ShopResults results;
   final bool viewport;
+  final bool nearby;
   final ValueChanged<LatLngBounds>? onSearch;
   final ValueChanged<StoreChoice> onChoose;
 
@@ -17,6 +40,7 @@ class ShopSearchMap extends StatefulWidget {
     super.key,
     required this.results,
     required this.viewport,
+    required this.nearby,
     required this.onSearch,
     required this.onChoose,
   });
@@ -54,7 +78,7 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
       _map?.moveCamera(CameraUpdate.newLatLngZoom(results.center, 11));
       return;
     }
-    final points = results.shops.map(_point);
+    final points = [...results.shops.map(_point), if (widget.nearby) results.center];
     final lat = points.map((p) => p.latitude);
     final lng = points.map((p) => p.longitude);
     final bounds = LatLngBounds(
@@ -64,12 +88,34 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
     _map?.moveCamera(CameraUpdate.newLatLngBounds(bounds, 36));
   }
 
-  void _select(ShopLocation shop, {bool fromPin = false}) {
+  void _select(ShopLocation shop, int index, {bool fromPin = false}) {
     setState(() => _selected = shop);
-    if (!fromPin) _map?.animateCamera(CameraUpdate.newLatLng(_point(shop)));
+    if (!fromPin) {
+      final user = context.read<LocationService>().userLocation;
+      if (widget.nearby && user != null) {
+        final point = _point(shop);
+        _map?.animateCamera(
+          CameraUpdate.newLatLngBounds(
+            LatLngBounds(
+              southwest: LatLng(
+                math.min(user.latitude, point.latitude) - .001,
+                math.min(user.longitude, point.longitude) - .001,
+              ),
+              northeast: LatLng(
+                math.max(user.latitude, point.latitude) + .001,
+                math.max(user.longitude, point.longitude) + .001,
+              ),
+            ),
+            36,
+          ),
+        );
+      } else {
+        _map?.animateCamera(CameraUpdate.newLatLng(_point(shop)));
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_list.hasClients || _selected != shop) return;
-      final offset = widget.results.shops.indexOf(shop) * 72.0;
+      final offset = index * 72.0;
       _list.jumpTo(math.min(offset, _list.position.maxScrollExtent));
     });
   }
@@ -77,6 +123,9 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
   @override
   Widget build(BuildContext context) {
     final (:center, :shops) = widget.results;
+    final user = context.watch<LocationService>().userLocation;
+    final origin = user == null ? center : LatLng(user.latitude, user.longitude);
+    final rows = shopsByDistance(shops, origin);
     final selected = _selected;
     return Column(
       children: [
@@ -85,30 +134,29 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              GoogleMap(
+              ShopMap(
                 initialCameraPosition: CameraPosition(target: center, zoom: 11),
-                mapToolbarEnabled: false,
-                rotateGesturesEnabled: false,
-                tiltGesturesEnabled: false,
+                locationAvailable: user != null,
+                picking: true,
                 onMapCreated: (controller) {
                   _map = controller;
                   _fit();
                 },
                 markers: {
-                  for (final shop in shops)
+                  for (final (index, row) in rows.indexed)
                     Marker(
-                      markerId: MarkerId(shop.shopId!),
-                      position: _point(shop),
+                      markerId: MarkerId(row.shop.shopId!),
+                      position: _point(row.shop),
                       icon: BitmapDescriptor.defaultMarkerWithHue(
-                        selected == shop ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueRed,
+                        selected == row.shop ? BitmapDescriptor.hueViolet : BitmapDescriptor.hueRed,
                       ),
                       consumeTapEvents: true,
-                      onTap: () => _select(shop, fromPin: true),
+                      onTap: () => _select(row.shop, index, fromPin: true),
                     ),
                 },
               ),
               Align(
-                alignment: Alignment.topCenter,
+                alignment: Alignment.topLeft,
                 child: FilledButton.tonalIcon(
                   icon: const Icon(Icons.search),
                   label: const Text('Caută în această zonă'),
@@ -145,17 +193,14 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
                   itemCount: shops.length,
                   itemExtent: 72,
                   itemBuilder: (_, index) {
-                    final shop = shops[index];
-                    final km = calculateDistance(center, _point(shop)) / 1000;
+                    final (:shop, :meters) = rows[index];
                     return ListTile(
                       selected: selected == shop,
                       selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
                       leading: Icon(selected == shop ? Icons.check_circle : Icons.place_outlined),
                       title: Text(shop.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        '${km.toStringAsFixed(2).replaceAll(".", ",")} km de centrul căutării',
-                      ),
-                      onTap: () => _select(shop),
+                      subtitle: Text(shopDistanceLabel(meters, fromUser: user != null)),
+                      onTap: () => _select(shop, index),
                     );
                   },
                 ),
@@ -167,7 +212,11 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => widget.onChoose(StoreChoice.shop(selected.shopId!, selected.name)),
-                child: Text('Alege ${selected.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  'Alege ${selected.name} · ${shopDistanceLabel(calculateDistance(origin, _point(selected)), fromUser: user != null)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ),

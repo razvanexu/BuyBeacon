@@ -31,7 +31,11 @@ class ShopSearchRepository {
     } else if (city != null) {
       body['city'] = city.trim();
     } else {
-      final fix = await location.getCurrentLocation() ?? location.userLocation;
+      final cached = location.userLocation;
+      final timestamp = cached?.timestamp;
+      final fresh =
+          timestamp != null && DateTime.now().difference(timestamp) < const Duration(minutes: 1);
+      final fix = fresh ? cached : await location.getCurrentLocation() ?? cached;
       if (fix == null) throw const LocationUnavailableException();
       body.addAll({'latitude': fix.latitude, 'longitude': fix.longitude});
     }
