@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
+import 'package:buy_beacon/repositories/shop_search_repository.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/guest_service.dart';
@@ -26,9 +27,7 @@ void onNotificationTap(NotificationResponse response) {
     '[onNotificationTap] Notification tapped with payload: ${response.payload}',
     name: 'MyAppMain',
   );
-  navigatorKey.currentState?.push(
-    MaterialPageRoute(builder: (context) => const MapScreen()),
-  );
+  navigatorKey.currentState?.push(MaterialPageRoute(builder: (context) => const MapScreen()));
 }
 
 void main() async {
@@ -77,6 +76,7 @@ void main() async {
     MultiProvider(
       providers: [
         Provider<ShoppingOrchestrator>(create: (_) => shoppingOrchestrator, lazy: false),
+        Provider(create: (_) => ShopSearchRepository(sessionService, locationService)),
         ChangeNotifierProvider.value(value: locationService),
         ChangeNotifierProvider.value(value: productProvider),
         ChangeNotifierProvider.value(value: geofenceService),
