@@ -6,7 +6,12 @@ import 'package:buy_beacon/utils/target_shops.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+  const mega = TargetShop(
+    shopId: 'osm:node:1',
+    name: 'Mega Image',
+    latitude: 44.5,
+    longitude: 26.2,
+  );
 
   ShopLocation shop(String? id, double latitude, List<String> products) => ShopLocation(
     shopId: id,
@@ -17,7 +22,9 @@ void main() {
   );
 
   test('without a chosen shop nothing changes', () {
-    final shops = [shop('osm:node:9', 44.4, ['lapte'])];
+    final shops = [
+      shop('osm:node:9', 44.4, ['lapte']),
+    ];
 
     expect(withTargetShops(shops, [Product(name: 'lapte')]), same(shops));
   });
@@ -47,10 +54,10 @@ void main() {
       shop('osm:node:1', 44.49, ['cafea']),
       shop(null, 44.5, ['cafea']),
     ]) {
-      final result = withTargetShops([found], [
-        Product(name: 'cafea'),
-        Product(name: 'lapte', targetShop: mega),
-      ]);
+      final result = withTargetShops(
+        [found],
+        [Product(name: 'cafea'), Product(name: 'lapte', targetShop: mega)],
+      );
 
       expect(result.single.products, ['cafea', 'lapte']);
       expect(result.single.targetProducts, ['lapte']);
@@ -70,6 +77,23 @@ void main() {
     expect(result.first.products, ['cafea']);
   });
 
+  test('distinct targets at the same coordinates stay separate', () {
+    const other = TargetShop(shopId: 'place:x', name: 'Other', latitude: 44.5, longitude: 26.2);
+    final result = withTargetShops(
+      [
+        shop(null, 44.5, ['cafea']),
+      ],
+      [
+        Product(name: 'cafea'),
+        Product(name: 'lapte', targetShop: mega),
+        Product(name: 'paine', targetShop: other),
+      ],
+    );
+    expect(result.map((s) => s.shopId), [mega.shopId, other.shopId]);
+    expect(result.first.products, ['cafea', 'lapte']);
+    expect(result.last.products, ['paine']);
+  });
+
   group('chains', () {
     const lidl = StoreChain(id: 'lidl', name: 'Lidl');
     final cheddar = Product(name: 'cheddar', targetChain: lidl);
@@ -86,7 +110,11 @@ void main() {
 
     test('every shop of the chain gets the products assigned to it', () {
       final result = withTargetShops(
-        [lidlShop('a', []), lidlShop('b', ['cafea']), shop('osm:node:9', 44.4, ['cheddar'])],
+        [
+          lidlShop('a', []),
+          lidlShop('b', ['cafea']),
+          shop('osm:node:9', 44.4, ['cheddar']),
+        ],
         [cheddar, butter, Product(name: 'cafea')],
       );
 

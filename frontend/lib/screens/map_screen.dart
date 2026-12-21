@@ -45,9 +45,7 @@ class _MapScreenState extends State<MapScreen> {
     if (_mapController == null || userLocation == null) return;
 
     _mapController?.animateCamera(
-      CameraUpdate.newLatLng(
-        LatLng(userLocation.latitude, userLocation.longitude),
-      ),
+      CameraUpdate.newLatLng(LatLng(userLocation.latitude, userLocation.longitude)),
     );
   }
 
@@ -71,16 +69,10 @@ class _MapScreenState extends State<MapScreen> {
         .map(
           (shop) => (
             shop: shop,
-            distance: calculateDistance(
-              userLatLng,
-              LatLng(shop.latitude, shop.longitude),
-            ),
+            distance: calculateDistance(userLatLng, LatLng(shop.latitude, shop.longitude)),
           ),
         )
-        .where(
-          (entry) =>
-              entry.distance <= _visibleRadiusMeters || entry.shop.isChosen,
-        )
+        .where((entry) => entry.distance <= _visibleRadiusMeters || entry.shop.isChosen)
         .toList();
 
     if (shopsWithDistance.isEmpty) {
@@ -109,15 +101,13 @@ class _MapScreenState extends State<MapScreen> {
 
       final double hue =
           highlighted[shop]?.markerHue ??
-          (distance <= _nearRadiusMeters
-              ? BitmapDescriptor.hueYellow
-              : BitmapDescriptor.hueRed);
+          (distance <= _nearRadiusMeters ? BitmapDescriptor.hueYellow : BitmapDescriptor.hueRed);
 
       markers.add(
         Marker(
           // Chain branches often share the exact same display name. Coordinates
           // keep every physical branch as a separate marker.
-          markerId: MarkerId('${shop.name}_${shop.latitude}_${shop.longitude}'),
+          markerId: MarkerId(shop.shopId ?? '${shop.name}_${shop.latitude}_${shop.longitude}'),
           position: LatLng(shop.latitude, shop.longitude),
           infoWindow: InfoWindow(
             title: shop.name,
@@ -154,16 +144,12 @@ class _MapScreenState extends State<MapScreen> {
         // The StreamBuilder listens for shop location and loading state changes.
         return StreamBuilder<ShoppingState>(
           stream: orchestrator.onStateChanged,
-          initialData:
-              orchestrator.currentState, // Use current state for initial build
+          initialData: orchestrator.currentState, // Use current state for initial build
           builder: (context, snapshot) {
             final allShopLocations = snapshot.data?.shopLocations ?? [];
             final isLoading = snapshot.data?.isLoading ?? false;
 
-            final initialCameraPosition = LatLng(
-              userLocation.latitude,
-              userLocation.longitude,
-            );
+            final initialCameraPosition = LatLng(userLocation.latitude, userLocation.longitude);
 
             final Set<Marker> currentMarkers = _createShopMarkers(
               allShopLocations,
@@ -177,9 +163,7 @@ class _MapScreenState extends State<MapScreen> {
                 actions: const [StopAppButton()],
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(4.0),
-                  child: isLoading
-                      ? const LinearProgressIndicator()
-                      : const SizedBox.shrink(),
+                  child: isLoading ? const LinearProgressIndicator() : const SizedBox.shrink(),
                 ),
               ),
               body: Stack(
@@ -204,10 +188,7 @@ class _MapScreenState extends State<MapScreen> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 3,
-                          ),
+                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                           child: Text(
                             'Date magazine © OpenStreetMap contributors',
                             style: TextStyle(fontSize: 10),
