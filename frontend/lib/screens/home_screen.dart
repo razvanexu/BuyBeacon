@@ -324,11 +324,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       tileColor: theme.colorScheme.surfaceContainerHighest,
       leading: Icon(store.isAnywhere ? Icons.location_on_outlined : Icons.storefront),
       title: Text(store.label, style: theme.textTheme.titleMedium),
-      trailing: IconButton(
-        icon: const Icon(Icons.add),
-        tooltip: 'Adaugă la ${store.label}',
-        onPressed: () => _addToStore(store),
-      ),
+      trailing: store.isChain
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: 'Adaugă la ${store.label}',
+              onPressed: () => _addToStore(store),
+            ),
     );
   }
 
@@ -501,11 +503,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       await provider.moveProducts(products, store);
       _showMessage(
-        store.isAnywhere
-            ? 'Căutăm din nou în toate magazinele.'
-            : store.isChain
-            ? 'Lanțul a fost ales.'
-            : 'Magazinul a fost ales.',
+        store.isAnywhere ? 'Căutăm din nou în toate magazinele.' : 'Magazinul a fost ales.',
       );
     } catch (e, s) {
       log('Could not save the chosen shop.', name: 'HomeScreen', error: e, stackTrace: s);

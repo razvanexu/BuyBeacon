@@ -136,7 +136,11 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return query.append(");out center tags;").toString();
     }
 
-    private List<PhysicalStoreCandidate> parseCandidates(JsonNode response, List<String> osmTags) {
+    static List<PhysicalStoreCandidate> namedStores(JsonNode response) {
+        return parseCandidates(response, List.of());
+    }
+
+    private static List<PhysicalStoreCandidate> parseCandidates(JsonNode response, List<String> osmTags) {
         if (response == null || !response.path("elements").isArray()) {
             throw new IllegalStateException("Overpass returned no list of elements");
         }
@@ -178,12 +182,12 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return List.copyOf(unique.values());
     }
 
-    private boolean isCustomerFacingPhysicalStore(JsonNode tags, List<String> osmTags) {
+    private static boolean isCustomerFacingPhysicalStore(JsonNode tags, List<String> osmTags) {
         if (!tags.isObject()) {
             return false;
         }
         String shopType = tags.path("shop").asString().toLowerCase(Locale.ROOT);
-        if (osmTags.stream().noneMatch(osmTag -> hasTag(tags, osmTag))) {
+        if (!osmTags.isEmpty() && osmTags.stream().noneMatch(osmTag -> hasTag(tags, osmTag))) {
             return false;
         }
         if (REJECTED_SHOP_TYPES.contains(shopType)
@@ -201,22 +205,22 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
                 && !"yes".equalsIgnoreCase(tags.path("online_only").asString());
     }
 
-    private boolean hasTag(JsonNode tags, String osmTag) {
+    private static boolean hasTag(JsonNode tags, String osmTag) {
         String[] keyAndValue = osmTag.split("=", 2);
         return keyAndValue[1].equalsIgnoreCase(tags.path(keyAndValue[0]).asString());
     }
 
-    private boolean hasTruthyTag(JsonNode tags, String key) {
+    private static boolean hasTruthyTag(JsonNode tags, String key) {
         String value = tags.path(key).asString();
         return "yes".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value);
     }
 
-    private String storeType(JsonNode tags) {
+    private static String storeType(JsonNode tags) {
         String shop = tags.path("shop").asString();
         return shop.isBlank() ? tags.path("amenity").asString() : shop;
     }
 
-    private Double coordinate(JsonNode element, String field) {
+    private static Double coordinate(JsonNode element, String field) {
         JsonNode direct = element.get(field);
         if (direct != null && direct.isNumber()) {
             return direct.asDouble();
@@ -225,7 +229,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return centered != null && centered.isNumber() ? centered.asDouble() : null;
     }
 
-    private String fallbackName(String storeType) {
+    private static String fallbackName(String storeType) {
         return switch (storeType) {
             case "supermarket", "convenience", "grocery", "deli", "greengrocer" -> "Magazin alimentar";
             case "hardware", "doityourself", "trade", "building_materials" -> "Magazin de bricolaj";
@@ -238,7 +242,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         };
     }
 
-    private String firstNonBlank(String... values) {
+    private static String firstNonBlank(String... values) {
         for (String value : values) {
             if (value != null && !value.isBlank()) {
                 return value;
@@ -247,7 +251,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         return "Magazin local";
     }
 
-    private boolean validCoordinates(double latitude, double longitude) {
+    private static boolean validCoordinates(double latitude, double longitude) {
         return Double.isFinite(latitude) && Double.isFinite(longitude)
                 && latitude >= -90 && latitude <= 90
                 && longitude >= -180 && longitude <= 180;
