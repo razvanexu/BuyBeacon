@@ -21,6 +21,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "This account is not allowed to do this."),
     PRODUCT_LIMIT_EXCEEDED(HttpStatus.FORBIDDEN, "Too many products."),
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
+    CITY_NOT_FOUND(HttpStatus.NOT_FOUND, "City not found."),
     SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no shop with this ID."),
     CHAIN_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no store chain with this ID."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),

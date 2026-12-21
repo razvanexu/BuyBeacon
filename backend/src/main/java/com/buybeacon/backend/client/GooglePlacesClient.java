@@ -79,6 +79,13 @@ public class GooglePlacesClient {
                         "high", point(latitude + latitudeSpan, longitude + longitudeSpan)))));
     }
 
+    public List<Place> searchByName(String name, double south, double west, double north, double east) {
+        return search("shop-name", TEXT_SEARCH_URL, Map.of(
+                "textQuery", name, "pageSize", MAX_RESULTS,
+                "locationRestriction", Map.of("rectangle", Map.of(
+                        "low", point(south, west), "high", point(north, east)))));
+    }
+
     public Optional<Place> findPlace(String placeId) {
         HttpHeaders headers = new HttpHeaders();
         headers.set(FIELD_MASK_HEADER, DETAILS_FIELDS);
