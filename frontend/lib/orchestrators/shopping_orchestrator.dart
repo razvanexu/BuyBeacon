@@ -32,6 +32,7 @@ class ShoppingOrchestrator {
 
   ShoppingState get currentState => _state;
 
+  bool _stopped = false;
   int _fetchNumber = 0;
   Future<void>? _geofenceUpdates;
   Timer? _retryTimer;
@@ -207,6 +208,7 @@ class ShoppingOrchestrator {
   }
 
   Future<void> _fetchProductsAndShops() async {
+    if (_stopped) return;
     final fetchNumber = ++_fetchNumber;
     log('[ShoppingOrchestrator] _fetchProductsAndShops called.', name: 'ShoppingOrchestrator');
     // _emitState(isLoading: true);
@@ -326,20 +328,26 @@ class ShoppingOrchestrator {
     _controller.add(_state);
   }
 
-  Future<void> shutdown() async {
-    log('[ShoppingOrchestrator] Shutting down.', name: 'ShoppingOrchestrator');
-    DebugFileLogger().log('ShoppingOrchestrator.shutdown requested by the user');
+  void _stopUpdates() {
+    if (_stopped) return;
+    _stopped = true;
+    _fetchNumber++;
     _cancelRetryTimer();
     _productProvider.onProductsChanged = null;
     _locationService.removeListener(_onLocationChanged);
+  }
+
+  Future<void> shutdown() async {
+    log('[ShoppingOrchestrator] Shutting down.', name: 'ShoppingOrchestrator');
+    DebugFileLogger().log('ShoppingOrchestrator.shutdown requested by the user');
+    _stopUpdates();
+    await _geofenceUpdates;
     await _geofenceService.stopMonitoring();
     await _locationService.stopTracking();
   }
 
   void dispose() {
     _controller.close();
-    _cancelRetryTimer();
-    _productProvider.onProductsChanged = null;
-    _locationService.removeListener(_onLocationChanged);
+    _stopUpdates();
   }
 }

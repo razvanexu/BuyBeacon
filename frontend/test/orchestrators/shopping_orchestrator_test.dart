@@ -735,6 +735,37 @@ void main() {
       expect(customMockProductProvider.onProductsChanged, isNull);
     });
 
+    test('ignores a search completed after shutdown', () async {
+      final result = Completer<List<ShopLocation>>();
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) => result.future);
+      customMockProductProvider.productsInternal = [Product(name: 'Milk')];
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      await orchestrator.shutdown();
+      result.complete([]);
+      await pumpEventQueue();
+      verifyNever(mockGeofenceService.addGeofences(any));
+    });
+
+    test('drains a running geofence update before stopping monitoring', () async {
+      final pending = Completer<void>();
+      when(mockGeofenceService.addGeofences(any)).thenAnswer((_) => pending.future);
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      final stopping = orchestrator.shutdown();
+      await pumpEventQueue();
+      verifyNever(mockGeofenceService.stopMonitoring());
+      pending.complete();
+      await stopping;
+      verify(mockGeofenceService.stopMonitoring()).called(1);
+    });
+
     test('cancels a pending retry', () {
       fakeAsync((async) {
         customMockProductProvider.productsInternal = [Product(name: 'Milk')];
