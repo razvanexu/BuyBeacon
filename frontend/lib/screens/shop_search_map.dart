@@ -122,7 +122,7 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
 
   @override
   Widget build(BuildContext context) {
-    final (:center, :shops) = widget.results;
+    final (:center, :shops, :radiusMeters) = widget.results;
     final user = context.watch<LocationService>().userLocation;
     final origin = user == null ? center : LatLng(user.latitude, user.longitude);
     final rows = shopsByDistance(shops, origin);
@@ -171,6 +171,11 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
             ],
           ),
         ),
+        if (!widget.nearby && !widget.viewport && radiusMeters != null && radiusMeters > 0)
+          Text(
+            'Rază de căutare: ${(radiusMeters / 1000).toStringAsFixed(1).replaceAll(".", ",")} km',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (shops.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),

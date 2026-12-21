@@ -38,6 +38,7 @@ void main() {
             jsonEncode({
               'latitude': 44,
               'longitude': 26,
+              if (city != null) 'radiusMeters': 17580,
               'shops': [
                 for (final id in ['osm:node:1', 'osm:node:2'])
                   {
@@ -83,7 +84,8 @@ void main() {
   });
 
   test('city and viewport do not require GPS', () async {
-    await search(city: ' Brașov ');
+    final result = await search(city: ' Brașov ');
+    expect(result.radiusMeters, 17580);
     expect(body, {'name': 'Mircea', 'city': 'Brașov'});
     await search(
       bounds: LatLngBounds(southwest: const LatLng(44, 26), northeast: const LatLng(44.1, 26.1)),
