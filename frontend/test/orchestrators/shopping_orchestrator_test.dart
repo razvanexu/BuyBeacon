@@ -65,6 +65,7 @@ void main() {
 
     log('TEST_DEBUG: setUp - ABOUT TO CREATE ShoppingOrchestrator');
     orchestrator = ShoppingOrchestrator(
+      editDelay: Duration.zero,
       productProvider: customMockProductProvider,
       productRepository: mockProductRepository,
       geofenceService: mockGeofenceService,
@@ -76,6 +77,64 @@ void main() {
 
   tearDown(() {
     orchestrator.dispose();
+  });
+
+  group('list edits', () {
+    setUp(() {
+      orchestrator.dispose();
+      orchestrator = ShoppingOrchestrator(
+        productProvider: customMockProductProvider,
+        productRepository: mockProductRepository,
+        geofenceService: mockGeofenceService,
+        locationService: mockLocationService,
+      );
+    });
+
+    void change(List<String> names) {
+      customMockProductProvider.productsInternal = names
+          .map((name) => Product(name: name))
+          .toList();
+      customMockProductProvider.triggerOnProductsChanged();
+    }
+
+    test('only searches for the latest list after a quiet period', () {
+      fakeAsync((async) {
+        change(['milk']);
+        async.elapse(const Duration(milliseconds: 400));
+        change(['milk', 'bread']);
+        async.elapse(const Duration(milliseconds: 599));
+        verifyNever(mockProductRepository.resolveCategories(any));
+        async.elapse(const Duration(milliseconds: 1));
+        verify(mockProductRepository.resolveCategories(['milk', 'bread'])).called(1);
+        verify(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).called(1);
+      });
+    });
+
+    test('clearing cancels the queued search and removes geofences immediately', () {
+      fakeAsync((async) {
+        change(['milk']);
+        change([]);
+        async.flushMicrotasks();
+        verify(mockGeofenceService.addGeofences([])).called(1);
+        async.elapse(const Duration(seconds: 1));
+        verify(mockProductRepository.resolveCategories(any)).called(1);
+      });
+    });
+
+    test('dispose cancels pending edits', () {
+      fakeAsync((async) {
+        change(['milk']);
+        orchestrator.dispose();
+        async.elapse(const Duration(seconds: 1));
+        verifyNever(mockProductRepository.resolveCategories(any));
+      });
+    });
   });
 
   group('Shopping Orchestrator', () {

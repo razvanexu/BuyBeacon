@@ -35,6 +35,8 @@ class ShoppingOrchestrator {
   bool _stopped = false;
   int _fetchNumber = 0;
   Future<void>? _geofenceUpdates;
+  final Duration editDelay;
+  Timer? _editTimer;
   Timer? _retryTimer;
   int _retryAttempt = 0;
   static const Duration _initialRetryDelay = Duration(seconds: 30);
@@ -57,6 +59,7 @@ class ShoppingOrchestrator {
   static const Duration _maxCachedLocationAge = Duration(seconds: 60);
 
   ShoppingOrchestrator({
+    this.editDelay = const Duration(milliseconds: 600),
     required ProductProvider productProvider,
     required ProductRepository productRepository,
     required GeofenceService geofenceService,
@@ -69,13 +72,21 @@ class ShoppingOrchestrator {
     _locationService.addListener(_onLocationChanged);
   }
 
-  Future<void> _onProductsChanged() async {
+  void _onProductsChanged() {
+    if (_stopped) return;
     _cancelRetryTimer();
-    await _fetchProductsAndShops();
+    _editTimer?.cancel();
+    if (_productProvider.products.isEmpty || editDelay == Duration.zero) {
+      _fetchProductsAndShops();
+      return;
+    }
+    // Invalidate in-flight results now, before the next search starts.
+    _fetchNumber++;
+    _editTimer = Timer(editDelay, _fetchProductsAndShops);
   }
 
   void _onLocationChanged() {
-    if (_state.isLoading || _searchedProducts().isEmpty) return;
+    if ((_editTimer?.isActive ?? false) || _state.isLoading || _searchedProducts().isEmpty) return;
 
     final currentLocation = _locationService.userLocation;
     if (currentLocation == null) return;
@@ -331,6 +342,7 @@ class ShoppingOrchestrator {
   void _stopUpdates() {
     if (_stopped) return;
     _stopped = true;
+    _editTimer?.cancel();
     _fetchNumber++;
     _cancelRetryTimer();
     _productProvider.onProductsChanged = null;
