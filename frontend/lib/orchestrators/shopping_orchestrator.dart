@@ -33,6 +33,7 @@ class ShoppingOrchestrator {
   ShoppingState get currentState => _state;
 
   int _fetchNumber = 0;
+  Future<void>? _geofenceUpdates;
   Timer? _retryTimer;
   int _retryAttempt = 0;
   static const Duration _initialRetryDelay = Duration(seconds: 30);
@@ -125,10 +126,7 @@ class ShoppingOrchestrator {
     if (location == null) throw const LocationUnavailableException();
 
     var shops = _state.shopLocations
-        .where(
-          (shop) =>
-              shop.products.contains(product.name) && !shop.isChosenFor(product.name),
-        )
+        .where((shop) => shop.products.contains(product.name) && !shop.isChosenFor(product.name))
         .toList();
     if (shops.isEmpty) {
       shops = await _productRepository.findShopsForProducts(
@@ -162,8 +160,19 @@ class ShoppingOrchestrator {
   Future<void> _followShops(List<ShopLocation> foundShops) async {
     final shops = withTargetShops(foundShops, _productProvider.products);
     final fetchNumber = _fetchNumber;
-    await _geofenceService.addGeofences(shops);
-    if (fetchNumber == _fetchNumber) _state = _state.copyWith(shopLocations: shops);
+    // Tracelet applies a diff against mutable state. Finish one diff before
+    // starting another and skip queued results superseded while waiting.
+    final previous = _geofenceUpdates;
+    final done = Completer<void>();
+    _geofenceUpdates = done.future;
+    try {
+      if (previous != null) await previous;
+      if (fetchNumber != _fetchNumber) return;
+      await _geofenceService.addGeofences(shops);
+      if (fetchNumber == _fetchNumber) _state = _state.copyWith(shopLocations: shops);
+    } finally {
+      done.complete();
+    }
   }
 
   Future<void> _followOnlyTargetShops() async {
@@ -185,10 +194,7 @@ class ShoppingOrchestrator {
 
   Future<void> _fetchProductsAndShops() async {
     final fetchNumber = ++_fetchNumber;
-    log(
-      '[ShoppingOrchestrator] _fetchProductsAndShops called.',
-      name: 'ShoppingOrchestrator',
-    );
+    log('[ShoppingOrchestrator] _fetchProductsAndShops called.', name: 'ShoppingOrchestrator');
     // _emitState(isLoading: true);
     _state = _state.copyWith(isLoading: true, hasConnectionError: false);
     _controller.add(_state);
@@ -203,10 +209,7 @@ class ShoppingOrchestrator {
       final products = _searchedProducts();
 
       if (products.isEmpty) {
-        log(
-          '[ShoppingOrchestrator] No products to search for.',
-          name: 'ShoppingOrchestrator',
-        );
+        log('[ShoppingOrchestrator] No products to search for.', name: 'ShoppingOrchestrator');
         await _followShops([]);
         return;
       }
@@ -245,19 +248,14 @@ class ShoppingOrchestrator {
       );
       await _followShops(shopLocations);
 
-      log(
-        '[ShoppingOrchestrator] Finished calling addGeofences.',
-        name: 'ShoppingOrchestrator',
-      );
+      log('[ShoppingOrchestrator] Finished calling addGeofences.', name: 'ShoppingOrchestrator');
 
       if (fetchNumber != _fetchNumber) return;
       _state = _state.copyWith(hasConnectionError: false);
       _cancelRetryTimer();
     } catch (e, s) {
       if (fetchNumber != _fetchNumber) return;
-      log(
-        '[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!',
-      );
+      log('[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!');
       log(
         'Failed to update shops or geofences',
         name: 'ShoppingOrchestrator',
@@ -283,9 +281,7 @@ class ShoppingOrchestrator {
     _retryAttempt++;
 
     final delayInSeconds = _initialRetryDelay.inSeconds * pow(2, _retryAttempt);
-    final cappedDelay = Duration(
-      seconds: min(delayInSeconds.toInt(), _maxRetryDelay.inSeconds),
-    );
+    final cappedDelay = Duration(seconds: min(delayInSeconds.toInt(), _maxRetryDelay.inSeconds));
 
     log(
       'Scheduling retry attempt #$_retryAttempt in ${cappedDelay.inMinutes} minutes.',
