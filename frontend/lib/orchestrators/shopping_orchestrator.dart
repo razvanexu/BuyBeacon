@@ -32,7 +32,11 @@ class ShoppingOrchestrator {
 
   ShoppingState get currentState => _state;
 
+  bool _stopped = false;
   int _fetchNumber = 0;
+  Future<void>? _geofenceUpdates;
+  final Duration editDelay;
+  Timer? _editTimer;
   Timer? _retryTimer;
   int _retryAttempt = 0;
   static const Duration _initialRetryDelay = Duration(seconds: 30);
@@ -55,6 +59,7 @@ class ShoppingOrchestrator {
   static const Duration _maxCachedLocationAge = Duration(seconds: 60);
 
   ShoppingOrchestrator({
+    this.editDelay = const Duration(milliseconds: 600),
     required ProductProvider productProvider,
     required ProductRepository productRepository,
     required GeofenceService geofenceService,
@@ -67,13 +72,21 @@ class ShoppingOrchestrator {
     _locationService.addListener(_onLocationChanged);
   }
 
-  Future<void> _onProductsChanged() async {
+  void _onProductsChanged() {
+    if (_stopped) return;
     _cancelRetryTimer();
-    await _fetchProductsAndShops();
+    _editTimer?.cancel();
+    if (_productProvider.products.isEmpty || editDelay == Duration.zero) {
+      _fetchProductsAndShops();
+      return;
+    }
+    // Invalidate in-flight results now, before the next search starts.
+    _fetchNumber++;
+    _editTimer = Timer(editDelay, _fetchProductsAndShops);
   }
 
   void _onLocationChanged() {
-    if (_state.isLoading || _searchedProducts().isEmpty) return;
+    if ((_editTimer?.isActive ?? false) || _state.isLoading || _searchedProducts().isEmpty) return;
 
     final currentLocation = _locationService.userLocation;
     if (currentLocation == null) return;
@@ -125,10 +138,7 @@ class ShoppingOrchestrator {
     if (location == null) throw const LocationUnavailableException();
 
     var shops = _state.shopLocations
-        .where(
-          (shop) =>
-              shop.products.contains(product.name) && !shop.isChosenFor(product.name),
-        )
+        .where((shop) => shop.products.contains(product.name) && !shop.isChosenFor(product.name))
         .toList();
     if (shops.isEmpty) {
       shops = await _productRepository.findShopsForProducts(
@@ -162,17 +172,42 @@ class ShoppingOrchestrator {
   Future<void> _followShops(List<ShopLocation> foundShops) async {
     final shops = withTargetShops(foundShops, _productProvider.products);
     final fetchNumber = _fetchNumber;
-    await _geofenceService.addGeofences(shops);
-    if (fetchNumber == _fetchNumber) _state = _state.copyWith(shopLocations: shops);
+    // Tracelet applies a diff against mutable state. Finish one diff before
+    // starting another and skip queued results superseded while waiting.
+    final previous = _geofenceUpdates;
+    final done = Completer<void>();
+    _geofenceUpdates = done.future;
+    try {
+      if (previous != null) await previous;
+      if (fetchNumber != _fetchNumber) return;
+      await _geofenceService.addGeofences(shops);
+      if (fetchNumber == _fetchNumber) _state = _state.copyWith(shopLocations: shops);
+    } finally {
+      done.complete();
+    }
   }
 
-  Future<void> _followOnlyTargetShops() async {
-    final hasChosenShops = _productProvider.products.any(
-      (product) => product.targetShop != null || product.targetChain != null,
-    );
-    if (!hasChosenShops) return;
+  Future<void> _refreshCachedShops() async {
+    final products = _productProvider.products;
+    if (_state.shopLocations.isEmpty &&
+        !products.any((product) => product.targetShop != null || product.targetChain != null) &&
+        _geofenceUpdates == null) {
+      return;
+    }
+    final active = _searchedProducts().map((product) => product.name).toSet();
+    final cached = <ShopLocation>[];
+    for (final shop in _state.shopLocations) {
+      // Rebuild explicit choices from the current list, never from a previous assignment.
+      final remaining = shop.products
+          .where((name) => active.contains(name) && !shop.isChosenFor(name))
+          .toList();
+      if (remaining.isNotEmpty ||
+          (shop.chainId != null && products.any((p) => p.targetChain?.id == shop.chainId))) {
+        cached.add(shop.copyWith(products: remaining, targetProducts: [], chainProducts: []));
+      }
+    }
     try {
-      await _followShops(_state.shopLocations);
+      await _followShops(cached);
     } catch (e, s) {
       log(
         'Could not follow the chosen shops.',
@@ -184,11 +219,9 @@ class ShoppingOrchestrator {
   }
 
   Future<void> _fetchProductsAndShops() async {
+    if (_stopped) return;
     final fetchNumber = ++_fetchNumber;
-    log(
-      '[ShoppingOrchestrator] _fetchProductsAndShops called.',
-      name: 'ShoppingOrchestrator',
-    );
+    log('[ShoppingOrchestrator] _fetchProductsAndShops called.', name: 'ShoppingOrchestrator');
     // _emitState(isLoading: true);
     _state = _state.copyWith(isLoading: true, hasConnectionError: false);
     _controller.add(_state);
@@ -203,10 +236,7 @@ class ShoppingOrchestrator {
       final products = _searchedProducts();
 
       if (products.isEmpty) {
-        log(
-          '[ShoppingOrchestrator] No products to search for.',
-          name: 'ShoppingOrchestrator',
-        );
+        log('[ShoppingOrchestrator] No products to search for.', name: 'ShoppingOrchestrator');
         await _followShops([]);
         return;
       }
@@ -222,7 +252,7 @@ class ShoppingOrchestrator {
         DebugFileLogger().log(
           'ShoppingOrchestrator._fetchProductsAndShops is waiting for a location',
         );
-        await _followOnlyTargetShops();
+        await _refreshCachedShops();
         return;
       }
       _lastFetchLocation = LatLng(currentLocation.latitude, currentLocation.longitude);
@@ -245,19 +275,14 @@ class ShoppingOrchestrator {
       );
       await _followShops(shopLocations);
 
-      log(
-        '[ShoppingOrchestrator] Finished calling addGeofences.',
-        name: 'ShoppingOrchestrator',
-      );
+      log('[ShoppingOrchestrator] Finished calling addGeofences.', name: 'ShoppingOrchestrator');
 
       if (fetchNumber != _fetchNumber) return;
       _state = _state.copyWith(hasConnectionError: false);
       _cancelRetryTimer();
     } catch (e, s) {
       if (fetchNumber != _fetchNumber) return;
-      log(
-        '[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!',
-      );
+      log('[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!');
       log(
         'Failed to update shops or geofences',
         name: 'ShoppingOrchestrator',
@@ -269,7 +294,7 @@ class ShoppingOrchestrator {
         '[ShoppingOrchestrator] State updated in CATCH block: hasConnectionError = ${_state.hasConnectionError}, isLoading = ${_state.isLoading}',
       );
       _scheduleRetry();
-      await _followOnlyTargetShops();
+      await _refreshCachedShops();
     } finally {
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',
@@ -283,9 +308,7 @@ class ShoppingOrchestrator {
     _retryAttempt++;
 
     final delayInSeconds = _initialRetryDelay.inSeconds * pow(2, _retryAttempt);
-    final cappedDelay = Duration(
-      seconds: min(delayInSeconds.toInt(), _maxRetryDelay.inSeconds),
-    );
+    final cappedDelay = Duration(seconds: min(delayInSeconds.toInt(), _maxRetryDelay.inSeconds));
 
     log(
       'Scheduling retry attempt #$_retryAttempt in ${cappedDelay.inMinutes} minutes.',
@@ -316,20 +339,27 @@ class ShoppingOrchestrator {
     _controller.add(_state);
   }
 
-  Future<void> shutdown() async {
-    log('[ShoppingOrchestrator] Shutting down.', name: 'ShoppingOrchestrator');
-    DebugFileLogger().log('ShoppingOrchestrator.shutdown requested by the user');
+  void _stopUpdates() {
+    if (_stopped) return;
+    _stopped = true;
+    _editTimer?.cancel();
+    _fetchNumber++;
     _cancelRetryTimer();
     _productProvider.onProductsChanged = null;
     _locationService.removeListener(_onLocationChanged);
+  }
+
+  Future<void> shutdown() async {
+    log('[ShoppingOrchestrator] Shutting down.', name: 'ShoppingOrchestrator');
+    DebugFileLogger().log('ShoppingOrchestrator.shutdown requested by the user');
+    _stopUpdates();
+    await _geofenceUpdates;
     await _geofenceService.stopMonitoring();
     await _locationService.stopTracking();
   }
 
   void dispose() {
     _controller.close();
-    _cancelRetryTimer();
-    _productProvider.onProductsChanged = null;
-    _locationService.removeListener(_onLocationChanged);
+    _stopUpdates();
   }
 }

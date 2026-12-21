@@ -40,12 +40,8 @@ void main() {
     mockLocationService = MockLocationService();
     when(mockLocationService.userLocation).thenReturn(null);
     when(mockLocationService.getCurrentLocation()).thenAnswer(
-      (_) async => const AppLocation(
-        latitude: 44.46,
-        longitude: 26.07,
-        accuracy: 5,
-        isMoving: false,
-      ),
+      (_) async =>
+          const AppLocation(latitude: 44.46, longitude: 26.07, accuracy: 5, isMoving: false),
     );
     log('TEST_DEBUG: setUp - mockLocationService created');
     customMockProductProvider = CustomMockProductProvider();
@@ -69,6 +65,7 @@ void main() {
 
     log('TEST_DEBUG: setUp - ABOUT TO CREATE ShoppingOrchestrator');
     orchestrator = ShoppingOrchestrator(
+      editDelay: Duration.zero,
       productProvider: customMockProductProvider,
       productRepository: mockProductRepository,
       geofenceService: mockGeofenceService,
@@ -80,6 +77,64 @@ void main() {
 
   tearDown(() {
     orchestrator.dispose();
+  });
+
+  group('list edits', () {
+    setUp(() {
+      orchestrator.dispose();
+      orchestrator = ShoppingOrchestrator(
+        productProvider: customMockProductProvider,
+        productRepository: mockProductRepository,
+        geofenceService: mockGeofenceService,
+        locationService: mockLocationService,
+      );
+    });
+
+    void change(List<String> names) {
+      customMockProductProvider.productsInternal = names
+          .map((name) => Product(name: name))
+          .toList();
+      customMockProductProvider.triggerOnProductsChanged();
+    }
+
+    test('only searches for the latest list after a quiet period', () {
+      fakeAsync((async) {
+        change(['milk']);
+        async.elapse(const Duration(milliseconds: 400));
+        change(['milk', 'bread']);
+        async.elapse(const Duration(milliseconds: 599));
+        verifyNever(mockProductRepository.resolveCategories(any));
+        async.elapse(const Duration(milliseconds: 1));
+        verify(mockProductRepository.resolveCategories(['milk', 'bread'])).called(1);
+        verify(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).called(1);
+      });
+    });
+
+    test('clearing cancels the queued search and removes geofences immediately', () {
+      fakeAsync((async) {
+        change(['milk']);
+        change([]);
+        async.flushMicrotasks();
+        verify(mockGeofenceService.addGeofences([])).called(1);
+        async.elapse(const Duration(seconds: 1));
+        verify(mockProductRepository.resolveCategories(any)).called(1);
+      });
+    });
+
+    test('dispose cancels pending edits', () {
+      fakeAsync((async) {
+        change(['milk']);
+        orchestrator.dispose();
+        async.elapse(const Duration(seconds: 1));
+        verifyNever(mockProductRepository.resolveCategories(any));
+      });
+    });
   });
 
   group('Shopping Orchestrator', () {
@@ -95,8 +150,7 @@ void main() {
         ),
       ];
       final customProductProvider = customMockProductProvider;
-      customProductProvider.productsInternal =
-          products; // So productProvider.products is correct
+      customProductProvider.productsInternal = products; // So productProvider.products is correct
 
       // Stub for the call we are verifying (findShopsForProducts)
       when(
@@ -106,10 +160,7 @@ void main() {
           longitude: anyNamed('longitude'),
         ),
       ).thenAnswer((_) async {
-        log(
-          'Test: mockProductRepository.findShopsForProducts() was called.',
-          name: '[TestFlow]',
-        );
+        log('Test: mockProductRepository.findShopsForProducts() was called.', name: '[TestFlow]');
         return shopLocations;
       });
       // Stub for the geofence call
@@ -161,12 +212,7 @@ void main() {
     });
 
     test('waits for a location, then searches at the first one', () async {
-      const location = AppLocation(
-        latitude: 44.5,
-        longitude: 26.1,
-        accuracy: 5,
-        isMoving: true,
-      );
+      const location = AppLocation(latitude: 44.5, longitude: 26.1, accuracy: 5, isMoving: true);
       when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
       customMockProductProvider.productsInternal = [Product(name: 'paine')];
 
@@ -185,8 +231,7 @@ void main() {
       when(mockLocationService.userLocation).thenReturn(location);
       when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => location);
       final onLocation =
-          verify(mockLocationService.addListener(captureAny)).captured.single
-              as void Function();
+          verify(mockLocationService.addListener(captureAny)).captured.single as void Function();
       onLocation();
       await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
 
@@ -246,12 +291,11 @@ void main() {
 
       customMockProductProvider.triggerOnProductsChanged();
       final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
-      when(mockLocationService.userLocation).thenReturn(
-        const AppLocation(latitude: 44.5, longitude: 26.1, accuracy: 5, isMoving: true),
-      );
+      when(
+        mockLocationService.userLocation,
+      ).thenReturn(const AppLocation(latitude: 44.5, longitude: 26.1, accuracy: 5, isMoving: true));
       final onLocation =
-          verify(mockLocationService.addListener(captureAny)).captured.single
-              as void Function();
+          verify(mockLocationService.addListener(captureAny)).captured.single as void Function();
       onLocation();
 
       expect(state.shopLocations, isEmpty);
@@ -276,11 +320,58 @@ void main() {
       ).called(1);
     });
 
+    for (final failFirst in [false, true]) {
+      test('serializes geofence updates and skips stale edits (failure: $failFirst)', () async {
+        final first = Completer<void>();
+        final applied = <List<String>>[];
+        when(mockGeofenceService.addGeofences(any)).thenAnswer((call) async {
+          final shops = call.positionalArguments.single as List<ShopLocation>;
+          applied.add(shops.map((shop) => shop.name).toList());
+          if (applied.length == 1) await first.future;
+        });
+        when(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).thenAnswer(
+          (_) async => [
+            ShopLocation(name: 'Market', latitude: 44, longitude: 26, products: ['milk']),
+          ],
+        );
+        for (final name in ['milk', 'bread', '']) {
+          customMockProductProvider.productsInternal = name.isEmpty ? [] : [Product(name: name)];
+          customMockProductProvider.triggerOnProductsChanged();
+          await pumpEventQueue();
+        }
+        expect(applied, [
+          ['Market'],
+        ]);
+        if (failFirst) {
+          first.completeError(StateError('registration failed'));
+        } else {
+          first.complete();
+        }
+        await pumpEventQueue();
+        expect(applied, [
+          ['Market'],
+          [],
+        ]);
+        expect(orchestrator.currentState.shopLocations, isEmpty);
+        expect(orchestrator.currentState.isLoading, isFalse);
+        expect(orchestrator.currentState.hasConnectionError, isFalse);
+      });
+    }
+
     test('a slow search does not replace the result of a newer one', () async {
       ShopLocation shop(String name) =>
           ShopLocation(name: name, latitude: 44.46, longitude: 26.07, products: ['paine']);
       final slow = Completer<List<ShopLocation>>();
-      final answers = [slow.future, Future.value([shop('New')])];
+      final answers = [
+        slow.future,
+        Future.value([shop('New')]),
+      ];
       when(
         mockProductRepository.findShopsForProducts(
           any,
@@ -432,7 +523,12 @@ void main() {
   });
 
   group('chosen shops', () {
-    const mega = TargetShop(shopId: 'osm:node:1', name: 'Mega Image', latitude: 44.5, longitude: 26.2);
+    const mega = TargetShop(
+      shopId: 'osm:node:1',
+      name: 'Mega Image',
+      latitude: 44.5,
+      longitude: 26.2,
+    );
     const lidl = StoreChain(id: 'lidl', name: 'Lidl');
     final milk = Product(id: 1, name: 'lapte', targetShop: mega);
     final coffee = Product(id: 2, name: 'cafea');
@@ -484,6 +580,32 @@ void main() {
 
       expect(state.shopLocations.map((s) => s.name), ['osm:node:9', 'Mega Image']);
     });
+
+    for (final keepTarget in [true, false]) {
+      test('offline refresh drops deleted products (keep target: $keepTarget)', () async {
+        var offline = false;
+        when(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).thenAnswer((_) async {
+          if (offline) throw Exception('offline');
+          return [
+            shop('osm:node:9', 44.46, ['cafea', 'paine']),
+          ];
+        });
+        await load([milk, coffee, Product(name: 'paine')]);
+        offline = true;
+        final state = await load([if (keepTarget) milk, coffee]);
+        expect(state.hasConnectionError, isTrue);
+        final followed =
+            verify(mockGeofenceService.addGeofences(captureAny)).captured.last
+                as List<ShopLocation>;
+        expect(followed.expand((s) => s.products), ['cafea', if (keepTarget) 'lapte']);
+      });
+    }
 
     test('are followed when the search fails', () async {
       when(
@@ -542,7 +664,12 @@ void main() {
           latitude: anyNamed('latitude'),
           longitude: anyNamed('longitude'),
         ),
-      ).thenAnswer((_) async => [shop('far', 44.48, ['cafea']), shop('near', 44.461, ['cafea'])]);
+      ).thenAnswer(
+        (_) async => [
+          shop('far', 44.48, ['cafea']),
+          shop('near', 44.461, ['cafea']),
+        ],
+      );
       await load([coffee]);
       clearInteractions(mockProductRepository);
 
@@ -560,7 +687,11 @@ void main() {
           latitude: anyNamed('latitude'),
           longitude: anyNamed('longitude'),
         ),
-      ).thenAnswer((_) async => [shop('near', 44.461, ['lapte'])]);
+      ).thenAnswer(
+        (_) async => [
+          shop('near', 44.461, ['lapte']),
+        ],
+      );
 
       final nearby = await orchestrator.findShopsFor(milk);
 
@@ -568,62 +699,66 @@ void main() {
       expect(orchestrator.currentState.shopLocations.single.name, 'Mega Image');
     });
 
-    test('a chain is searched at the first location, even for a product without a category', () async {
-      final cheddar = Product(id: 3, name: 'cheddar', targetChain: lidl);
-      when(mockProductRepository.resolveCategories(any)).thenAnswer(
-        (_) async => {'cheddar': const ProductCategory.missing()},
-      );
-      when(
-        mockProductRepository.findShopsForProducts(
-          any,
-          latitude: anyNamed('latitude'),
-          longitude: anyNamed('longitude'),
-        ),
-      ).thenAnswer(
-        (_) async => [
-          ShopLocation(
-            name: 'Lidl',
-            latitude: 44.461,
-            longitude: 26.07,
-            products: [],
-            chainId: 'lidl',
+    test(
+      'a chain is searched at the first location, even for a product without a category',
+      () async {
+        final cheddar = Product(id: 3, name: 'cheddar', targetChain: lidl);
+        when(
+          mockProductRepository.resolveCategories(any),
+        ).thenAnswer((_) async => {'cheddar': const ProductCategory.missing()});
+        when(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
           ),
-        ],
-      );
+        ).thenAnswer(
+          (_) async => [
+            ShopLocation(
+              name: 'Lidl',
+              latitude: 44.461,
+              longitude: 26.07,
+              products: [],
+              chainId: 'lidl',
+            ),
+          ],
+        );
 
-      when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
-      await load([cheddar]);
-      verifyNoSearch();
+        when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
+        await load([cheddar]);
+        verifyNoSearch();
 
-      when(mockLocationService.userLocation).thenReturn(
-        AppLocation(
-          latitude: 44.46,
-          longitude: 26.07,
-          accuracy: 5,
-          isMoving: true,
-          timestamp: DateTime.now(),
-        ),
-      );
-      final onLocation =
-          verify(mockLocationService.addListener(captureAny)).captured.single
-              as void Function();
-      onLocation();
-      final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
+        when(mockLocationService.userLocation).thenReturn(
+          AppLocation(
+            latitude: 44.46,
+            longitude: 26.07,
+            accuracy: 5,
+            isMoving: true,
+            timestamp: DateTime.now(),
+          ),
+        );
+        final onLocation =
+            verify(mockLocationService.addListener(captureAny)).captured.single as void Function();
+        onLocation();
+        final state = await orchestrator.onStateChanged.firstWhere((s) => !s.isLoading);
 
-      expect(state.shopLocations.single.chainProducts, ['cheddar']);
-      expect(state.shopLocations.single.products, ['cheddar']);
-    });
+        expect(state.shopLocations.single.chainProducts, ['cheddar']);
+        expect(state.shopLocations.single.products, ['cheddar']);
+      },
+    );
 
     test('a product with a chain can pick from all the shops', () async {
       await orchestrator.findShopsFor(Product(id: 3, name: 'cheddar', targetChain: lidl));
 
-      final searched = verify(
-        mockProductRepository.findShopsForProducts(
-          captureAny,
-          latitude: anyNamed('latitude'),
-          longitude: anyNamed('longitude'),
-        ),
-      ).captured.single as List<Product>;
+      final searched =
+          verify(
+                mockProductRepository.findShopsForProducts(
+                  captureAny,
+                  latitude: anyNamed('latitude'),
+                  longitude: anyNamed('longitude'),
+                ),
+              ).captured.single
+              as List<Product>;
       expect((searched.single.name, searched.single.targetChain), ('cheddar', null));
     });
 
@@ -646,21 +781,48 @@ void main() {
     test('stops geofence monitoring before location tracking', () async {
       await orchestrator.shutdown();
 
-      verifyInOrder([
-        mockGeofenceService.stopMonitoring(),
-        mockLocationService.stopTracking(),
-      ]);
+      verifyInOrder([mockGeofenceService.stopMonitoring(), mockLocationService.stopTracking()]);
     });
 
     test('stops reacting to location and product changes', () async {
       final listener =
-          verify(mockLocationService.addListener(captureAny)).captured.single
-              as void Function();
+          verify(mockLocationService.addListener(captureAny)).captured.single as void Function();
 
       await orchestrator.shutdown();
 
       verify(mockLocationService.removeListener(listener)).called(1);
       expect(customMockProductProvider.onProductsChanged, isNull);
+    });
+
+    test('ignores a search completed after shutdown', () async {
+      final result = Completer<List<ShopLocation>>();
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) => result.future);
+      customMockProductProvider.productsInternal = [Product(name: 'Milk')];
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      await orchestrator.shutdown();
+      result.complete([]);
+      await pumpEventQueue();
+      verifyNever(mockGeofenceService.addGeofences(any));
+    });
+
+    test('drains a running geofence update before stopping monitoring', () async {
+      final pending = Completer<void>();
+      when(mockGeofenceService.addGeofences(any)).thenAnswer((_) => pending.future);
+      customMockProductProvider.triggerOnProductsChanged();
+      await pumpEventQueue();
+      final stopping = orchestrator.shutdown();
+      await pumpEventQueue();
+      verifyNever(mockGeofenceService.stopMonitoring());
+      pending.complete();
+      await stopping;
+      verify(mockGeofenceService.stopMonitoring()).called(1);
     });
 
     test('cancels a pending retry', () {
@@ -696,8 +858,7 @@ void main() {
 class CustomMockProductProvider extends Mock implements ProductProvider {
   List<Product> productsInternal = [];
   bool _isInitialized = false;
-  void Function()?
-  _onProductsChangedCallback; // Stores the callback from ShoppingOrchestrator
+  void Function()? _onProductsChangedCallback; // Stores the callback from ShoppingOrchestrator
 
   @override
   UnmodifiableListView<Product> get products => UnmodifiableListView(productsInternal);
@@ -712,10 +873,7 @@ class CustomMockProductProvider extends Mock implements ProductProvider {
   @override
   set onProductsChanged(void Function()? callback) {
     _onProductsChangedCallback = callback; // ShoppingOrchestrator passes its method here
-    log(
-      'CustomMockProductProvider: onProductsChanged callback set.',
-      name: '[TestSetup]',
-    );
+    log('CustomMockProductProvider: onProductsChanged callback set.', name: '[TestSetup]');
   }
 
   @override
@@ -723,10 +881,7 @@ class CustomMockProductProvider extends Mock implements ProductProvider {
 
   // Call this in your test's ACT phase
   void triggerOnProductsChanged() {
-    log(
-      'CustomMockProductProvider: triggerOnProductsChanged called.',
-      name: '[TestSetup]',
-    );
+    log('CustomMockProductProvider: triggerOnProductsChanged called.', name: '[TestSetup]');
     if (_onProductsChangedCallback != null) {
       _onProductsChangedCallback!(); // This executes ShoppingOrchestrator._onProductsChanged
     } else {
@@ -746,10 +901,7 @@ class CustomMockProductProvider extends Mock implements ProductProvider {
   }
 
   @override
-  Future<void> addProduct(
-    String name, {
-    StoreChoice store = const StoreChoice.anywhere(),
-  }) async {
+  Future<void> addProduct(String name, {StoreChoice store = const StoreChoice.anywhere()}) async {
     /* Mock if needed */
   }
 

@@ -30,14 +30,19 @@ List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Produ
 
   for (final product in targeted) {
     final target = product.targetShop!;
-    final index = shops.indexWhere(
-      (shop) =>
-          shop.shopId == target.shopId ||
-          (shop.latitude == target.latitude && shop.longitude == target.longitude),
-    );
+    var index = shops.indexWhere((shop) => shop.shopId == target.shopId);
+    if (index < 0) {
+      index = shops.indexWhere(
+        (shop) =>
+            shop.shopId == null &&
+            shop.latitude == target.latitude &&
+            shop.longitude == target.longitude,
+      );
+    }
     if (index >= 0) {
       final shop = shops[index];
       shops[index] = shop.copyWith(
+        shopId: target.shopId,
         products: [...shop.products, product.name],
         targetProducts: [...shop.targetProducts, product.name],
       );

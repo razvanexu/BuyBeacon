@@ -35,12 +35,13 @@ class ShopLocation {
       targetProducts.contains(product) || chainProducts.contains(product);
 
   ShopLocation copyWith({
+    String? shopId,
     List<String>? products,
     List<String>? targetProducts,
     List<String>? chainProducts,
   }) {
     return ShopLocation(
-      shopId: shopId,
+      shopId: shopId ?? this.shopId,
       name: name,
       latitude: latitude,
       longitude: longitude,

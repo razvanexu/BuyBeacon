@@ -74,8 +74,7 @@ class GeofenceService extends ChangeNotifier {
 
   Map<String, ShopLocation> get geofenceData => Map.unmodifiable(_geofenceData);
 
-  Set<String> get activeGeofenceIdentifiers =>
-      Set.unmodifiable(_lastInsideAt.keys.toSet());
+  Set<String> get activeGeofenceIdentifiers => Set.unmodifiable(_lastInsideAt.keys.toSet());
 
   List<ShopLocation> get nearbyShops {
     final location = _locationService.userLocation;
@@ -87,11 +86,9 @@ class GeofenceService extends ChangeNotifier {
     ];
   }
 
-  GeofenceService({
-    required LocationService locationService,
-    GeofenceStateStore? stateStore,
-  }) : _locationService = locationService,
-       _stateStore = stateStore ?? GeofenceStateStore() {
+  GeofenceService({required LocationService locationService, GeofenceStateStore? stateStore})
+    : _locationService = locationService,
+      _stateStore = stateStore ?? GeofenceStateStore() {
     log('[GeofenceService] Instance created.', name: 'GeofenceService');
   }
 
@@ -147,6 +144,11 @@ class GeofenceService extends ChangeNotifier {
     super.dispose();
   }
 
+  String _identifier(ShopLocation shop) {
+    final zone = 'shop_${shop.latitude}_${shop.longitude}';
+    return shop.shopId == null ? zone : '${zone}_${shop.shopId}';
+  }
+
   Future<void> addGeofences(List<ShopLocation> newLocations) async {
     log(
       '[GeofenceService] addGeofences called with ${newLocations.length} locations.',
@@ -162,9 +164,7 @@ class GeofenceService extends ChangeNotifier {
       return;
     }
 
-    final newIdentifiers = newLocations
-        .map((loc) => 'shop_${loc.latitude}_${loc.longitude}')
-        .toSet();
+    final newIdentifiers = newLocations.map(_identifier).toSet();
 
     final currentIdentifiers = _geofenceData.keys.toSet();
 
@@ -193,7 +193,7 @@ class GeofenceService extends ChangeNotifier {
     }
 
     for (final location in newLocations) {
-      final identifier = 'shop_${location.latitude}_${location.longitude}';
+      final identifier = _identifier(location);
       if (kDebugMode) {
         log(
           '[GeofenceService] Preparing to ADD or UPDATE geofence:'
@@ -308,8 +308,7 @@ class GeofenceService extends ChangeNotifier {
 
     _lastInsideAt.removeWhere(
       (identifier, lastInside) =>
-          !_geofenceData.containsKey(identifier) &&
-          now.difference(lastInside) > _insideMemory,
+          !_geofenceData.containsKey(identifier) && now.difference(lastInside) > _insideMemory,
     );
 
     for (final entry in _geofenceData.entries) {
