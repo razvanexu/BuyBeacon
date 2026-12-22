@@ -15,13 +15,16 @@ public class AuthServiceImp implements AuthService {
     private final AccountService accountService;
     private final JwtTokenService jwtTokenService;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    private final AccountEmailService accountEmails;
 
     public AuthServiceImp(AccountService accountService,
                           JwtTokenService jwtTokenService,
-                          LoginAttemptLimiter loginAttemptLimiter) {
+                          LoginAttemptLimiter loginAttemptLimiter,
+                          AccountEmailService accountEmails) {
         this.accountService = accountService;
         this.jwtTokenService = jwtTokenService;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.accountEmails = accountEmails;
     }
 
     @Override
@@ -39,7 +42,13 @@ public class AuthServiceImp implements AuthService {
         }
         countAttempt(email, clientIp);
 
-        User user = accountService.findByCredentials(email, password).orElseThrow(this::invalidCredentials);
+        User user = accountService.findByCredentials(email, password).orElseGet(() -> {
+            if (accountService.findByEmail(email).isEmpty() && accountEmails.pendingPasswordMatches(email, password)) {
+                loginAttemptLimiter.reset(email, clientIp);
+                throw new ApiException(ErrorCode.EMAIL_NOT_CONFIRMED);
+            }
+            throw invalidCredentials();
+        });
         loginAttemptLimiter.reset(email, clientIp);
         if (!user.isEnabled()) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED);

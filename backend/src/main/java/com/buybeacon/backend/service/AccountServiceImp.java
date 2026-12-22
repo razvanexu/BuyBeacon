@@ -38,14 +38,30 @@ public class AccountServiceImp implements AccountService {
 
     @Override
     public User create(String email, String password, UserRole role) {
+        return createWithHash(validateRegistration(email, password), passwordEncoder.encode(password), role);
+    }
+
+    @Override
+    public String validateRegistration(String email, String password) {
+        String normalizedEmail = validateEmailAddress(email);
+        validatePassword(password);
+        return normalizedEmail;
+    }
+
+    @Override
+    public String validateEmailAddress(String email) {
         String normalizedEmail = normalizeEmail(email);
         validateEmail(normalizedEmail);
-        validatePassword(password);
+        return normalizedEmail;
+    }
+
+    @Override
+    public User createWithHash(String normalizedEmail, String passwordHash, UserRole role) {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw emailAlreadyUsed();
         }
 
-        User user = new User(normalizedEmail, passwordEncoder.encode(password), role, clock.instant());
+        User user = new User(normalizedEmail, passwordHash, role, clock.instant());
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
@@ -101,7 +117,7 @@ public class AccountServiceImp implements AccountService {
     }
 
     private boolean matches(String password, String hash) {
-        return passwordEncoder.matches(password, hash) && !exceedsBcryptLimit(password);
+        return password != null && !exceedsBcryptLimit(password) && passwordEncoder.matches(password, hash);
     }
 
     private String normalizeEmail(String email) {
@@ -114,7 +130,8 @@ public class AccountServiceImp implements AccountService {
         }
     }
 
-    private void validatePassword(String password) {
+    @Override
+    public void validatePassword(String password) {
         if (password == null || password.isBlank() || password.length() < MIN_PASSWORD_LENGTH) {
             throw new ApiException(ErrorCode.PASSWORD_TOO_SHORT);
         }

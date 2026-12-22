@@ -2,6 +2,7 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.service.WebSearchService;
+import com.buybeacon.backend.repository.AccountCodeRepository;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +30,9 @@ class SchemaMigrationIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private AccountCodeRepository accountCodes;
+
     @Value("${spring.jpa.hibernate.ddl-auto}")
     private String ddlAuto;
 
@@ -40,7 +45,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                .contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -65,6 +70,24 @@ class SchemaMigrationIntegrationTest {
         assertThat(setting("places.enabled")).isEqualTo("true");
         assertThat(setting("places.min-osm-shops")).isEqualTo("5");
         assertThat(setting("places.daily-cap")).isEqualTo("150");
+    }
+
+    @Test
+    void accountEmailsAreDisabledByDefault() {
+        assertThat(setting("account.emails-enabled")).isEqualTo("false");
+    }
+
+    @Test
+    void emailRequestHistoryEnforcesMinuteAndRollingHour() {
+        String key = "test-key";
+        Instant start = Instant.parse("2026-12-22T09:00:00Z");
+        assertThat(accountCodes.recordRequest(key, start)).isTrue();
+        assertThat(accountCodes.recordRequest(key, start.plusSeconds(59))).isFalse();
+        for (int i = 1; i < 5; i++) {
+            assertThat(accountCodes.recordRequest(key, start.plusSeconds(60L * i))).isTrue();
+        }
+        assertThat(accountCodes.recordRequest(key, start.plusSeconds(3599))).isFalse();
+        assertThat(accountCodes.recordRequest(key, start.plusSeconds(3600))).isTrue();
     }
 
     @Test
