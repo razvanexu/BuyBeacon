@@ -18,12 +18,15 @@ import java.util.List;
 public class AppSettingsService {
 
     private static final String PLACES_ENABLED_KEY = "places.enabled";
+    private static final String ACCOUNT_EMAILS_ENABLED_KEY = "account.emails-enabled";
     private static final Logger logger = LoggerFactory.getLogger(AppSettingsService.class);
 
     private final AppSettingRepository appSettingRepository;
+    private final EmailSender emailSender;
 
-    public AppSettingsService(AppSettingRepository appSettingRepository) {
+    public AppSettingsService(AppSettingRepository appSettingRepository, EmailSender emailSender) {
         this.appSettingRepository = appSettingRepository;
+        this.emailSender = emailSender;
     }
 
     public int number(NumberSetting setting) {
@@ -43,6 +46,10 @@ public class AppSettingsService {
         return Boolean.parseBoolean(read(PLACES_ENABLED_KEY));
     }
 
+    public boolean accountEmailsEnabled() {
+        return Boolean.parseBoolean(read(ACCOUNT_EMAILS_ENABLED_KEY));
+    }
+
     public AppSettingsDto getSettings() {
         return new AppSettingsDto(
                 number(NumberSetting.GUEST_MAX_PRODUCTS),
@@ -50,7 +57,8 @@ public class AppSettingsService {
                 number(NumberSetting.OSM_CACHE_DAYS),
                 placesEnabled(),
                 number(NumberSetting.PLACES_MIN_OSM_SHOPS),
-                number(NumberSetting.PLACES_DAILY_CAP));
+                number(NumberSetting.PLACES_DAILY_CAP),
+                accountEmailsEnabled());
     }
 
     @Transactional
@@ -63,6 +71,12 @@ public class AppSettingsService {
         addNumber(changed, NumberSetting.PLACES_DAILY_CAP, changes.placesDailyCap());
         if (changes.placesEnabled() != null) {
             changed.add(new AppSetting(PLACES_ENABLED_KEY, changes.placesEnabled().toString()));
+        }
+        if (changes.accountEmailsEnabled() != null) {
+            if (changes.accountEmailsEnabled() && !emailSender.isConfigured()) {
+                throw new ApiException(ErrorCode.INVALID_SETTING, "SMTP must be configured before enabling account emails.");
+            }
+            changed.add(new AppSetting(ACCOUNT_EMAILS_ENABLED_KEY, changes.accountEmailsEnabled().toString()));
         }
         if (changed.isEmpty()) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);

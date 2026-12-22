@@ -103,7 +103,8 @@ class SearchAdminIntegrationTest {
                 .andExpect(jsonPath("$.osmCacheDays").value(7))
                 .andExpect(jsonPath("$.placesEnabled").value(true))
                 .andExpect(jsonPath("$.placesMinOsmShops").value(5))
-                .andExpect(jsonPath("$.placesDailyCap").value(150));
+                .andExpect(jsonPath("$.placesDailyCap").value(150))
+                .andExpect(jsonPath("$.accountEmailsEnabled").value(false));
 
         send(HttpMethod.PATCH, SETTINGS, admin, "{\"placesEnabled\":false,\"placesDailyCap\":1000}")
                 .andExpect(status().isOk())
@@ -112,7 +113,15 @@ class SearchAdminIntegrationTest {
                 .andExpect(jsonPath("$.guestMaxProducts").value(3));
 
         reload();
-        assertThat(appSettingsService.getSettings()).isEqualTo(new AppSettingsDto(3, 50, 7, false, 5, 1000));
+        assertThat(appSettingsService.getSettings()).isEqualTo(new AppSettingsDto(3, 50, 7, false, 5, 1000, false));
+    }
+
+    @Test
+    void accountEmailsCannotBeEnabledWithoutSmtp() throws Exception {
+        send(HttpMethod.PATCH, SETTINGS, admin, "{\"accountEmailsEnabled\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SETTING"));
+        assertThat(appSettingsService.accountEmailsEnabled()).isFalse();
     }
 
     @Test

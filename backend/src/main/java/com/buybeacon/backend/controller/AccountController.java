@@ -3,12 +3,14 @@ package com.buybeacon.backend.controller;
 import com.buybeacon.backend.dto.AuthResponseDto;
 import com.buybeacon.backend.dto.ChangePasswordRequestDto;
 import com.buybeacon.backend.service.AuthService;
+import com.buybeacon.backend.service.AccountEmailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,10 +24,20 @@ public class AccountController {
 
     private final AuthService authService;
     private final ClientIpResolver clientIpResolver;
+    private final AccountEmailService accountEmails;
 
-    public AccountController(AuthService authService, ClientIpResolver clientIpResolver) {
+    public AccountController(AuthService authService, ClientIpResolver clientIpResolver, AccountEmailService accountEmails) {
         this.authService = authService;
         this.clientIpResolver = clientIpResolver;
+        this.accountEmails = accountEmails;
+    }
+
+    @PostMapping("/password/code")
+    public ResponseEntity<Void> requestPasswordCode(@RequestBody ChangePasswordRequestDto request,
+                                                     Principal principal, HttpServletRequest httpRequest) {
+        accountEmails.requestPasswordChange(Long.parseLong(principal.getName()),
+                request.currentPassword(), request.newPassword(), clientIpResolver.resolve(httpRequest));
+        return ResponseEntity.accepted().build();
     }
 
     @PutMapping("/password")
@@ -38,6 +50,10 @@ public class AccountController {
     public ResponseEntity<AuthResponseDto> changePassword(@RequestBody ChangePasswordRequestDto request,
                                                           Principal principal,
                                                           HttpServletRequest httpRequest) {
+        if (accountEmails.isEnabled()) {
+            return ResponseEntity.ok(accountEmails.confirmPasswordChange(
+                    Long.parseLong(principal.getName()), request.code()));
+        }
         return ResponseEntity.ok(authService.changePassword(
                 Long.parseLong(principal.getName()),
                 request.currentPassword(),
