@@ -61,6 +61,62 @@ void main() {
     expect(reopened.token, 'new');
   });
 
+  test('registration confirmation is required before starting a new account session', () async {
+    when(mockAuthApiService.register(email, password)).thenAnswer((_) async => null);
+    when(
+      mockAuthApiService.confirmRegistration(email, '012345'),
+    ).thenAnswer((_) async => token('new'));
+    var changes = 0;
+    service.addListener(() => changes++);
+
+    expect(await service.register(' Ana@Example.com ', password), isFalse);
+    expect(service.isLoggedIn, isFalse);
+    expect(service.isNewAccount, isFalse);
+    expect(changes, 0);
+    expect((await reopen()).isLoggedIn, isFalse);
+
+    await service.confirmRegistration(' Ana@Example.com ', '012345');
+    expect(service.isLoggedIn, isTrue);
+    expect(service.isNewAccount, isTrue);
+    expect(service.token, 'new');
+    expect(changes, 1);
+    expect((await reopen()).token, 'new');
+  });
+
+  test('password reset logs into an existing account', () async {
+    when(mockAuthApiService.requestPasswordReset(email)).thenAnswer((_) async {});
+    when(
+      mockAuthApiService.confirmPasswordReset(email, '123456', 'new-password'),
+    ).thenAnswer((_) async => token('reset'));
+
+    await service.requestPasswordReset(' Ana@Example.com ');
+    expect(service.isLoggedIn, isFalse);
+    await service.confirmPasswordReset(' Ana@Example.com ', '123456', 'new-password');
+    expect(service.isLoggedIn, isTrue);
+    expect(service.isNewAccount, isFalse);
+    expect((await reopen()).token, 'reset');
+  });
+
+  test('password change with a code keeps the token until confirmation', () async {
+    await service.login(email, password);
+    when(
+      mockAuthApiService.requestPasswordChangeCode(
+        token: 'first',
+        currentPassword: password,
+        newPassword: 'new-password',
+      ),
+    ).thenAnswer((_) async {});
+    when(
+      mockAuthApiService.confirmPasswordChange(token: 'first', code: '123456'),
+    ).thenAnswer((_) async => token('second'));
+
+    expect(await service.beginPasswordChange(password, 'new-password'), isTrue);
+    expect(service.token, 'first');
+    await service.confirmPasswordChange('123456');
+    expect(service.token, 'second');
+    expect((await reopen()).token, 'second');
+  });
+
   test('a failed login keeps the guest mode', () async {
     when(
       mockAuthApiService.login(any, any),

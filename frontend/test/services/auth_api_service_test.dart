@@ -34,8 +34,85 @@ void main() {
     expect(sent.url.path, '/api/auth/register');
     expect(jsonDecode(sent.body), {'email': 'ana@example.com', 'password': 'parola-buna'});
     expect(sent.headers.containsKey('Authorization'), isFalse);
+    expect(token?.value, 'jwt');
+    expect(token?.expiresAt, DateTime.utc(2026, 12, 20, 10));
+  });
+
+  test('202 registration has no token and needs confirmation', () async {
+    expect(
+      await withResponse(202, '', () => service.register('ana@example.com', 'password')),
+      isNull,
+    );
+  });
+
+  test('reads the email option and supports servers without it', () async {
+    expect(
+      await withResponse(200, '{"accountEmailsEnabled":true}', service.accountEmailsEnabled),
+      isTrue,
+    );
+    expect(sent.method, 'GET');
+    expect(sent.url.path, '/api/auth/options');
+    expect(
+      await withResponse(200, '{"accountEmailsEnabled":false}', service.accountEmailsEnabled),
+      isFalse,
+    );
+    expect(await withResponse(404, '', service.accountEmailsEnabled), isFalse);
+  });
+
+  test('confirmation and registration resend use the expected paths', () async {
+    final token = await withResponse(
+      201,
+      success,
+      () => service.confirmRegistration('ana@example.com', '012345'),
+    );
+    expect(sent.url.path, '/api/auth/register/confirm');
+    expect(jsonDecode(sent.body), {'email': 'ana@example.com', 'code': '012345'});
     expect(token.value, 'jwt');
-    expect(token.expiresAt, DateTime.utc(2026, 12, 20, 10));
+
+    await withResponse(202, '', () => service.resendRegistration('ana@example.com'));
+    expect(sent.url.path, '/api/auth/register/resend');
+    expect(jsonDecode(sent.body), {'email': 'ana@example.com'});
+  });
+
+  test('password reset requests a code then sends the new password', () async {
+    await withResponse(202, '', () => service.requestPasswordReset('ana@example.com'));
+    expect(sent.url.path, '/api/auth/password-reset');
+    expect(jsonDecode(sent.body), {'email': 'ana@example.com'});
+    expect(sent.headers.containsKey('Authorization'), isFalse);
+
+    final token = await withResponse(
+      200,
+      success,
+      () => service.confirmPasswordReset('ana@example.com', '123456', 'new-password'),
+    );
+    expect(sent.url.path, '/api/auth/password-reset/confirm');
+    expect(jsonDecode(sent.body), {
+      'email': 'ana@example.com',
+      'code': '123456',
+      'newPassword': 'new-password',
+    });
+    expect(token.value, 'jwt');
+  });
+
+  test('password change code and confirmation use the current token', () async {
+    await withResponse(
+      202,
+      '',
+      () => service.requestPasswordChangeCode(token: 'old', currentPassword: 'a', newPassword: 'b'),
+    );
+    expect(sent.url.path, '/api/me/password/code');
+    expect(sent.headers['Authorization'], 'Bearer old');
+    expect(jsonDecode(sent.body), {'currentPassword': 'a', 'newPassword': 'b'});
+
+    await withResponse(
+      200,
+      success,
+      () => service.confirmPasswordChange(token: 'old', code: '123456'),
+    );
+    expect(sent.method, 'PUT');
+    expect(sent.url.path, '/api/me/password');
+    expect(sent.headers['Authorization'], 'Bearer old');
+    expect(jsonDecode(sent.body), {'code': '123456'});
   });
 
   test('login uses its own path', () async {

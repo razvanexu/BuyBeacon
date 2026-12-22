@@ -38,13 +38,111 @@ class MockAuthApiService extends _i1.Mock implements _i2.AuthApiService {
   }
 
   @override
-  _i3.Future<_i2.AuthToken> register(String? email, String? password) =>
+  _i3.Future<_i2.AuthToken?> register(String? email, String? password) =>
       (super.noSuchMethod(
             Invocation.method(#register, [email, password]),
+            returnValue: _i3.Future<_i2.AuthToken?>.value(),
+          )
+          as _i3.Future<_i2.AuthToken?>);
+
+  @override
+  _i3.Future<bool> accountEmailsEnabled() =>
+      (super.noSuchMethod(
+            Invocation.method(#accountEmailsEnabled, []),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
+
+  @override
+  _i3.Future<_i2.AuthToken> confirmRegistration(String? email, String? code) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmRegistration, [email, code]),
             returnValue: _i3.Future<_i2.AuthToken>.value(
               _FakeAuthToken_0(
                 this,
-                Invocation.method(#register, [email, password]),
+                Invocation.method(#confirmRegistration, [email, code]),
+              ),
+            ),
+          )
+          as _i3.Future<_i2.AuthToken>);
+
+  @override
+  _i3.Future<void> resendRegistration(String? email) =>
+      (super.noSuchMethod(
+            Invocation.method(#resendRegistration, [email]),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> requestPasswordReset(String? email) =>
+      (super.noSuchMethod(
+            Invocation.method(#requestPasswordReset, [email]),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<_i2.AuthToken> confirmPasswordReset(
+    String? email,
+    String? code,
+    String? newPassword,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmPasswordReset, [
+              email,
+              code,
+              newPassword,
+            ]),
+            returnValue: _i3.Future<_i2.AuthToken>.value(
+              _FakeAuthToken_0(
+                this,
+                Invocation.method(#confirmPasswordReset, [
+                  email,
+                  code,
+                  newPassword,
+                ]),
+              ),
+            ),
+          )
+          as _i3.Future<_i2.AuthToken>);
+
+  @override
+  _i3.Future<void> requestPasswordChangeCode({
+    required String? token,
+    required String? currentPassword,
+    required String? newPassword,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#requestPasswordChangeCode, [], {
+              #token: token,
+              #currentPassword: currentPassword,
+              #newPassword: newPassword,
+            }),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<_i2.AuthToken> confirmPasswordChange({
+    required String? token,
+    required String? code,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmPasswordChange, [], {
+              #token: token,
+              #code: code,
+            }),
+            returnValue: _i3.Future<_i2.AuthToken>.value(
+              _FakeAuthToken_0(
+                this,
+                Invocation.method(#confirmPasswordChange, [], {
+                  #token: token,
+                  #code: code,
+                }),
               ),
             ),
           )
