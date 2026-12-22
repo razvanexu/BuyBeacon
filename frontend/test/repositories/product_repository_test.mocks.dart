@@ -264,9 +264,60 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
           as _i5.Future<void>);
 
   @override
-  _i5.Future<void> register(String? email, String? password) =>
+  _i5.Future<bool> register(String? email, String? password) =>
       (super.noSuchMethod(
             Invocation.method(#register, [email, password]),
+            returnValue: _i5.Future<bool>.value(false),
+          )
+          as _i5.Future<bool>);
+
+  @override
+  _i5.Future<bool> accountEmailsEnabled() =>
+      (super.noSuchMethod(
+            Invocation.method(#accountEmailsEnabled, []),
+            returnValue: _i5.Future<bool>.value(false),
+          )
+          as _i5.Future<bool>);
+
+  @override
+  _i5.Future<void> confirmRegistration(String? email, String? code) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmRegistration, [email, code]),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<void> resendRegistration(String? email) =>
+      (super.noSuchMethod(
+            Invocation.method(#resendRegistration, [email]),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<void> requestPasswordReset(String? email) =>
+      (super.noSuchMethod(
+            Invocation.method(#requestPasswordReset, [email]),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<void> confirmPasswordReset(
+    String? email,
+    String? code,
+    String? newPassword,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmPasswordReset, [
+              email,
+              code,
+              newPassword,
+            ]),
             returnValue: _i5.Future<void>.value(),
             returnValueForMissingStub: _i5.Future<void>.value(),
           )
@@ -288,6 +339,44 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
   ) =>
       (super.noSuchMethod(
             Invocation.method(#changePassword, [currentPassword, newPassword]),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<bool> beginPasswordChange(
+    String? currentPassword,
+    String? newPassword,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#beginPasswordChange, [
+              currentPassword,
+              newPassword,
+            ]),
+            returnValue: _i5.Future<bool>.value(false),
+          )
+          as _i5.Future<bool>);
+
+  @override
+  _i5.Future<void> requestPasswordChangeCode(
+    String? currentPassword,
+    String? newPassword,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#requestPasswordChangeCode, [
+              currentPassword,
+              newPassword,
+            ]),
+            returnValue: _i5.Future<void>.value(),
+            returnValueForMissingStub: _i5.Future<void>.value(),
+          )
+          as _i5.Future<void>);
+
+  @override
+  _i5.Future<void> confirmPasswordChange(String? code) =>
+      (super.noSuchMethod(
+            Invocation.method(#confirmPasswordChange, [code]),
             returnValue: _i5.Future<void>.value(),
             returnValueForMissingStub: _i5.Future<void>.value(),
           )

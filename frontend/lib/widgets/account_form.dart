@@ -6,19 +6,21 @@ import 'package:flutter/material.dart';
 class AccountForm extends StatefulWidget {
   final String title;
   final String submitLabel;
-  final String successMessage;
-  final Future<void> Function() onSubmit;
+  final Future<String?> Function() onSubmit;
   final List<Widget> Function(VoidCallback submit) fields;
   final List<Widget> footer;
+  final Future<void> Function()? onResend;
+  final String resendMessage;
 
   const AccountForm({
     super.key,
     required this.title,
     required this.submitLabel,
-    required this.successMessage,
     required this.onSubmit,
     required this.fields,
     this.footer = const [],
+    this.onResend,
+    this.resendMessage = 'Codul a fost retrimis.',
   });
 
   @override
@@ -32,10 +34,28 @@ class _AccountFormState extends State<AccountForm> {
   Future<void> _submit() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
+    await _run(widget.onSubmit);
+  }
+
+  Future<void> _resend() async {
+    if (_submitting) return;
+    await _run(() async {
+      await widget.onResend!();
+      if (mounted) showMessage(context, widget.resendMessage);
+      return null;
+    });
+  }
+
+  Future<void> _run(Future<String?> Function() action) async {
     setState(() => _submitting = true);
     try {
-      await widget.onSubmit();
-      if (mounted) Navigator.pop(context, widget.successMessage);
+      final message = await action();
+      if (!mounted) return;
+      if (message != null) {
+        Navigator.pop(context, message);
+      } else {
+        setState(() => _submitting = false);
+      }
     } catch (e) {
       if (!mounted) return;
       if (e is ApiException && e.code == ApiException.loginRequired) {
@@ -72,6 +92,11 @@ class _AccountFormState extends State<AccountForm> {
                           )
                         : Text(widget.submitLabel),
                   ),
+                  if (widget.onResend != null)
+                    TextButton(
+                      onPressed: _submitting ? null : _resend,
+                      child: const Text('Retrimite codul'),
+                    ),
                   if (!_submitting) ...widget.footer,
                 ],
               ),

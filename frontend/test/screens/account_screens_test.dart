@@ -35,6 +35,14 @@ void main() {
     session = SessionService(authApiService: mockAuthApiService);
     when(mockAuthApiService.login(any, any)).thenAnswer((_) async => token('first'));
     when(mockAuthApiService.register(any, any)).thenAnswer((_) async => token('first'));
+    when(mockAuthApiService.accountEmailsEnabled()).thenAnswer((_) async => false);
+    when(
+      mockAuthApiService.requestPasswordChangeCode(
+        token: anyNamed('token'),
+        currentPassword: anyNamed('currentPassword'),
+        newPassword: anyNamed('newPassword'),
+      ),
+    ).thenAnswer((_) async => throw error(403, 'FEATURE_DISABLED'));
   });
 
   Future<void> openHome(WidgetTester tester) async {
@@ -168,6 +176,54 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     });
 
+    testWidgets('password recovery is hidden while email features are disabled', (tester) async {
+      await openAndFill(tester);
+      expect(find.text('Ai uitat parola?'), findsNothing);
+    });
+
+    testWidgets('pending login opens email confirmation', (tester) async {
+      when(mockAuthApiService.accountEmailsEnabled()).thenAnswer((_) async => true);
+      when(
+        mockAuthApiService.login(any, any),
+      ).thenAnswer((_) async => throw error(403, 'EMAIL_NOT_CONFIRMED'));
+      when(
+        mockAuthApiService.confirmRegistration(email, '012345'),
+      ).thenAnswer((_) async => token('confirmed'));
+
+      await openAndFill(tester);
+      await tap(tester, button('Conectează-te'));
+      expect(find.text('Confirmă emailul'), findsOneWidget);
+      expect(session.isLoggedIn, isFalse);
+      await tester.enterText(field('Cod'), '012345');
+      await tap(tester, button('Confirmă'));
+      expect(session.token, 'confirmed');
+      expect(session.isNewAccount, isTrue);
+      expect(find.text('Lista'), findsOneWidget);
+    });
+
+    testWidgets('forgotten password takes the user through the reset steps', (tester) async {
+      when(mockAuthApiService.accountEmailsEnabled()).thenAnswer((_) async => true);
+      when(mockAuthApiService.requestPasswordReset(email)).thenAnswer((_) async {});
+      when(
+        mockAuthApiService.confirmPasswordReset(email, '123456', 'parola-noua'),
+      ).thenAnswer((_) async => token('reset'));
+
+      await openAndFill(tester);
+      await tap(tester, find.text('Ai uitat parola?'));
+      expect(find.text(email), findsOneWidget);
+      await tap(tester, button('Trimite codul'));
+      expect(find.textContaining('Dacă există un cont, vei primi un cod'), findsOneWidget);
+      expect(session.isLoggedIn, isFalse);
+      await tester.enterText(field('Cod'), '123456');
+      await tester.enterText(field('Parola nouă'), 'parola-noua');
+      await tester.enterText(field('Repetă parola nouă'), 'parola-noua');
+      await tap(tester, button('Resetează parola'));
+      expect(session.token, 'reset');
+      expect(session.isNewAccount, isFalse);
+      expect(find.text('Lista'), findsOneWidget);
+      expect(find.text('Parola a fost resetată.'), findsOneWidget);
+    });
+
     testWidgets('the password is hidden until asked', (tester) async {
       await openAndFill(tester);
       bool hidden() => tester.widget<EditableText>(find.byType(EditableText).last).obscureText;
@@ -179,6 +235,44 @@ void main() {
   });
 
   group('registration', () {
+    testWidgets('registration waits for confirmation, validates the code and supports resend', (
+      tester,
+    ) async {
+      when(mockAuthApiService.accountEmailsEnabled()).thenAnswer((_) async => true);
+      when(mockAuthApiService.register(any, any)).thenAnswer((_) async => null);
+      when(mockAuthApiService.resendRegistration(email)).thenAnswer((_) async {});
+      when(
+        mockAuthApiService.confirmRegistration(email, '123456'),
+      ).thenAnswer((_) async => token('confirmed'));
+      when(
+        mockAuthApiService.confirmRegistration(email, '111111'),
+      ).thenAnswer((_) async => throw error(400, 'INVALID_CODE'));
+
+      await openRegister(tester);
+      await tester.enterText(field('Email'), email);
+      await tester.enterText(field('Parola'), password);
+      await tester.enterText(field('Repetă parola'), password);
+      await tap(tester, button('Creează cont'));
+      expect(find.text('Confirmă emailul'), findsOneWidget);
+      expect(session.isLoggedIn, isFalse);
+
+      await tester.enterText(field('Cod'), '12');
+      await tap(tester, button('Confirmă'));
+      expect(find.text('Introdu codul format din 6 cifre.'), findsOneWidget);
+      verifyNever(mockAuthApiService.confirmRegistration(any, any));
+
+      await tester.enterText(field('Cod'), '111111');
+      await tap(tester, button('Confirmă'));
+      expect(find.text('Codul nu este valid. Verifică-l sau solicită unul nou.'), findsOneWidget);
+      await tap(tester, find.text('Retrimite codul'));
+      verify(mockAuthApiService.resendRegistration(email)).called(1);
+      await tester.enterText(field('Cod'), '123456');
+      await tap(tester, button('Confirmă'));
+      expect(session.token, 'confirmed');
+      expect(session.isNewAccount, isTrue);
+      expect(find.text('Lista'), findsOneWidget);
+    });
+
     testWidgets('logs the user in and confirms that the account was created', (tester) async {
       await openRegister(tester);
       await tester.enterText(field('Email'), email);
@@ -221,6 +315,37 @@ void main() {
   });
 
   group('account', () {
+    testWidgets('password change uses a code when the server accepts the request', (tester) async {
+      when(
+        mockAuthApiService.requestPasswordChangeCode(
+          token: 'first',
+          currentPassword: password,
+          newPassword: 'parola-noua',
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        mockAuthApiService.confirmPasswordChange(token: 'first', code: '123456'),
+      ).thenAnswer((_) async => token('second'));
+
+      await openChangePassword(tester);
+      await fillNewPassword(tester);
+      await tap(tester, button('Schimbă parola'));
+      expect(find.text('Confirmă schimbarea parolei'), findsOneWidget);
+      expect(session.token, 'first');
+      await tester.enterText(field('Cod'), '123456');
+      await tap(tester, button('Confirmă'));
+      expect(session.token, 'second');
+      expect(find.text('Contul meu'), findsOneWidget);
+      expect(find.text('Parola a fost schimbată.'), findsOneWidget);
+      verifyNever(
+        mockAuthApiService.changePassword(
+          token: anyNamed('token'),
+          currentPassword: anyNamed('currentPassword'),
+          newPassword: anyNamed('newPassword'),
+        ),
+      );
+    });
+
     testWidgets('shows the email and logs out', (tester) async {
       await session.login(email, password);
       await openHome(tester);

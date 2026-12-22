@@ -18,11 +18,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 class FakeAuthApi extends AuthApiService {
   int _tokens = 0;
+  bool requiresConfirmation = false;
 
   AuthToken _next() => AuthToken(value: 't${++_tokens}', expiresAt: DateTime.utc(2027));
 
   @override
-  Future<AuthToken> register(String email, String password) async => _next();
+  Future<AuthToken?> register(String email, String password) async =>
+      requiresConfirmation ? null : _next();
+
+  @override
+  Future<AuthToken> confirmRegistration(String email, String code) async => _next();
 
   @override
   Future<AuthToken> login(String email, String password) async => _next();
@@ -164,6 +169,7 @@ void main() {
   late FakeServerList server;
   late FakeDatabase database;
   late SessionService session;
+  late FakeAuthApi auth;
   late ProductProvider provider;
   late int searches;
 
@@ -176,7 +182,8 @@ void main() {
   Future<void> settle() => pumpEventQueue(times: 200);
 
   Future<void> open() async {
-    session = SessionService(authApiService: FakeAuthApi());
+    auth = FakeAuthApi();
+    session = SessionService(authApiService: auth);
     await session.initialize();
     provider = ProductProvider(
       productRepository: ProductRepository(
@@ -223,6 +230,21 @@ void main() {
       expect(onPhone(), isEmpty);
     });
 
+    test('guest products move only once the email is confirmed', () async {
+      auth.requiresConfirmation = true;
+      expect(await session.register(email, 'parola-buna'), isFalse);
+      await settle();
+      expect(shown(), ['paine', 'lapte']);
+      expect(onPhone(), ['paine', 'lapte']);
+      expect(onServer(), isEmpty);
+
+      await session.confirmRegistration(email, '123456');
+      await settle();
+      expect(shown(), ['paine', 'lapte']);
+      expect(onServer(), ['paine', 'lapte']);
+      expect(onPhone(), isEmpty);
+    });
+
     test('a move interrupted by the network is finished later', () async {
       server.offlineAfter = 1;
       await register();
@@ -263,10 +285,7 @@ void main() {
       expect(provider.products.single.targetShop?.shopId, 'osm:node:1');
       expect(searches, 1);
 
-      await provider.moveProducts(
-        [provider.products.single],
-        const StoreChoice.anywhere(),
-      );
+      await provider.moveProducts([provider.products.single], const StoreChoice.anywhere());
 
       expect(provider.products.single.targetShop, isNull);
       expect(searches, 2);
@@ -278,10 +297,7 @@ void main() {
       expect(provider.products.single.targetChain?.name, 'Lidl');
       expect(searches, 1);
 
-      await provider.moveProducts(
-        [provider.products.single],
-        const StoreChoice.anywhere(),
-      );
+      await provider.moveProducts([provider.products.single], const StoreChoice.anywhere());
 
       expect(provider.products.single.targetChain, isNull);
       expect(searches, 2);
@@ -312,7 +328,10 @@ void main() {
 
       await provider.moveProducts(provider.products.toList(), mega);
 
-      expect(provider.products.map((product) => product.targetShop?.shopId), everyElement(mega.shopId));
+      expect(
+        provider.products.map((product) => product.targetShop?.shopId),
+        everyElement(mega.shopId),
+      );
       expect(provider.products.map((product) => product.targetChain), everyElement(isNull));
       expect(searches, 1);
     });

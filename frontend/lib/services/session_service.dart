@@ -42,10 +42,34 @@ class SessionService extends ChangeNotifier {
     }
   }
 
-  Future<void> register(String email, String password) async {
+  Future<bool> register(String email, String password) async {
     final cleanEmail = email.trim().toLowerCase();
     final token = await _authApiService.register(cleanEmail, password);
+    if (token == null) return false;
     _isNewAccount = true;
+    await _start(cleanEmail, token);
+    return true;
+  }
+
+  Future<bool> accountEmailsEnabled() => _authApiService.accountEmailsEnabled();
+
+  Future<void> confirmRegistration(String email, String code) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final token = await _authApiService.confirmRegistration(cleanEmail, code);
+    _isNewAccount = true;
+    await _start(cleanEmail, token);
+  }
+
+  Future<void> resendRegistration(String email) =>
+      _authApiService.resendRegistration(email.trim().toLowerCase());
+
+  Future<void> requestPasswordReset(String email) =>
+      _authApiService.requestPasswordReset(email.trim().toLowerCase());
+
+  Future<void> confirmPasswordReset(String email, String code, String newPassword) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final token = await _authApiService.confirmPasswordReset(cleanEmail, code, newPassword);
+    _isNewAccount = false;
     await _start(cleanEmail, token);
   }
 
@@ -57,17 +81,51 @@ class SessionService extends ChangeNotifier {
   }
 
   Future<void> changePassword(String currentPassword, String newPassword) async {
-    final current = _session;
-    if (current == null) {
-      throw ApiException('Not logged in', statusCode: 401, code: ApiException.loginRequired);
-    }
-    try {
+    await _withSession((current) async {
       final token = await _authApiService.changePassword(
         token: current.token,
         currentPassword: currentPassword,
         newPassword: newPassword,
       );
       await _start(current.email, token);
+    });
+  }
+
+  Future<bool> beginPasswordChange(String currentPassword, String newPassword) async {
+    try {
+      await requestPasswordChangeCode(currentPassword, newPassword);
+      return true;
+    } on ApiException catch (e) {
+      if (e.code != ApiException.featureDisabled && e.statusCode != 404) rethrow;
+      await changePassword(currentPassword, newPassword);
+      return false;
+    }
+  }
+
+  Future<void> requestPasswordChangeCode(String currentPassword, String newPassword) {
+    return _withSession((current) {
+      return _authApiService.requestPasswordChangeCode(
+        token: current.token,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+    });
+  }
+
+  Future<void> confirmPasswordChange(String code) {
+    return _withSession((current) async {
+      final token = await _authApiService.confirmPasswordChange(token: current.token, code: code);
+      await _start(current.email, token);
+    });
+  }
+
+  Future<void> _withSession(Future<void> Function(Session current) operation) async {
+    final current = _session;
+    if (current == null) {
+      throw ApiException('Not logged in', statusCode: 401, code: ApiException.loginRequired);
+    }
+    try {
+      await operation(current);
     } on ApiException catch (e) {
       if (e.statusCode == 401) await expire(current.token);
       rethrow;

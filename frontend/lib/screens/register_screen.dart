@@ -1,3 +1,5 @@
+import 'package:buy_beacon/screens/confirm_registration_screen.dart';
+import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/account_validators.dart';
 import 'package:buy_beacon/widgets/account_form.dart';
@@ -17,6 +19,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _repeatedController = TextEditingController();
+  late final Future<bool> _emailOptions;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailOptions = context.read<SessionService>().accountEmailsEnabled();
+  }
 
   @override
   void dispose() {
@@ -26,37 +35,56 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  Future<String?> _register() async {
+    final session = context.read<SessionService>();
+    final email = _emailController.text.trim().toLowerCase();
+    var deliveryFailed = false;
+    try {
+      if (await session.register(email, _passwordController.text)) {
+        return 'Contul a fost creat.';
+      }
+    } on ApiException catch (e) {
+      if (e.code != ApiException.emailUnavailable) rethrow;
+      deliveryFailed = true;
+    }
+    if (!mounted) return null;
+    return Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ConfirmRegistrationScreen(email: email, deliveryFailed: deliveryFailed),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AccountForm(
-      title: 'Cont nou',
-      submitLabel: 'Creează cont',
-      successMessage: 'Contul a fost creat.',
-      onSubmit: () {
-        return context.read<SessionService>().register(
-          _emailController.text,
-          _passwordController.text,
-        );
-      },
-      fields: (submit) => [
-        EmailField(controller: _emailController),
-        PasswordField(
-          controller: _passwordController,
-          label: 'Parola',
-          validator: validateNewPassword,
-          isNew: true,
-        ),
-        PasswordField(
-          controller: _repeatedController,
-          label: 'Repetă parola',
-          validator: (value) => validateRepeatedPassword(value, _passwordController.text),
-          isNew: true,
-          onSubmitted: submit,
-        ),
-        const Text(
-          'Deocamdată, o parolă uitată nu poate fi recuperată. Păstreaz-o într-un loc sigur.',
-        ),
-      ],
+    return FutureBuilder<bool>(
+      future: _emailOptions,
+      builder: (context, options) => AccountForm(
+        title: 'Cont nou',
+        submitLabel: 'Creează cont',
+        onSubmit: _register,
+        fields: (submit) => [
+          EmailField(controller: _emailController),
+          PasswordField(
+            controller: _passwordController,
+            label: 'Parola',
+            validator: validateNewPassword,
+            isNew: true,
+          ),
+          PasswordField(
+            controller: _repeatedController,
+            label: 'Repetă parola',
+            validator: (value) => validateRepeatedPassword(value, _passwordController.text),
+            isNew: true,
+            onSubmitted: submit,
+          ),
+          if (options.data == false)
+            const Text(
+              'Deocamdată, o parolă uitată nu poate fi recuperată. Păstreaz-o într-un loc sigur.',
+            ),
+        ],
+      ),
     );
   }
 }
