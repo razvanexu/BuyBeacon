@@ -109,6 +109,14 @@ class AuthIntegrationTest {
                 .andExpect(content().string(wrongPassword));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"fara-arond", "a\0na@example.com"})
+    void loginWithAMalformedEmailLooksLikeAnyFailedLogin(String email) throws Exception {
+        login(email, PASSWORD)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
     @Test
     void disabledAccountCannotLogIn() throws Exception {
         register(EMAIL, PASSWORD);

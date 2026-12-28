@@ -45,13 +45,15 @@ public class AccountEmailService {
     private final LoginAttemptLimiter loginAttempts;
     private final AccountEmailDelivery delivery;
     private final Clock clock;
+    private final CredentialRules credentialRules;
     private final SecretKeySpec emailRateKey;
     private final SecureRandom random = new SecureRandom();
 
     public AccountEmailService(AccountService accounts, AppSettingsService settings,
                                AccountCodeRepository codes, UserRepository users, PasswordEncoder encoder,
                                JwtTokenService tokens, CodeRequestLimiter requests, LoginAttemptLimiter loginAttempts,
-                               AccountEmailDelivery delivery, Clock clock, JwtProperties jwtProperties) {
+                               AccountEmailDelivery delivery, Clock clock, JwtProperties jwtProperties,
+                               CredentialRules credentialRules) {
         this.accounts = accounts;
         this.settings = settings;
         this.codes = codes;
@@ -62,6 +64,7 @@ public class AccountEmailService {
         this.loginAttempts = loginAttempts;
         this.delivery = delivery;
         this.clock = clock;
+        this.credentialRules = credentialRules;
         this.emailRateKey = new SecretKeySpec(jwtProperties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
@@ -103,8 +106,8 @@ public class AccountEmailService {
         if (!isEnabled() || password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             return false;
         }
-        String normalized = email.trim().toLowerCase(Locale.ROOT);
-        return codes.pending(normalized, false)
+        return credentialRules.normalizeEmail(email)
+                .flatMap(normalized -> codes.pending(normalized, false))
                 .filter(pending -> encoder.matches(password, pending.passwordHash())).isPresent();
     }
 
@@ -156,13 +159,13 @@ public class AccountEmailService {
         requireEnabled();
         accounts.validateNewPassword(currentPassword, newPassword);
         User user = enabledUserForUpdate(userId);
-        if (!loginAttempts.tryAcquire(user.getEmail(), ip)) {
+        if (!loginAttempts.tryAcquire(PasswordCheck.PASSWORD_CHANGE, user.getEmail(), ip)) {
             throw new ApiException(ErrorCode.TOO_MANY_ATTEMPTS);
         }
         if (accounts.findByCredentials(user.getEmail(), currentPassword).isEmpty()) {
             throw new ApiException(ErrorCode.WRONG_CURRENT_PASSWORD);
         }
-        loginAttempts.reset(user.getEmail(), ip);
+        loginAttempts.reset(PasswordCheck.PASSWORD_CHANGE, user.getEmail(), ip);
         acquireRequest(user.getEmail(), ip);
         String code = generateCode();
         codes.saveAccountCode(userId, AccountCodePurpose.CHANGE_PASSWORD,
@@ -198,6 +201,7 @@ public class AccountEmailService {
             throw new ApiException(ErrorCode.LOGIN_REQUIRED);
         }
         codes.deleteAccountCodes(user.getId());
+        loginAttempts.clearAccountAfterCommit(user.getEmail(), PasswordCheck.LOGIN, PasswordCheck.PASSWORD_CHANGE);
         User updated = users.findById(user.getId()).orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
         AuthResponseDto response = tokens.issueToken(updated);
         delivery.sendAfterCommit(updated.getEmail(), AccountEmails.passwordChanged());

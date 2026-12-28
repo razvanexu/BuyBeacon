@@ -1,6 +1,8 @@
 package com.buybeacon.backend.service;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -13,6 +15,8 @@ import java.util.Map;
 public class LoginAttemptLimiter {
 
     static final int MAX_ATTEMPTS = 10;
+    static final int MAX_ATTEMPTS_PER_ACCOUNT = 50;
+    static final int MAX_ATTEMPTS_PER_CLIENT = 100;
     static final Duration WINDOW = Duration.ofMinutes(15);
     private static final Duration CLEANUP_INTERVAL = Duration.ofMinutes(1);
 
@@ -25,25 +29,50 @@ public class LoginAttemptLimiter {
         this.lastCleanup = clock.instant();
     }
 
-    public synchronized boolean tryAcquire(String email, String clientIp) {
+    public synchronized boolean tryAcquire(PasswordCheck check, String email, String clientIp) {
         Instant now = clock.instant();
         removeExpired(now);
 
-        Key key = key(email, clientIp);
-        Attempts attempts = attemptsByKey.get(key);
-        if (attempts == null || attempts.isExpired(now)) {
-            attemptsByKey.put(key, new Attempts(1, now));
-            return true;
-        }
-        if (attempts.count() >= MAX_ATTEMPTS) {
+        Map<Key, Integer> limits = Map.of(
+                Key.accountAndClient(check, email, clientIp), MAX_ATTEMPTS,
+                Key.account(check, email), MAX_ATTEMPTS_PER_ACCOUNT,
+                Key.client(check, clientIp), MAX_ATTEMPTS_PER_CLIENT);
+        if (limits.entrySet().stream().anyMatch(limit -> count(limit.getKey(), now) >= limit.getValue())) {
             return false;
         }
-        attemptsByKey.put(key, new Attempts(attempts.count() + 1, attempts.startedAt()));
+        limits.keySet().forEach(key -> attemptsByKey.merge(key, new Attempts(1, now),
+                (saved, first) -> saved.isExpired(now) ? first : saved.next()));
         return true;
     }
 
-    public synchronized void reset(String email, String clientIp) {
-        attemptsByKey.remove(key(email, clientIp));
+    public synchronized void reset(PasswordCheck check, String email, String clientIp) {
+        attemptsByKey.remove(Key.accountAndClient(check, email, clientIp));
+        attemptsByKey.remove(Key.account(check, email));
+    }
+
+    public synchronized void clearAccount(String email, PasswordCheck... checks) {
+        for (PasswordCheck check : checks) {
+            String account = Key.account(check, email).email();
+            attemptsByKey.keySet().removeIf(key -> key.check() == check && account.equals(key.email()));
+        }
+    }
+
+    public void clearAccountAfterCommit(String email, PasswordCheck... checks) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            clearAccount(email, checks);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                clearAccount(email, checks);
+            }
+        });
+    }
+
+    private int count(Key key, Instant now) {
+        Attempts attempts = attemptsByKey.get(key);
+        return attempts == null || attempts.isExpired(now) ? 0 : attempts.count();
     }
 
     private void removeExpired(Instant now) {
@@ -54,14 +83,30 @@ public class LoginAttemptLimiter {
         lastCleanup = now;
     }
 
-    private Key key(String email, String clientIp) {
-        return new Key(email.trim().toLowerCase(Locale.ROOT), clientIp);
-    }
+    private record Key(PasswordCheck check, String email, String clientIp) {
 
-    private record Key(String email, String clientIp) {
+        static Key accountAndClient(PasswordCheck check, String email, String clientIp) {
+            return new Key(check, normalize(email), clientIp);
+        }
+
+        static Key account(PasswordCheck check, String email) {
+            return new Key(check, normalize(email), null);
+        }
+
+        static Key client(PasswordCheck check, String clientIp) {
+            return new Key(check, null, clientIp);
+        }
+
+        private static String normalize(String email) {
+            return email.trim().toLowerCase(Locale.ROOT);
+        }
     }
 
     private record Attempts(int count, Instant startedAt) {
+
+        Attempts next() {
+            return new Attempts(count + 1, startedAt);
+        }
 
         boolean isExpired(Instant now) {
             return !now.isBefore(startedAt.plus(WINDOW));
