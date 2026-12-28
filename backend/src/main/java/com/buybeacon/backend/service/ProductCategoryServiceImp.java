@@ -1,10 +1,14 @@
 package com.buybeacon.backend.service;
 
+import com.buybeacon.backend.dto.ProductCategoryDisputeDto;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
+import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -16,10 +20,13 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     private final ProductCategoryStore productCategoryStore;
     private final TaxonomyService taxonomyService;
+    private final ProductCategoryVoteRepository votes;
 
-    public ProductCategoryServiceImp(ProductCategoryStore productCategoryStore, TaxonomyService taxonomyService) {
+    public ProductCategoryServiceImp(ProductCategoryStore productCategoryStore, TaxonomyService taxonomyService,
+                                     ProductCategoryVoteRepository votes) {
         this.productCategoryStore = productCategoryStore;
         this.taxonomyService = taxonomyService;
+        this.votes = votes;
     }
 
     @Override
@@ -34,7 +41,9 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
         if (product == null || product.isBlank()) {
             return Optional.empty();
         }
-        return productCategoryStore.findCategory(ProductNames.normalize(product));
+        String normalized = ProductNames.normalize(product);
+        return votes.findEffectiveCategory(normalized, currentAccount().orElse(null))
+                .or(() -> productCategoryStore.findCategory(normalized));
     }
 
     @Override
@@ -50,26 +59,71 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     @Override
     public void saveCategory(String product, String categoryCode) {
-        requireName(product);
+        String normalized = requireNormalizedName(product);
         PlacesCategory category = PlacesCategory.fromCode(categoryCode)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY,
                         "Unknown category code: " + categoryCode));
-        productCategoryStore.save(ProductNames.normalize(product), category.getTaxonomyId());
+        saveChoice(normalized, category.getTaxonomyId());
     }
 
     @Override
     public void saveExactCategory(String product, String categoryId) {
-        requireName(product);
-        taxonomyService.findExactCategory(categoryId)
-                .filter(category -> taxonomyService.resolveShopTypes(category.id()).searchable())
-                .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY));
-        productCategoryStore.save(ProductNames.normalize(product), categoryId);
+        String normalized = requireNormalizedName(product);
+        saveChoice(normalized, requireSearchableCategory(categoryId));
     }
 
-    private void requireName(String product) {
+    private void saveChoice(String normalized, String categoryId) {
+        Optional<Long> account = currentAccount();
+        if (account.isPresent()) {
+            votes.saveVote(normalized, account.get(), categoryId);
+        } else {
+            productCategoryStore.save(normalized, categoryId);
+        }
+    }
+
+    private Optional<Long> currentAccount() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
+            return Optional.of(Long.valueOf(token.getToken().getSubject()));
+        }
+        return Optional.empty();
+    }
+
+    private String requireNormalizedName(String product) {
         if (product == null || product.isBlank()) {
             throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
         }
+        String normalized = ProductNames.normalize(product);
+        if (normalized.isBlank()) throw new ApiException(ErrorCode.PRODUCT_NAME_REQUIRED);
+        if (normalized.length() > 255) throw new ApiException(ErrorCode.PRODUCT_NAME_TOO_LONG);
+        return normalized;
+    }
+
+    private String requireSearchableCategory(String categoryId) {
+        if (categoryId == null) throw new ApiException(ErrorCode.UNKNOWN_CATEGORY);
+        return taxonomyService.findExactCategory(categoryId)
+                .filter(category -> taxonomyService.resolveShopTypes(category.id()).searchable())
+                .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY)).id();
+    }
+
+    public List<ProductCategoryDisputeDto> findDisputes(int offset, int limit) {
+        if (offset < 0 || limit < 1 || limit > 100) throw new ApiException(ErrorCode.MALFORMED_REQUEST);
+        return votes.findDisputes(offset, limit);
+    }
+
+    public List<ProductCategoryDisputeDto.Vote> findVotes(String product) {
+        return votes.findVotes(requireNormalizedName(product));
+    }
+
+    public void fixCategory(String product, String categoryId) {
+        votes.fixCategory(requireNormalizedName(product), requireSearchableCategory(categoryId));
+    }
+
+    public void removeOverride(String product) {
+        votes.removeOverride(requireNormalizedName(product));
+    }
+
+    public void deleteVote(String product, long userId) {
+        votes.deleteVote(requireNormalizedName(product), userId);
     }
 
     @Override

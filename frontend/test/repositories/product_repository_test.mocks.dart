@@ -184,22 +184,37 @@ class MockApiService extends _i1.Mock implements _i7.ApiService {
           as _i5.Future<int>);
 
   @override
-  _i5.Future<_i3.ProductCategory> getProductCategory(String? product) =>
+  _i5.Future<_i3.ProductCategory> getProductCategory(
+    String? product, {
+    String? token,
+  }) =>
       (super.noSuchMethod(
-            Invocation.method(#getProductCategory, [product]),
+            Invocation.method(#getProductCategory, [product], {#token: token}),
             returnValue: _i5.Future<_i3.ProductCategory>.value(
               _FakeProductCategory_1(
                 this,
-                Invocation.method(#getProductCategory, [product]),
+                Invocation.method(
+                  #getProductCategory,
+                  [product],
+                  {#token: token},
+                ),
               ),
             ),
           )
           as _i5.Future<_i3.ProductCategory>);
 
   @override
-  _i5.Future<void> saveProductCategory(String? product, String? categoryId) =>
+  _i5.Future<void> saveProductCategory(
+    String? product,
+    String? categoryId, {
+    String? token,
+  }) =>
       (super.noSuchMethod(
-            Invocation.method(#saveProductCategory, [product, categoryId]),
+            Invocation.method(
+              #saveProductCategory,
+              [product, categoryId],
+              {#token: token},
+            ),
             returnValue: _i5.Future<void>.value(),
             returnValueForMissingStub: _i5.Future<void>.value(),
           )

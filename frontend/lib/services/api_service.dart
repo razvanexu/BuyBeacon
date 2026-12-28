@@ -160,14 +160,16 @@ class ApiService {
   /// Looks up the crowdsourced category for a product. The result has no id if
   /// the product has no exact category yet (i.e. the user should pick one, saved
   /// via [saveProductCategory]).
-  Future<ProductCategory> getProductCategory(String product) async {
+  Future<ProductCategory> getProductCategory(String product, {String? token}) async {
     final url = Uri.parse(
       '$baseUrl/api/products/category',
     ).replace(queryParameters: {'product': product});
 
     log('Sending GET ${url.path} for product "$product".', name: 'ApiService');
 
-    final response = await http.get(url).timeout(const Duration(seconds: 30));
+    final response = await http
+        .get(url, headers: {if (token != null) 'Authorization': 'Bearer $token'})
+        .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
       throw ApiException.fromResponse('getProductCategory', response);
@@ -178,17 +180,21 @@ class ApiService {
     );
   }
 
-  /// Submits a category choice for a product. The backend keeps every
-  /// submission and resolves the active category by majority vote, so this
-  /// never overwrites a previous submission outright.
-  Future<void> saveProductCategory(String product, String categoryId) async {
+  Future<void> saveProductCategory(String product, String categoryId, {String? token}) async {
     final url = Uri.parse('$baseUrl/api/products/category');
     final body = jsonEncode({'product': product, 'categoryId': categoryId});
 
     log('Sending POST ${url.path} for product "$product" -> "$categoryId".', name: 'ApiService');
 
     final response = await http
-        .post(url, headers: {'Content-type': 'application/json'}, body: body)
+        .post(
+          url,
+          headers: {
+            'Content-type': 'application/json',
+            if (token != null) 'Authorization': 'Bearer $token',
+          },
+          body: body,
+        )
         .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {

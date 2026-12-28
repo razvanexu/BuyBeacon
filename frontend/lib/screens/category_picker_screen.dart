@@ -9,8 +9,9 @@ import 'package:provider/provider.dart';
 
 class CategoryPickerScreen extends StatefulWidget {
   final String productName;
+  final String? selectedCategoryId;
 
-  const CategoryPickerScreen({super.key, required this.productName});
+  const CategoryPickerScreen({super.key, required this.productName, this.selectedCategoryId});
 
   @override
   State<CategoryPickerScreen> createState() => _CategoryPickerScreenState();
@@ -154,6 +155,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
     return ListTile(
       title: Text(option.name),
       subtitle: parentName == null ? null : Text('în $parentName'),
+      selected: option.id == widget.selectedCategoryId,
       onTap: () => Navigator.pop(context, option),
     );
   }

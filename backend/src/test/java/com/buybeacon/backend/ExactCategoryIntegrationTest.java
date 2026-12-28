@@ -2,8 +2,12 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.dto.CategorySuggestionDto;
+import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.model.MainCategory;
+import com.buybeacon.backend.model.UserRole;
+import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.CategorySearchService;
+import com.buybeacon.backend.service.JwtTokenService;
 import com.buybeacon.backend.service.ProductCategoryService;
 import com.buybeacon.backend.service.TaxonomyService;
 import com.buybeacon.backend.service.WebSearchService;
@@ -23,10 +27,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,11 +58,85 @@ class ExactCategoryIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private UserRepository users;
+    @Autowired
+    private JwtTokenService tokens;
 
     @MockitoBean
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+
+    @Test
+    void accountsCanCorrectCategoriesAndModerateConflictingVotes() throws Exception {
+        User ana = createVoter("ana-category", UserRole.USER);
+        User dan = createVoter("dan-category", UserRole.USER);
+        User admin = createVoter("admin-category", UserRole.ADMIN);
+        productCategoryService.saveExactCategory("BB67 test", "fb-2-1-3");
+        entityManager.flush();
+        getSharedCategory("fb-2-1-3");
+
+        vote(ana, "ha-6-14-2");
+        vote(dan, "fb-2-1-3");
+        vote(dan, "fb-2-1-3");
+        getSharedCategory("ha-6-14-2");
+        mockMvc.perform(get("/api/products/category").param("product", "BB67 TEST")
+                        .header("Authorization", bearer(dan)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categoryId").value("fb-2-1-3"));
+
+        var foodShops = taxonomyService.resolveShopTypes("fb-2-1-3");
+        when(webSearchService.findShopLocations(foodShops, null, null)).thenReturn(List.of());
+        mockMvc.perform(post("/api/shops/find").header("Authorization", bearer(dan))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"products\":[\"BB67 test\"]}"))
+                .andExpect(status().isOk());
+        verify(webSearchService).findShopLocations(foodShops, null, null);
+
+        mockMvc.perform(get("/api/admin/product-categories/disputes").header("Authorization", bearer(dan)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/product-categories/disputes").header("Authorization", bearer(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].product").value("bb67 test"))
+                .andExpect(jsonPath("$[0].votes").value(2));
+        mockMvc.perform(put("/api/admin/product-categories/override").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"product\":\"BB67 test\",\"categoryId\":\"fb-2-1-3\"}"))
+                .andExpect(status().isNoContent());
+        getSharedCategory("fb-2-1-3");
+
+        vote(ana, "fb-2-1-3");
+        mockMvc.perform(delete("/api/admin/product-categories/override").header("Authorization", bearer(admin))
+                        .param("product", "BB67 test"))
+                .andExpect(status().isNoContent());
+        getSharedCategory("fb-2-1-3");
+        mockMvc.perform(get("/api/admin/product-categories/disputes").header("Authorization", bearer(admin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(delete("/api/admin/product-categories/votes").header("Authorization", bearer(admin))
+                        .param("product", "BB67 test").param("userId", ana.getId().toString()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/admin/product-categories/votes").header("Authorization", bearer(admin))
+                        .param("product", "BB67 test"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    private User createVoter(String name, UserRole role) {
+        return users.saveAndFlush(new User(name + "@example.com", "hash", role, Instant.now()));
+    }
+
+    private String bearer(User user) {
+        return "Bearer " + tokens.issueToken(user).token();
+    }
+
+    private void vote(User user, String categoryId) throws Exception {
+        mockMvc.perform(post("/api/products/category").header("Authorization", bearer(user))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"product\":\"BB67 test\",\"categoryId\":\"" + categoryId + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private void getSharedCategory(String categoryId) throws Exception {
+        mockMvc.perform(get("/api/products/category").param("product", "BB67 test"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categoryId").value(categoryId));
+    }
 
     @ParameterizedTest
     @CsvSource({
