@@ -10,13 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 @Service
 public class TargetShopFinder {
 
     private static final Logger logger = LoggerFactory.getLogger(TargetShopFinder.class);
-    private static final Pattern PLACE_ID = Pattern.compile("[A-Za-z0-9_-]{1,94}");
 
     private final ShopAreaCacheService shopAreaCacheService;
     private final GooglePlacesClient googlePlacesClient;
@@ -39,10 +37,10 @@ public class TargetShopFinder {
     }
 
     private Optional<TargetShop> findPlace(String shopId) {
-        String placeId = shopId.substring(DiscoveredShop.PLACE_PREFIX.length());
-        if (!PLACE_ID.matcher(placeId).matches()) {
+        if (!ShopIds.isValid(shopId)) {
             return Optional.empty();
         }
+        String placeId = shopId.substring(DiscoveredShop.PLACE_PREFIX.length());
         if (!placesUsageService.tryUse()) {
             throw new ApiException(ErrorCode.SHOP_DETAILS_UNAVAILABLE);
         }

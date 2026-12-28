@@ -163,6 +163,23 @@ class TargetShopIntegrationTest {
     }
 
     @Test
+    void aGooglePlacesShopWithALongIdCanBeChosen() throws Exception {
+        String longId = "A".repeat(506);
+        when(placesUsageService.tryUse()).thenReturn(true);
+        when(googlePlacesClient.findPlace(longId))
+                .thenReturn(Optional.of(new Place(longId, "Penny", 44.457, 26.074)));
+
+        choose(ana, milk, ("place:" + longId)).andExpect(status().isOk());
+        reload();
+        choose(ana, milk, ("place:" + longId)).andExpect(status().isOk());
+
+        getList().andExpect(jsonPath("$[0].targetShop.shopId").value(("place:" + longId)))
+                .andExpect(jsonPath("$[0].targetShop.name").value("Penny"))
+                .andExpect(jsonPath("$[0].targetShop.latitude").value(44.457));
+        verify(placesUsageService, times(1)).tryUse();
+    }
+
+    @Test
     void manyProductsMovedToTheSameGooglePlacesShopUseOneRequest() throws Exception {
         when(placesUsageService.tryUse()).thenReturn(true);
         when(googlePlacesClient.findPlace("ChIJpenny"))

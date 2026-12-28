@@ -17,5 +17,7 @@ public record AppSettingsDto(
         Integer placesMinOsmShops,
         @Schema(description = "Places calls allowed per day, 1 to 1000", example = "150")
         Integer placesDailyCap,
-        Boolean accountEmailsEnabled) {
+        Boolean accountEmailsEnabled,
+        @Schema(description = "Stores a company may add, 1 to 100", example = "10")
+        Integer companyMaxStores) {
 }

@@ -69,11 +69,25 @@ This monorepo has two halves:
 | GET    | `/api/taxonomy/main-categories` | Main categories, if no suggestion fits  |
 | GET    | `/api/admin/users`            | List the accounts, admins only            |
 | PUT    | `/api/admin/users/{id}`       | Change a role, disable or enable, admins  |
+| GET    | `/api/admin/companies`        | List the companies, admins only           |
+| POST   | `/api/admin/companies`        | Create a company and its account, admins  |
+| PATCH  | `/api/admin/companies/{id}`   | Rename, disable or enable a company, set a new password, admins |
+| GET    | `/api/admin/stores?status=`   | Stores of all companies, admins           |
+| PATCH  | `/api/admin/stores/{id}/status` | Approve or reject a store, admins       |
+| POST   | `/api/company/auth/login`     | Log in as a company                       |
+| GET    | `/api/company/me`             | The logged-in company                     |
+| GET    | `/api/company/stores`         | The company's stores                      |
+| POST   | `/api/company/stores`         | Add a store, waits for approval           |
+| PUT    | `/api/company/stores/{id}`    | Change a store, needs approval again      |
+| DELETE | `/api/company/stores/{id}`    | Delete a store, `?version=` required      |
 | GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |
 | PATCH  | `/api/admin/settings`         | Change some of the settings, admins       |
 | GET    | `/api/admin/category-mappings` | Shops that sell each category, admins    |
 | PUT    | `/api/admin/category-mappings/{id}` | Add or replace a mapping, admins    |
 | DELETE | `/api/admin/category-mappings/{id}` | Delete a mapping, admins            |
+
+Company accounts are separate from app accounts: a company token works only
+under `/api/company`, and an app token never does.
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

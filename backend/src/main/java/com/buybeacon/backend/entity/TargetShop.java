@@ -6,7 +6,7 @@ import jakarta.persistence.Embeddable;
 @Embeddable
 public class TargetShop {
 
-    @Column(name = "target_shop_id", length = 100)
+    @Column(name = "target_shop_id", length = 512)
     private String shopId;
 
     @Column(name = "target_shop_name")
