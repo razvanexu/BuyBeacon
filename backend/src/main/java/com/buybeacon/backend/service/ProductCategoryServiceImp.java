@@ -105,23 +105,28 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
                 .orElseThrow(() -> new ApiException(ErrorCode.UNKNOWN_CATEGORY)).id();
     }
 
+    @Override
     public List<ProductCategoryDisputeDto> findDisputes(int offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 100) throw new ApiException(ErrorCode.MALFORMED_REQUEST);
         return votes.findDisputes(offset, limit);
     }
 
+    @Override
     public List<ProductCategoryDisputeDto.Vote> findVotes(String product) {
         return votes.findVotes(requireNormalizedName(product));
     }
 
+    @Override
     public void fixCategory(String product, String categoryId) {
         votes.fixCategory(requireNormalizedName(product), requireSearchableCategory(categoryId));
     }
 
+    @Override
     public void removeOverride(String product) {
         votes.removeOverride(requireNormalizedName(product));
     }
 
+    @Override
     public void deleteVote(String product, long userId) {
         votes.deleteVote(requireNormalizedName(product), userId);
     }

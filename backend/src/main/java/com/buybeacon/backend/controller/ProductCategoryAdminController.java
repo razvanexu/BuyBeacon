@@ -2,7 +2,7 @@ package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.ProductCategoryDisputeDto;
 import com.buybeacon.backend.dto.SaveCategoryRequestDto;
-import com.buybeacon.backend.service.ProductCategoryServiceImp;
+import com.buybeacon.backend.service.ProductCategoryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,9 +18,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/product-categories")
 public class ProductCategoryAdminController {
-    private final ProductCategoryServiceImp categories;
+    private final ProductCategoryService categories;
 
-    public ProductCategoryAdminController(ProductCategoryServiceImp categories) {
+    public ProductCategoryAdminController(ProductCategoryService categories) {
         this.categories = categories;
     }
 
