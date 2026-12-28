@@ -24,15 +24,13 @@ public class AccountAuthenticationConverter implements Converter<Jwt, AbstractAu
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
+        if (jwt.hasClaim(JwtTokenService.ACCOUNT_TYPE_CLAIM)) {
+            throw new InvalidBearerTokenException("The token does not belong to an app account");
+        }
         User user = userRepository.findById(Long.valueOf(jwt.getSubject()))
                 .filter(User::isEnabled)
-                .filter(found -> hasCurrentVersion(jwt, found))
+                .filter(found -> JwtTokenService.hasVersion(jwt, found.getTokenVersion()))
                 .orElseThrow(() -> new InvalidBearerTokenException("Account is missing or disabled, or the token was revoked"));
         return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
-    }
-
-    private boolean hasCurrentVersion(Jwt jwt, User user) {
-        Object version = jwt.getClaim(JwtTokenService.TOKEN_VERSION_CLAIM);
-        return version instanceof Number number && number.longValue() == user.getTokenVersion();
     }
 }

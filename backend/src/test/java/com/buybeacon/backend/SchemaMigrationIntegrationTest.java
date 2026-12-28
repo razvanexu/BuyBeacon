@@ -45,7 +45,7 @@ class SchemaMigrationIntegrationTest {
     @Test
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                .contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -58,6 +58,11 @@ class SchemaMigrationIntegrationTest {
     void productLimitsHaveDefaultValues() {
         assertThat(setting("guest.max-products")).isEqualTo("3");
         assertThat(setting("user.max-products")).isEqualTo("50");
+    }
+
+    @Test
+    void companiesMayAddTenStoresByDefault() {
+        assertThat(setting("company.max-stores")).isEqualTo("10");
     }
 
     @Test

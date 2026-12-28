@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthServiceImp implements AuthService {
 
-    private static final int MAX_EMAIL_LENGTH = 255;
-
     private final AccountService accountService;
     private final JwtTokenService jwtTokenService;
     private final LoginAttemptLimiter loginAttemptLimiter;
@@ -37,19 +35,19 @@ public class AuthServiceImp implements AuthService {
         if (email == null || email.isBlank() || password == null || password.isEmpty()) {
             throw new ApiException(ErrorCode.CREDENTIALS_REQUIRED);
         }
-        if (email.length() > MAX_EMAIL_LENGTH) {
+        if (email.length() > CredentialRules.MAX_EMAIL_LENGTH) {
             throw invalidCredentials();
         }
-        countAttempt(email, clientIp);
+        countAttempt(PasswordCheck.LOGIN, email, clientIp);
 
         User user = accountService.findByCredentials(email, password).orElseGet(() -> {
             if (accountService.findByEmail(email).isEmpty() && accountEmails.pendingPasswordMatches(email, password)) {
-                loginAttemptLimiter.reset(email, clientIp);
+                loginAttemptLimiter.reset(PasswordCheck.LOGIN, email, clientIp);
                 throw new ApiException(ErrorCode.EMAIL_NOT_CONFIRMED);
             }
             throw invalidCredentials();
         });
-        loginAttemptLimiter.reset(email, clientIp);
+        loginAttemptLimiter.reset(PasswordCheck.LOGIN, email, clientIp);
         if (!user.isEnabled()) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         }
@@ -65,15 +63,15 @@ public class AuthServiceImp implements AuthService {
         String email = accountService.findById(userId)
                 .map(User::getEmail)
                 .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
-        countAttempt(email, clientIp);
+        countAttempt(PasswordCheck.PASSWORD_CHANGE, email, clientIp);
 
         User user = accountService.changePassword(userId, currentPassword, newPassword);
-        loginAttemptLimiter.reset(email, clientIp);
+        loginAttemptLimiter.clearAccount(email, PasswordCheck.LOGIN, PasswordCheck.PASSWORD_CHANGE);
         return jwtTokenService.issueToken(user);
     }
 
-    private void countAttempt(String email, String clientIp) {
-        if (!loginAttemptLimiter.tryAcquire(email, clientIp)) {
+    private void countAttempt(PasswordCheck check, String email, String clientIp) {
+        if (!loginAttemptLimiter.tryAcquire(check, email, clientIp)) {
             throw new ApiException(ErrorCode.TOO_MANY_ATTEMPTS);
         }
     }

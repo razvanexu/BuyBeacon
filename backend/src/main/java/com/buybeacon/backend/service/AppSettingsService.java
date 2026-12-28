@@ -58,7 +58,8 @@ public class AppSettingsService {
                 placesEnabled(),
                 number(NumberSetting.PLACES_MIN_OSM_SHOPS),
                 number(NumberSetting.PLACES_DAILY_CAP),
-                accountEmailsEnabled());
+                accountEmailsEnabled(),
+                number(NumberSetting.COMPANY_MAX_STORES));
     }
 
     @Transactional
@@ -69,6 +70,7 @@ public class AppSettingsService {
         addNumber(changed, NumberSetting.OSM_CACHE_DAYS, changes.osmCacheDays());
         addNumber(changed, NumberSetting.PLACES_MIN_OSM_SHOPS, changes.placesMinOsmShops());
         addNumber(changed, NumberSetting.PLACES_DAILY_CAP, changes.placesDailyCap());
+        addNumber(changed, NumberSetting.COMPANY_MAX_STORES, changes.companyMaxStores());
         if (changes.placesEnabled() != null) {
             changed.add(new AppSetting(PLACES_ENABLED_KEY, changes.placesEnabled().toString()));
         }

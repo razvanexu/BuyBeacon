@@ -2,7 +2,10 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.repository.UserRepository;
+import com.buybeacon.backend.service.AccountEmailService;
 import com.buybeacon.backend.service.EmailSender;
+import com.buybeacon.backend.service.LoginAttemptLimiter;
+import com.buybeacon.backend.service.PasswordCheck;
 import com.buybeacon.backend.service.WebSearchService;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
@@ -18,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
@@ -47,6 +51,9 @@ class AccountEmailIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private UserRepository users;
+    @Autowired private LoginAttemptLimiter loginAttemptLimiter;
+    @Autowired private AccountEmailService accountEmails;
+    @Autowired private TransactionTemplate transactionTemplate;
     @MockitoBean private EmailSender sender;
     @MockitoBean private WebSearchService webSearchService;
     @MockitoBean private GooglePlacesClient googlePlacesClient;
@@ -82,6 +89,8 @@ class AccountEmailIntegrationTest {
         login(email, PASSWORD).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("EMAIL_NOT_CONFIRMED"));
         login(email, "wrong-password").andExpect(status().isUnauthorized());
+        login("a\0na@example.com", PASSWORD).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         postJson("/api/auth/register/confirm", Map.of("email", email, "code", code))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.token").isNotEmpty());
         assertThat(users.findByEmail(email)).isPresent();
@@ -110,7 +119,7 @@ class AccountEmailIntegrationTest {
         register(email).andExpect(status().isAccepted());
         String code = sentCode(email, "Confirmă contul BuyBeacon");
         postJson("/api/auth/register/resend", Map.of("email", email)).andExpect(status().isTooManyRequests());
-        jdbc.update("UPDATE pending_registrations SET expires_at = CURRENT_TIMESTAMP WHERE email = ?", email);
+        jdbc.update("UPDATE pending_registrations SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1' MINUTE WHERE email = ?", email);
         postJson("/api/auth/register/confirm", Map.of("email", email, "code", code))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
     }
@@ -124,6 +133,12 @@ class AccountEmailIntegrationTest {
         postJson("/api/auth/password-reset", Map.of("email", "unknown-reset@example.com"))
                 .andExpect(status().isAccepted()).andExpect(content().string(""));
         String code = sentCode(email, "Resetează parola BuyBeacon");
+        lockLogin(email);
+        transactionTemplate.executeWithoutResult(status -> {
+            accountEmails.confirmReset(email, code, NEW_PASSWORD);
+            status.setRollbackOnly();
+        });
+        login(email, PASSWORD).andExpect(status().isTooManyRequests());
         postJson("/api/auth/password-reset/confirm", Map.of("email", email, "code", code, "newPassword", NEW_PASSWORD))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());
         login(email, PASSWORD).andExpect(status().isUnauthorized());
@@ -138,6 +153,8 @@ class AccountEmailIntegrationTest {
     void passwordChangeRequiresCodeAndUsesPreviouslyValidatedNewPassword() throws Exception {
         String email = "change-code@example.com";
         String token = createLegacyAccount(email);
+        lockLogin(email);
+        login(email, PASSWORD).andExpect(status().isTooManyRequests());
         mvc.perform(post("/api/me/password/code").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD))))
@@ -204,6 +221,13 @@ class AccountEmailIntegrationTest {
 
     private ResultActions login(String email, String password) throws Exception {
         return postJson("/api/auth/login", Map.of("email", email, "password", password));
+    }
+
+    private void lockLogin(String email) {
+        int client = 0;
+        while (loginAttemptLimiter.tryAcquire(PasswordCheck.LOGIN, email, "lock-" + client)) {
+            client++;
+        }
     }
 
     private ResultActions postJson(String path, Map<String, String> fields) throws Exception {

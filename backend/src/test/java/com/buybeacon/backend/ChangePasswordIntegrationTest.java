@@ -6,6 +6,8 @@ import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.model.UserRole;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.AccountService;
+import com.buybeacon.backend.service.LoginAttemptLimiter;
+import com.buybeacon.backend.service.PasswordCheck;
 import com.buybeacon.backend.service.WebSearchService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,6 +62,8 @@ class ChangePasswordIntegrationTest {
     private AccountService accountService;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private LoginAttemptLimiter loginAttemptLimiter;
     @Autowired
     private JwtEncoder jwtEncoder;
     @Autowired
@@ -146,6 +150,19 @@ class ChangePasswordIntegrationTest {
     }
 
     @Test
+    void lockedLoginDoesNotStopAPasswordChangeWhichUnlocksIt() throws Exception {
+        String email = "locked@example.com";
+        accountService.create(email, PASSWORD, UserRole.USER);
+        String token = login(email, PASSWORD);
+        lockLogin(email);
+        sendLogin(email, PASSWORD).andExpect(status().isTooManyRequests());
+
+        changePassword(token, PASSWORD, NEW_PASSWORD).andExpect(status().isOk());
+
+        sendLogin(email, NEW_PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void onlyOneOfSeveralSimultaneousChangesSucceeds() throws Exception {
         User user = accountService.create("parallel@example.com", PASSWORD, UserRole.USER);
@@ -187,6 +204,13 @@ class ChangePasswordIntegrationTest {
                 JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
 
         assertAccountPath(token, 401);
+    }
+
+    private void lockLogin(String email) {
+        int client = 0;
+        while (loginAttemptLimiter.tryAcquire(PasswordCheck.LOGIN, email, "lock-" + client)) {
+            client++;
+        }
     }
 
     private void assertRejected(String token, String newPassword, String code) throws Exception {
