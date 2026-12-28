@@ -21,11 +21,14 @@ class ProductRepository {
   final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
   final GuestService? _guestService;
-  final Map<String, ProductCategory> _categoryCache = {};
+  final Map<String, (ProductCategory, DateTime)> _categoryCache = {};
+  String? _categoryCacheToken;
+  int _categoryCacheVersion = 0;
   List<StoreChain> _chains = [];
   Future<void> _lastAccountOperation = Future.value();
 
   static const Duration _categoryLookupTimeout = Duration(seconds: 5);
+  static const Duration _categoryCacheLifetime = Duration(minutes: 5);
 
   ProductRepository({
     DatabaseService? databaseService,
@@ -257,7 +260,10 @@ class ProductRepository {
   }
 
   Future<ProductCategory> getProductCategory(String product) {
-    return _apiService.getProductCategory(product);
+    final token = _sessionService?.token;
+    return token == null
+        ? _apiService.getProductCategory(product)
+        : _apiService.getProductCategory(product, token: token);
   }
 
   Future<Map<String, ProductCategory>> resolveCategories(Iterable<String> products) async {
@@ -269,15 +275,23 @@ class ProductRepository {
   }
 
   Future<ProductCategory?> _resolveCategory(String product) async {
+    final token = _sessionService?.token;
+    if (_categoryCacheToken != token) {
+      _categoryCacheToken = token;
+      _categoryCache.clear();
+      _categoryCacheVersion++;
+    }
+    final version = _categoryCacheVersion;
     final key = _nameKey(product);
     final cached = _categoryCache[key];
-    if (cached != null) return cached;
+    if (cached != null && DateTime.now().difference(cached.$2) < _categoryCacheLifetime) {
+      return cached.$1;
+    }
 
     try {
-      final category = await _apiService
-          .getProductCategory(product)
-          .timeout(_categoryLookupTimeout);
-      if (category.isChosen) _categoryCache[key] = category;
+      final category = await getProductCategory(product).timeout(_categoryLookupTimeout);
+      if (token != _sessionService?.token || version != _categoryCacheVersion) return null;
+      if (category.isChosen) _categoryCache[key] = (category, DateTime.now());
       return category;
     } catch (e, s) {
       log(
@@ -291,7 +305,18 @@ class ProductRepository {
   }
 
   Future<void> saveProductCategory(String product, String categoryId) async {
-    await _apiService.saveProductCategory(product, categoryId);
+    final token = _sessionService?.token;
+    try {
+      if (token == null) {
+        await _apiService.saveProductCategory(product, categoryId);
+      } else {
+        await _apiService.saveProductCategory(product, categoryId, token: token);
+      }
+    } on ApiException catch (e) {
+      if (token != null && e.statusCode == 401) await _sessionService?.expire(token);
+      rethrow;
+    }
+    _categoryCacheVersion++;
     _categoryCache.remove(_nameKey(product));
   }
 

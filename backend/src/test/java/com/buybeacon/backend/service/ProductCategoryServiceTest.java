@@ -3,6 +3,7 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
+import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +25,9 @@ class ProductCategoryServiceTest {
 
     @Mock
     private ProductCategoryStore productCategoryStore;
+
+    @Mock
+    private ProductCategoryVoteRepository votes;
 
     @Mock
     private TaxonomyService taxonomyService;

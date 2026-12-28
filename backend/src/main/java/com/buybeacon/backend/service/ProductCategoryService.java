@@ -1,5 +1,6 @@
 package com.buybeacon.backend.service;
 
+import com.buybeacon.backend.dto.ProductCategoryDisputeDto;
 import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
@@ -31,6 +32,16 @@ public interface ProductCategoryService {
     void saveCategory(String product, String categoryCode);
 
     void saveExactCategory(String product, String categoryId);
+
+    List<ProductCategoryDisputeDto> findDisputes(int offset, int limit);
+
+    List<ProductCategoryDisputeDto.Vote> findVotes(String product);
+
+    void fixCategory(String product, String categoryId);
+
+    void removeOverride(String product);
+
+    void deleteVote(String product, long userId);
 
     /**
      * @return the fixed, closed list of categories a user can pick from.

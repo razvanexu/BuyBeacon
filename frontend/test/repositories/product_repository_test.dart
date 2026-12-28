@@ -112,6 +112,29 @@ void main() {
       verifyNever(mockSessionService.expire(any));
     });
 
+    test('saves account category changes and does not reuse them after logout', () async {
+      const personal = ProductCategory(id: 'ha-6-14-2', shopGroup: 'hardware');
+      const shared = ProductCategory(id: 'fb-2-1-3', shopGroup: 'food');
+      when(
+        mockApiService.getProductCategory('paine', token: 'jwt'),
+      ).thenAnswer((_) async => shared);
+      when(
+        mockApiService.saveProductCategory('paine', personal.id!, token: 'jwt'),
+      ).thenAnswer((_) async {});
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => shared);
+
+      expect(await productRepository.resolveCategories(['paine']), {'paine': shared});
+      await productRepository.saveProductCategory('paine', personal.id!);
+      when(
+        mockApiService.getProductCategory('paine', token: 'jwt'),
+      ).thenAnswer((_) async => personal);
+      expect(await productRepository.resolveCategories(['paine']), {'paine': personal});
+
+      when(mockSessionService.token).thenReturn(null);
+      expect(await productRepository.resolveCategories(['paine']), {'paine': shared});
+      verify(mockApiService.saveProductCategory('paine', personal.id!, token: 'jwt')).called(1);
+    });
+
     test('expires a rejected session and searches again as a guest', () async {
       final shop = ShopLocation(name: 'Mega', latitude: 1, longitude: 2, products: ['paine']);
       when(

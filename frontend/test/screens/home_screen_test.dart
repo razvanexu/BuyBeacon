@@ -204,6 +204,34 @@ void main() {
     expect(find.text('Categoria a fost salvată.'), findsOneWidget);
   });
 
+  testWidgets('a signed-in user can replace an existing product category', (tester) async {
+    await logIn();
+    when(mockProductProvider.products).thenReturn(
+      UnmodifiableListView([Product(id: 1, name: 'cafea')]),
+    );
+    when(mockShoppingOrchestrator.currentState).thenReturn(
+      ShoppingState(productCategories: const {'cafea': food}),
+    );
+    when(mockProductProvider.searchCategories('cafea')).thenAnswer(
+      (_) async => const [
+        CategoryOption(id: 'fb-1-3', name: 'Cafea'),
+        CategoryOption(id: 'fb-2-1-3', name: 'Pâine'),
+      ],
+    );
+    when(mockProductProvider.getMainCategories()).thenAnswer((_) async => []);
+    when(mockProductProvider.chooseCategory(any, any)).thenAnswer((_) async {});
+    await tester.pumpWidget(createHomeScreen());
+
+    await tester.tap(find.byTooltip('Schimbă categoria'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'Cafea')).selected, isTrue);
+    await tester.tap(find.text('Pâine'));
+    await tester.pumpAndSettle();
+
+    verify(mockProductProvider.chooseCategory('cafea', 'fb-2-1-3')).called(1);
+    expect(find.text('Categoria a fost salvată.'), findsOneWidget);
+  });
+
   group('choosing a shop', () {
     const mega = TargetShop(
       shopId: 'osm:node:1',

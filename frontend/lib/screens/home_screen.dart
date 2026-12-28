@@ -303,6 +303,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       _buildProduct(
                         product,
                         isSelecting: isSelecting,
+                        categoryId: snapshot.data?.productCategories[product.name]?.id,
                         needsCategory:
                             store.isAnywhere &&
                             (snapshot.data?.needsCategory(product.name) ?? false),
@@ -334,7 +335,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildProduct(Product product, {required bool isSelecting, required bool needsCategory}) {
+  Widget _buildProduct(
+    Product product, {
+    required bool isSelecting,
+    required bool needsCategory,
+    required String? categoryId,
+  }) {
     final isSelected = _selectedIds.contains(product.id);
     return ListTile(
       leading: isSelecting
@@ -361,6 +367,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!needsCategory && context.watch<SessionService>().isLoggedIn)
+                  IconButton(
+                    icon: const Icon(Icons.category_outlined),
+                    tooltip: 'Schimbă categoria',
+                    onPressed: () => _chooseCategory(product.name, categoryId: categoryId),
+                  ),
                 if (!needsCategory)
                   IconButton(
                     icon: const Icon(Icons.storefront_outlined),
@@ -469,9 +481,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return true;
   }
 
-  Future<void> _chooseCategory(String name) async {
+  Future<void> _chooseCategory(String name, {String? categoryId}) async {
     final provider = context.read<ProductProvider>();
-    final selected = await _pickCategory(name);
+    final selected = await _pickCategory(name, categoryId: categoryId);
     if (selected == null) return;
     try {
       await provider.chooseCategory(name, selected.id);
@@ -511,10 +523,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<CategoryOption?> _pickCategory(String productName) {
+  Future<CategoryOption?> _pickCategory(String productName, {String? categoryId}) {
     return Navigator.push<CategoryOption>(
       context,
-      MaterialPageRoute(builder: (_) => CategoryPickerScreen(productName: productName)),
+      MaterialPageRoute(
+        builder: (_) =>
+            CategoryPickerScreen(productName: productName, selectedCategoryId: categoryId),
+      ),
     );
   }
 }
