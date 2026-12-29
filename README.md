@@ -80,6 +80,8 @@ This monorepo has two halves:
 | POST   | `/api/company/stores`         | Add a store, waits for approval           |
 | PUT    | `/api/company/stores/{id}`    | Change a store, needs approval again      |
 | DELETE | `/api/company/stores/{id}`    | Delete a store, `?version=` required      |
+| GET    | `/api/company/stores/{id}/products` | The products of a store, with stock |
+| PUT    | `/api/company/stores/{id}/products` | Replace them with a CSV file        |
 | GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |
 | PATCH  | `/api/admin/settings`         | Change some of the settings, admins       |
 | GET    | `/api/admin/category-mappings` | Shops that sell each category, admins    |
@@ -88,6 +90,29 @@ This monorepo has two halves:
 
 Company accounts are separate from app accounts: a company token works only
 under `/api/company`, and an app token never does.
+
+### Product list of a store
+
+A CSV UTF-8 file, at most 2,000 products, columns separated by `;` or `,`:
+
+```
+nume;categorie;stoc
+Lapte Zuzu 3,5% 1L;;12
+Whiskas pui 1,4kg;Hrană pentru pisici;
+```
+
+- Only `nume` is required. `categorie` is a taxonomy id or an exact name; without it,
+  the server chooses one from the product name.
+- Every upload replaces the whole list, and a file with only the column names empties
+  it. If a row is not valid, nothing is saved and the response lists the invalid rows.
+- The upload needs `?locationVersion=`, as returned with the store. If the store moved or
+  a newer file was uploaded meanwhile, the answer is 409.
+- If the store moves (address, coordinates or another map shop), its products are hidden
+  until the next upload.
+- `POST /api/shops/find` returns `availability` for the products found in such a list:
+  `IN_STOCK` or `SOLD_HERE` (no stock, stock 0, or a stock that is too old). A stock of
+  1 to 5 is valid for 24 hours, a higher one for 7 days, both can be changed in the
+  settings. Only approved stores of active companies are used.
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

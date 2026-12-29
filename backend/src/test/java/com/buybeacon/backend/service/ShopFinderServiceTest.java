@@ -1,19 +1,25 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.model.ProductAvailability;
 import com.buybeacon.backend.model.ShopTypes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.buybeacon.backend.model.ProductAvailability.IN_STOCK;
+import static com.buybeacon.backend.model.ProductAvailability.SOLD_HERE;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,6 +37,9 @@ class ShopFinderServiceTest {
     @Mock
     private StoreChainService storeChainService;
 
+    @Mock
+    private CompanyShopService companyShopService;
+
     private ExecutorService executorService;
     private ShopFinderServiceImp shopFinderService;
 
@@ -40,7 +49,7 @@ class ShopFinderServiceTest {
         // the same CompletableFuture-based code path used in production.
         executorService = Executors.newSingleThreadExecutor();
         shopFinderService = new ShopFinderServiceImp(
-                webSearchService, productCategoryService, storeChainService, executorService);
+                webSearchService, productCategoryService, storeChainService, companyShopService, executorService);
         lenient().when(productCategoryService.findShopTypes(anyString()))
                 .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
@@ -194,6 +203,68 @@ class ShopFinderServiceTest {
         assertEquals(1, shopFinderService.findShops(List.of(), List.of("lidl"), 44.456, 26.073).size());
 
         verifyNoInteractions(webSearchService);
+    }
+
+    @Test
+    void companyProductsAreAddedToTheShopFoundByCategory() {
+        when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
+                new DiscoveredShop("Colț", 44.45, 26.05, "osm:node:1"),
+                new DiscoveredShop("Penny", 44.46, 26.06, "osm:way:2")));
+        when(companyShopService.findShops(List.of("milk", "nails"), 44.456, 26.073)).thenReturn(List.of(
+                companyShop("osm:node:1", "Firma", 44.4501, 26.0501, Map.of("nails", SOLD_HERE))));
+
+        List<ShopResponseDto> result =
+                shopFinderService.findShops(List.of("milk", "nails"), List.of(), 44.456, 26.073);
+
+        assertEquals(2, result.size());
+        assertEquals(List.of("milk", "nails"), shopNamed(result, "Colț").products());
+        assertEquals(Map.of("nails", SOLD_HERE), shopNamed(result, "Colț").availability());
+        assertEquals(44.4501, shopNamed(result, "Colț").latitude());
+        assertEquals("openstreetmap", shopNamed(result, "Colț").source());
+        assertEquals(Map.of(), shopNamed(result, "Penny").availability());
+    }
+
+    @Test
+    void companyStoreMissingFromTheSearchGetsItsOwnPin() {
+        when(companyShopService.findShops(List.of("milk"), 44.456, 26.073)).thenReturn(List.of(
+                companyShop("store:7", "Băcănie", 44.45, 26.05, Map.of("milk", IN_STOCK)),
+                companyShop("store:8", "Băcănie", 44.46, 26.06, Map.of("milk", SOLD_HERE))));
+
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), 44.456, 26.073);
+
+        assertEquals(2, result.size());
+        assertEquals("company", result.getFirst().source());
+        assertEquals("store:7", result.getFirst().shopId());
+        assertEquals(Map.of("milk", IN_STOCK), result.getFirst().availability());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"branchA,osm:node:1", "osm:node:1,place:branchB", "osm:node:1,osm:node:2", "branchA,place:branchB",
+            "osm:node:1,store:7"})
+    void stockStaysOnTheStoreThatUploadedIt(String neighbourId, String companyShopId) {
+        when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
+                new DiscoveredShop("Mega Image", 44.45, 26.05, neighbourId)));
+        when(companyShopService.findShops(List.of("milk"), 44.456, 26.073)).thenReturn(List.of(
+                companyShop(companyShopId, "Mega Image", 44.4501, 26.05, Map.of("milk", IN_STOCK))));
+
+        List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), 44.456, 26.073);
+
+        assertEquals(2, result.size());
+        assertEquals(Map.of(), result.getFirst().availability());
+        assertEquals(Map.of("milk", IN_STOCK), shopWithId(result, companyShopId).availability());
+    }
+
+    private static ShopResponseDto shopWithId(List<ShopResponseDto> shops, String shopId) {
+        return shops.stream()
+                .filter(shop -> shopId.equals(shop.shopId()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(shopId + " should be in the list"));
+    }
+
+    private static CompanyShop companyShop(String shopId, String name, double latitude, double longitude,
+                                           Map<String, ProductAvailability> products) {
+        return new CompanyShop(new DiscoveredShop(
+                name, latitude, longitude, shopId.replaceFirst("^place:", ""), "company", "CATEGORY_MATCH"), products);
     }
 
     private static ShopTypes types(String name) {

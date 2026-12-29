@@ -19,5 +19,9 @@ public record AppSettingsDto(
         Integer placesDailyCap,
         Boolean accountEmailsEnabled,
         @Schema(description = "Stores a company may add, 1 to 100", example = "10")
-        Integer companyMaxStores) {
+        Integer companyMaxStores,
+        @Schema(description = "Hours a stock of 1 to 5 stays valid after an upload, 1 to 168", example = "24")
+        Integer lowStockHours,
+        @Schema(description = "Hours a stock above 5 stays valid after an upload, 1 to 720", example = "168")
+        Integer highStockHours) {
 }

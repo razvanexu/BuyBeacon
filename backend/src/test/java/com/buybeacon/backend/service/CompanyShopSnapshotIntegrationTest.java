@@ -1,0 +1,175 @@
+package com.buybeacon.backend.service;
+
+import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.dto.CompanyDto;
+import com.buybeacon.backend.dto.SaveStoreRequestDto;
+import com.buybeacon.backend.dto.StoreDto;
+import com.buybeacon.backend.entity.CompanyAccount;
+import com.buybeacon.backend.exception.ApiException;
+import com.buybeacon.backend.exception.ErrorCode;
+import com.buybeacon.backend.model.CompanySession;
+import com.buybeacon.backend.model.StoreStatus;
+import com.buybeacon.backend.repository.CompanyAccountRepository;
+import com.buybeacon.backend.repository.CompanyRepository;
+import com.buybeacon.backend.repository.StoreProductRepository;
+import com.buybeacon.backend.repository.StoreRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class CompanyShopSnapshotIntegrationTest {
+
+    private static final double OLD_LATITUDE = 44.45;
+
+    @Autowired
+    private CompanyAdminService companyAdminService;
+    @Autowired
+    private CompanyRepository companyRepository;
+    @Autowired
+    private CompanyAccountRepository accountRepository;
+    @Autowired
+    private StoreService storeService;
+    @Autowired
+    private StoreAdminService storeAdminService;
+    @Autowired
+    private StoreProductService storeProductService;
+    @Autowired
+    private StoreRepository storeRepository;
+    @Autowired
+    private StoreProductRepository productRepository;
+    @Autowired
+    private ProductCategoryService productCategoryService;
+    @Autowired
+    private CategorySearchService categorySearchService;
+    @Autowired
+    private ProductMatcher productMatcher;
+    @Autowired
+    private AppSettingsService appSettingsService;
+    @Autowired
+    private Clock clock;
+    @Autowired
+    private CompanyAccess companyAccess;
+    @Autowired
+    private TaxonomyCatalog catalog;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @MockitoBean
+    private WebSearchService webSearchService;
+    @MockitoBean
+    private GooglePlacesClient googlePlacesClient;
+
+    private CompanyDto company;
+    private CompanySession session;
+
+    @BeforeEach
+    void createCompany() {
+        company = companyAdminService.createCompany(1, "Prima", UUID.randomUUID() + "@example.com", "parola-buna");
+        CompanyAccount account = accountRepository.findByCompanyId(company.id()).orElseThrow();
+        session = new CompanySession(account.getId(), account.getTokenVersion());
+    }
+
+    @AfterEach
+    void deleteCompany() {
+        companyRepository.deleteById(company.id());
+    }
+
+    @Test
+    void newProductsAreNeverShownAtTheOldPlace() {
+        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, null)));
+        upload(store, "nume;stoc\nLapte vechi;9");
+        assertThat(latitudes(storeRepository)).containsExactly(OLD_LATITUDE);
+
+        for (double newLatitude : List.of(44.455, 44.6)) {
+            StoreRepository movesAfterTheFirstQuery = mock(StoreRepository.class, delegatesTo(storeRepository));
+            doAnswer(call -> {
+                var found = storeRepository.findStoresWithPublicProducts(call.getArgument(0), call.getArgument(1));
+                StoreDto seen = storeService.getStores(session).getFirst();
+                upload(approve(storeService.updateStore(session, store.id(), request(newLatitude, seen.version()))),
+                        "nume;stoc\nLapte nou;9");
+                return found;
+            }).when(movesAfterTheFirstQuery).findStoresWithPublicProducts(anyDouble(), anyDouble());
+
+            assertThat(latitudes(movesAfterTheFirstQuery)).doesNotContain(OLD_LATITUDE)
+                    .hasSize(newLatitude == 44.6 ? 0 : 1);
+        }
+    }
+
+    @Test
+    void aMoveDuringTheUploadIsSeenEvenWithASessionOpenForTheWholeRequest() {
+        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, null)));
+        CategorySearchService movesTheStore = mock(CategorySearchService.class, delegatesTo(categorySearchService));
+        doAnswer(call -> {
+            try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+                executor.submit(() -> approve(
+                        storeService.updateStore(session, store.id(), request(44.46, store.version())))).get();
+            }
+            return categorySearchService.findBestCategories(call.getArgument(0));
+        }).when(movesTheStore).findBestCategories(any());
+        StoreProductService service = new StoreProductService(productRepository, storeRepository, companyAccess,
+                movesTheStore, catalog, transactionTemplate, clock);
+
+        EntityManager entityManager = entityManagerFactory.createEntityManager();
+        TransactionSynchronizationManager.bindResource(entityManagerFactory, new EntityManagerHolder(entityManager));
+        try {
+            assertThatThrownBy(() -> service.replaceProducts(session, store.id(), store.locationVersion(),
+                    new ByteArrayInputStream("nume\nLapte".getBytes(StandardCharsets.UTF_8))))
+                    .isInstanceOfSatisfying(ApiException.class,
+                            e -> assertThat(e.getCode()).isEqualTo(ErrorCode.STORE_CHANGED));
+        } finally {
+            TransactionSynchronizationManager.unbindResource(entityManagerFactory);
+            entityManager.close();
+        }
+        assertThat(productRepository.findByStoreId(store.id())).isEmpty();
+    }
+
+    private List<Double> latitudes(StoreRepository stores) {
+        CompanyShopService service = new CompanyShopService(stores, productRepository, productCategoryService,
+                categorySearchService, productMatcher, appSettingsService, clock);
+        return service.findShops(List.of("lapte"), OLD_LATITUDE, 26.07).stream()
+                .map(found -> found.shop().latitude())
+                .toList();
+    }
+
+    private void upload(StoreDto store, String file) {
+        storeProductService.replaceProducts(session, store.id(), store.locationVersion(),
+                new ByteArrayInputStream(file.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private StoreDto approve(StoreDto store) {
+        return storeAdminService.reviewStore(1, store.id(), StoreStatus.APPROVED, null, store.version()).store();
+    }
+
+    private SaveStoreRequestDto request(double latitude, Integer version) {
+        return new SaveStoreRequestDto("Colț", "Str. Mare 1", latitude, 26.07, null, version);
+    }
+}

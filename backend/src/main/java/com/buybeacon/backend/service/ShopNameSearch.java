@@ -55,7 +55,7 @@ public class ShopNameSearch {
             var shops = matches.values().stream()
                     .sorted(Comparator.comparingDouble(s -> area.distance(s.latitude(), s.longitude())))
                     .map(s -> new ShopResponseDto(s.name(), s.latitude(), s.longitude(), List.of(),
-                            s.source(), "NAME_MATCH", s.shopId(), null)).toList();
+                            s.source(), "NAME_MATCH", s.shopId(), null, Map.of())).toList();
             return new ShopNameResult(area.lat, area.lon, area.radiusMeters, shops);
         } catch (RestClientException | IllegalStateException e) {
             // An incomplete Overpass response is not evidence of zero matches.
