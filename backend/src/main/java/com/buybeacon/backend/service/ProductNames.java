@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -15,6 +16,8 @@ final class ProductNames {
     private static final Set<String> LINK_WORDS =
             Set.of("a", "al", "ale", "cu", "de", "din", "in", "la", "pe", "pentru", "sau", "si");
 
+    static final int MAX_LENGTH = 255;
+
     private ProductNames() {
     }
 
@@ -24,9 +27,20 @@ final class ProductNames {
     }
 
     static List<String> words(String text) {
-        return Arrays.stream(SEPARATORS.split(normalize(text)))
+        return Arrays.stream(SEPARATORS.split(Quantity.joinUnits(normalize(text))))
                 .filter(word -> word.chars().anyMatch(Character::isLetter) && !LINK_WORDS.contains(word))
                 .toList();
+    }
+
+    static Optional<String> mainWord(List<String> words) {
+        return words.stream()
+                .filter(word -> !Character.isDigit(word.charAt(0)))
+                .findFirst()
+                .or(() -> words.stream().findFirst());
+    }
+
+    static boolean isLinkWord(String word) {
+        return LINK_WORDS.contains(word);
     }
 
     static String clean(String name) {

@@ -31,4 +31,22 @@ class CategorySynonymsTest {
     void leavesUnknownWordsAlone() {
         assertThat(synonyms.apply(List.of("lapte"))).containsExactly("lapte");
     }
+
+    @Test
+    void somePhrasesMustStayTogether() {
+        assertThat(synonyms.apply(List.of("nivea", "lapte", "corp"))).containsExactly("lotiuni", "creme", "hidratante", "nivea");
+        assertThat(synonyms.apply(List.of("sapun", "lapte", "miere", "corp")))
+                .containsExactly("sapun", "lapte", "miere", "corp");
+        assertThat(synonyms.apply(List.of("lapte"))).containsExactly("lapte");
+    }
+
+    @Test
+    void aProductIsNotRenamedAfterItsIngredients() {
+        assertThat(synonyms.applyToProduct(List.of("pizza", "mozzarella"))).containsExactly("pizza", "mozzarella");
+        assertThat(synonyms.applyToProduct(List.of("125g", "mozzarella"))).containsExactly("branza", "125g");
+        assertThat(synonyms.applyToProduct(List.of("lapte", "corp", "migdale")))
+                .containsExactly("lotiuni", "creme", "hidratante", "migdale");
+        assertThat(synonyms.applyToProduct(List.of("lapte", "alpro", "migdale")))
+                .containsExactly("lapte", "vegetal", "alpro");
+    }
 }
