@@ -7,12 +7,15 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ShoppingListServiceImp implements ShoppingListService {
@@ -25,6 +28,7 @@ public class ShoppingListServiceImp implements ShoppingListService {
     private final TargetShopFinder targetShopFinder;
     private final StoreChainService storeChainService;
     private final TransactionTemplate transactionTemplate;
+    private final EntityManager entityManager;
     private final Clock clock;
 
     public ShoppingListServiceImp(ShoppingListItemRepository itemRepository,
@@ -33,6 +37,7 @@ public class ShoppingListServiceImp implements ShoppingListService {
                                   TargetShopFinder targetShopFinder,
                                   StoreChainService storeChainService,
                                   TransactionTemplate transactionTemplate,
+                                  EntityManager entityManager,
                                   Clock clock) {
         this.itemRepository = itemRepository;
         this.userRepository = userRepository;
@@ -40,6 +45,7 @@ public class ShoppingListServiceImp implements ShoppingListService {
         this.targetShopFinder = targetShopFinder;
         this.storeChainService = storeChainService;
         this.transactionTemplate = transactionTemplate;
+        this.entityManager = entityManager;
         this.clock = clock;
     }
 
@@ -90,15 +96,37 @@ public class ShoppingListServiceImp implements ShoppingListService {
         if (!itemRepository.existsByIdAndUserId(itemId, userId)) {
             throw new ApiException(ErrorCode.PRODUCT_NOT_FOUND);
         }
-        TargetShop shop = itemRepository.findFirstByUserIdAndTargetShopShopIdOrderById(userId, shopId)
-                .map(ShoppingListItem::getTargetShop)
-                .orElseGet(() -> targetShopFinder.find(shopId));
+        Optional<ShoppingListItemDto> saved = targetShopFinder.isCompanyStore(shopId)
+                ? saveTargetShop(userId, itemId, shopId, Optional.empty())
+                : Optional.empty();
+        return saved
+                .or(() -> saveTargetShop(userId, itemId, shopId, Optional.of(
+                        targetShopFinder.findOrReuse(shopId, findSavedShops(userId, shopId)))))
+                .orElseThrow(() -> new ApiException(ErrorCode.SHOP_NOT_FOUND));
+    }
+
+    private Optional<ShoppingListItemDto> saveTargetShop(
+            long userId, long itemId, String shopId, Optional<TargetShop> mapShop) {
         return transactionTemplate.execute(status -> {
             lockList(userId);
-            ShoppingListItem item = findItem(userId, itemId);
-            item.setTargetShop(shop);
-            return ShoppingListItemDto.from(itemRepository.save(item));
+            Optional<TargetShop> found = targetShopFinder.findForUpdate(shopId, mapShop);
+            if (found.isEmpty()) {
+                entityManager.flush();
+                entityManager.clear();
+            }
+            return found.map(shop -> {
+                ShoppingListItem item = findItem(userId, itemId);
+                entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
+                item.setTargetShop(shop);
+                return ShoppingListItemDto.from(itemRepository.save(item));
+            });
         });
+    }
+
+    private List<TargetShop> findSavedShops(long userId, String shopId) {
+        return itemRepository.findByUserIdAndTargetShopShopIdOrderById(userId, shopId).stream()
+                .map(ShoppingListItem::getTargetShop)
+                .toList();
     }
 
     @Override

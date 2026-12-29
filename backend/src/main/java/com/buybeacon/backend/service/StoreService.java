@@ -9,8 +9,7 @@ import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
 import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.model.StoreDetails;
-import com.buybeacon.backend.repository.CompanyAccountRepository;
-import com.buybeacon.backend.repository.CompanyRepository;
+import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -25,26 +24,26 @@ public class StoreService {
     private static final int MAX_TEXT_LENGTH = 255;
 
     private final StoreRepository storeRepository;
-    private final CompanyRepository companyRepository;
-    private final CompanyAccountRepository accountRepository;
+    private final ShoppingListItemRepository itemRepository;
+    private final CompanyAccess companyAccess;
     private final AppSettingsService appSettingsService;
     private final Clock clock;
 
     public StoreService(StoreRepository storeRepository,
-                        CompanyRepository companyRepository,
-                        CompanyAccountRepository accountRepository,
+                        ShoppingListItemRepository itemRepository,
+                        CompanyAccess companyAccess,
                         AppSettingsService appSettingsService,
                         Clock clock) {
         this.storeRepository = storeRepository;
-        this.companyRepository = companyRepository;
-        this.accountRepository = accountRepository;
+        this.itemRepository = itemRepository;
+        this.companyAccess = companyAccess;
         this.appSettingsService = appSettingsService;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public List<StoreDto> getStores(CompanySession session) {
-        return storeRepository.findByCompanyIdOrderById(companyId(session.accountId())).stream()
+        return storeRepository.findByCompanyIdOrderById(companyAccess.companyId(session)).stream()
                 .map(StoreDto::from)
                 .toList();
     }
@@ -52,7 +51,7 @@ public class StoreService {
     @Transactional
     public StoreDto addStore(CompanySession session, SaveStoreRequestDto request) {
         StoreDetails details = validDetails(request);
-        Company company = lockActiveCompany(session);
+        Company company = companyAccess.lockActiveCompany(session);
         long companyId = company.getId();
         checkNotAdded(companyId, details.shopId(), null);
         int maxStores = appSettingsService.number(NumberSetting.COMPANY_MAX_STORES);
@@ -65,7 +64,7 @@ public class StoreService {
     @Transactional
     public StoreDto updateStore(CompanySession session, long storeId, SaveStoreRequestDto request) {
         StoreDetails details = validDetails(request);
-        long companyId = lockActiveCompany(session).getId();
+        long companyId = companyAccess.lockActiveCompany(session).getId();
         Store store = findStore(companyId, storeId, request.version());
         if (details.equals(store.getDetails())) {
             return StoreDto.from(store);
@@ -77,22 +76,9 @@ public class StoreService {
 
     @Transactional
     public void deleteStore(CompanySession session, long storeId, Integer version) {
-        storeRepository.delete(findStore(lockActiveCompany(session).getId(), storeId, version));
-    }
-
-    private long companyId(long accountId) {
-        return accountRepository.findCompanyId(accountId)
-                .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
-    }
-
-    private Company lockActiveCompany(CompanySession session) {
-        Company company = companyRepository.findByIdForUpdate(companyId(session.accountId()))
-                .filter(Company::isEnabled)
-                .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
-        accountRepository.findTokenVersion(session.accountId())
-                .filter(version -> version == session.tokenVersion())
-                .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
-        return company;
+        Store store = findStore(companyAccess.lockActiveCompany(session).getId(), storeId, version);
+        itemRepository.clearTargetShops(List.of(store.getOwnId()));
+        storeRepository.delete(store);
     }
 
     private Store findStore(long companyId, long storeId, Integer seenVersion) {

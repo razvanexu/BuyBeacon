@@ -20,6 +20,10 @@ public record StoreDto(
         String rejectionReason,
         @Schema(description = "Changes with every update, sent back when the store is reviewed")
         int version,
+        @Schema(description = "Changes when the store moves, sent with every product upload")
+        int locationVersion,
+        @Schema(description = "The store moved after the last product upload, so its products are not shown")
+        boolean productsOutdated,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -27,6 +31,7 @@ public record StoreDto(
         StoreDetails details = store.getDetails();
         return new StoreDto(store.getId(), details.name(), details.address(), details.latitude(), details.longitude(),
                 details.shopId(), store.getStatus(), store.getRejectionReason(),
-                store.getVersion(), store.getCreatedAt(), store.getUpdatedAt());
+                store.getVersion(), store.getLocationVersion(), store.areProductsOutdated(),
+                store.getCreatedAt(), store.getUpdatedAt());
     }
 }

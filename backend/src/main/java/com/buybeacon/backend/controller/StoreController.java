@@ -2,8 +2,6 @@ package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.StoreDto;
-import com.buybeacon.backend.model.CompanySession;
-import com.buybeacon.backend.service.JwtTokenService;
 import com.buybeacon.backend.service.StoreService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -38,7 +36,7 @@ public class StoreController {
     @Operation(summary = "List the company's stores", description = "In the order they were added.")
     @ApiResponse(responseCode = "200", description = "All stores of the company")
     public List<StoreDto> getStores(JwtAuthenticationToken authentication) {
-        return storeService.getStores(session(authentication));
+        return storeService.getStores(CompanySessions.from(authentication));
     }
 
     @PostMapping
@@ -49,7 +47,7 @@ public class StoreController {
     @ApiResponse(responseCode = "403", description = "Store limit reached")
     @ApiResponse(responseCode = "409", description = "The company already has this map shop")
     public StoreDto addStore(@RequestBody SaveStoreRequestDto request, JwtAuthenticationToken authentication) {
-        return storeService.addStore(session(authentication), request);
+        return storeService.addStore(CompanySessions.from(authentication), request);
     }
 
     @PutMapping("/{id}")
@@ -62,7 +60,7 @@ public class StoreController {
     public StoreDto updateStore(@PathVariable long id,
                                 @RequestBody SaveStoreRequestDto request,
                                 JwtAuthenticationToken authentication) {
-        return storeService.updateStore(session(authentication), id, request);
+        return storeService.updateStore(CompanySessions.from(authentication), id, request);
     }
 
     @DeleteMapping("/{id}")
@@ -75,11 +73,6 @@ public class StoreController {
     public void deleteStore(@PathVariable long id,
                             @RequestParam(required = false) Integer version,
                             JwtAuthenticationToken authentication) {
-        storeService.deleteStore(session(authentication), id, version);
-    }
-
-    private CompanySession session(JwtAuthenticationToken authentication) {
-        Number tokenVersion = authentication.getToken().getClaim(JwtTokenService.TOKEN_VERSION_CLAIM);
-        return new CompanySession(Long.parseLong(authentication.getName()), tokenVersion.intValue());
+        storeService.deleteStore(CompanySessions.from(authentication), id, version);
     }
 }

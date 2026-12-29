@@ -18,10 +18,18 @@ public class TargetShop {
     @Column(name = "target_shop_longitude")
     private Double longitude;
 
+    @Column(name = "target_store_id")
+    private Long storeId;
+
     protected TargetShop() {
     }
 
     public TargetShop(String shopId, String name, double latitude, double longitude) {
+        this(shopId, name, latitude, longitude, null);
+    }
+
+    public TargetShop(String shopId, String name, double latitude, double longitude, Long storeId) {
+        this.storeId = storeId;
         this.shopId = shopId;
         this.name = name;
         this.latitude = latitude;
@@ -30,6 +38,10 @@ public class TargetShop {
 
     public String getShopId() {
         return shopId;
+    }
+
+    public Long getStoreId() {
+        return storeId;
     }
 
     public String getName() {
