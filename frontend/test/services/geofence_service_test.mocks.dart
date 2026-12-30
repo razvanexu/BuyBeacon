@@ -68,6 +68,14 @@ class MockNotificationService extends _i1.Mock
           as _i3.Future<void>);
 
   @override
+  _i3.Future<Set<int>?> activeReminderIds() =>
+      (super.noSuchMethod(
+            Invocation.method(#activeReminderIds, []),
+            returnValue: _i3.Future<Set<int>?>.value(),
+          )
+          as _i3.Future<Set<int>?>);
+
+  @override
   _i3.Future<void> showNotification({
     required int? id,
     required String? title,

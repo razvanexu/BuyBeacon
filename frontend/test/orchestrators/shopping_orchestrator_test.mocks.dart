@@ -301,8 +301,21 @@ class MockGeofenceService extends _i1.Mock implements _i12.GeofenceService {
           as List<_i10.ShopLocation>);
 
   @override
+  bool get isUpdating =>
+      (super.noSuchMethod(Invocation.getter(#isUpdating), returnValue: false)
+          as bool);
+
+  @override
   bool get hasListeners =>
       (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
+          as bool);
+
+  @override
+  bool isInside(_i10.ShopLocation? shop) =>
+      (super.noSuchMethod(
+            Invocation.method(#isInside, [shop]),
+            returnValue: false,
+          )
           as bool);
 
   @override

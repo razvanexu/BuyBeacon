@@ -45,6 +45,23 @@ void main() {
     expect(shop.hasId('store:8'), isFalse);
   });
 
+  test('is the same shop when an id or the name and place match', () {
+    ShopLocation shop(String? id, {String name = 'Colț', double latitude = 44.4}) =>
+        ShopLocation.fromMap({
+          'shopId': id,
+          'companyStoreId': id == null ? null : 'store:7',
+          'storeName': name,
+          'latitude': latitude,
+          'longitude': 26.1,
+          'products': <String>[],
+        });
+
+    expect(shop('osm:node:1').isSameShop(shop('place:2', name: 'Alt nume', latitude: 45)), isTrue);
+    expect(shop(null).isSameShop(shop('osm:node:1')), isTrue);
+    expect(shop(null).isSameShop(shop('osm:node:1', latitude: 44.5)), isFalse);
+    expect(shop(null).isSameShop(shop(null, name: 'Alt nume')), isFalse);
+  });
+
   test('remains compatible with responses that omit the new metadata', () {
     final shop = ShopLocation.fromMap({
       'storeName': 'Magazin',

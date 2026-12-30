@@ -45,7 +45,7 @@ lib/
 │   ├── api_service.dart                   # HTTP client to the Spring Boot backend
 │   ├── location_service.dart              # live location via Tracelet
 │   ├── geofence_service.dart              # geofence register/clear via Tracelet
-│   ├── notification_decision_service.dart # debounce + one notification per shop group
+│   ├── notification_decision_service.dart # each product announced for its closest shop nearby
 │   ├── notification_service.dart          # push notification display
 │   └── notification_channel_service.dart  # Android notification channel setup
 ├── screens/

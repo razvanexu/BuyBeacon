@@ -62,6 +62,7 @@ void main() async {
     notificationService: notificationService,
     locationService: locationService,
     productRepository: productRepository,
+    productProvider: productProvider,
   );
 
   final shoppingOrchestrator = ShoppingOrchestrator(

@@ -110,10 +110,10 @@ class _MapScreenState extends State<MapScreen> {
         Marker(
           // Chain branches often share the exact same display name. Coordinates
           // keep every physical branch as a separate marker.
-          markerId: MarkerId(shop.shopId ?? '${shop.name}_${shop.latitude}_${shop.longitude}'),
+          markerId: MarkerId(shop.key),
           position: LatLng(shop.latitude, shop.longitude),
           infoWindow: InfoWindow(
-            title: shop.targetProducts.isEmpty ? shop.name : '${shop.name} · ales de tine',
+            title: shop.targetProducts.isEmpty ? shop.name : chosenShopTitle(shop.name),
             snippet: '$stockSnippet · ${shortDistance(distance)}',
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(hue),

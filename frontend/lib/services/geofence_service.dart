@@ -63,6 +63,7 @@ class GeofenceService extends ChangeNotifier {
   AppLocation? _previousFix;
   DateTime? _lastPersistedAt;
   bool _persistScheduled = false;
+  bool _isUpdating = false;
 
   final _geofenceEventController = StreamController<AppGeofenceEvent>.broadcast();
 
@@ -85,6 +86,17 @@ class GeofenceService extends ChangeNotifier {
         if (_lastInsideAt.containsKey(identifier) && _distanceTo(shop, location) <= radius) shop,
     ];
   }
+
+  bool isInside(ShopLocation shop) {
+    for (final MapEntry(key: identifier, value: followed) in _geofenceData.entries) {
+      if (_lastInsideAt.containsKey(identifier) && followed.isSameShop(shop)) return true;
+    }
+    if (!_lastInsideAt.containsKey(_identifier(shop))) return false;
+    final location = _locationService.userLocation;
+    return location == null || _distanceTo(shop, location) <= _exitRadius(location);
+  }
+
+  bool get isUpdating => _isUpdating;
 
   GeofenceService({required LocationService locationService, GeofenceStateStore? stateStore})
     : _locationService = locationService,
@@ -150,13 +162,36 @@ class GeofenceService extends ChangeNotifier {
   }
 
   void updateShops(List<ShopLocation> shops) {
+    var isStockChanged = false;
     for (final shop in shops) {
       final identifier = _identifier(shop);
-      if (_geofenceData.containsKey(identifier)) _geofenceData[identifier] = shop;
+      final before = _geofenceData[identifier];
+      if (before == null) continue;
+      _geofenceData[identifier] = shop;
+      if (!mapEquals(before.availability, shop.availability)) isStockChanged = true;
     }
+    if (isStockChanged) _shopsUpdatedController.add(null);
   }
 
   Future<void> addGeofences(List<ShopLocation> newLocations) async {
+    _isUpdating = true;
+    try {
+      await _replaceGeofences(newLocations);
+    } finally {
+      _isUpdating = false;
+    }
+    if (newLocations.isNotEmpty) {
+      await _locationService.getCurrentLocation();
+      // Covers shops that are already within radius at the moment they're
+      // registered -- native initial-trigger evaluation is unreliable (see the
+      // class doc comment), so check immediately instead of waiting for the
+      // next location update.
+      _checkProximity();
+    }
+    _shopsUpdatedController.add(null);
+  }
+
+  Future<void> _replaceGeofences(List<ShopLocation> newLocations) async {
     log(
       '[GeofenceService] addGeofences called with ${newLocations.length} locations.',
       name: 'GeofenceService',
@@ -167,7 +202,6 @@ class GeofenceService extends ChangeNotifier {
         '[GeofenceService] No locations to add as geofences. Clearing all geofences.',
         name: 'GeofenceService',
       );
-      _shopsUpdatedController.add(null);
       return;
     }
 
@@ -256,13 +290,6 @@ class GeofenceService extends ChangeNotifier {
       '[GeofenceService] Finished geofence diffing. Total in local cache: ${_geofenceData.length}',
       name: 'GeofenceService',
     );
-    await _locationService.getCurrentLocation();
-    // Covers shops that are already within radius at the moment they're
-    // registered -- native initial-trigger evaluation is unreliable (see the
-    // class doc comment), so check immediately instead of waiting for the
-    // next location update.
-    _checkProximity();
-    _shopsUpdatedController.add(null);
   }
 
   void _countPreviousFix(String identifier, ShopLocation shop) {

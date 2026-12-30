@@ -9,42 +9,25 @@ const String _unknownGroup = 'unknown';
 class ShopHighlight {
   final ShopLocation shop;
   final CategoryStyle style;
-  final List<String> shopGroups;
-  final List<String> products;
+  final Map<String, String> groupByProduct;
+  final String key;
   final bool isTarget;
-  final bool isChain;
 
-  const ShopHighlight({
+  ShopHighlight._closest({required this.shop, required this.style, required this.groupByProduct})
+    : key = '${shop.key}|${style.name}',
+      isTarget = false;
+
+  ShopHighlight._chosen({
     required this.shop,
     required this.style,
-    required this.shopGroups,
-    required this.products,
-    this.isTarget = false,
-    this.isChain = false,
-  });
-}
+    required this.key,
+    required List<String> products,
+  }) : groupByProduct = {for (final product in products) product: key},
+       isTarget = true;
 
-Map<String, ShopLocation> closestShopByGroup({
-  required Iterable<ShopLocation> shops,
-  required Map<String, ProductCategory> productCategories,
-  required LatLng userPosition,
-}) {
-  final closest = <String, ShopLocation>{};
-  final distances = <String, double>{};
+  List<String> get products => groupByProduct.keys.toList();
 
-  for (final shop in shops) {
-    final distance = calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
-    for (final product in shop.products) {
-      if (shop.isChosenFor(product)) continue;
-      final group = _groupOf(product, productCategories);
-      final best = distances[group];
-      if (best == null || distance < best) {
-        distances[group] = distance;
-        closest[group] = shop;
-      }
-    }
-  }
-  return closest;
+  List<String> get shopGroups => groupByProduct.values.toSet().toList()..sort();
 }
 
 List<ShopHighlight> closestShopHighlights({
@@ -52,77 +35,67 @@ List<ShopHighlight> closestShopHighlights({
   required Map<String, ProductCategory> productCategories,
   required LatLng userPosition,
 }) {
-  final closest = closestShopByGroup(
-    shops: shops,
-    productCategories: productCategories,
-    userPosition: userPosition,
-  );
-
-  final highlights = <ShopHighlight>[];
-  for (final shop in closest.values.toSet()) {
-    final productsByStyle = <CategoryStyle, List<String>>{};
+  final shopByProduct = <String, ShopLocation>{};
+  for (final shop in _closestFirst(shops, userPosition)) {
     for (final product in shop.products) {
       if (shop.isChosenFor(product)) continue;
-      if (!identical(closest[_groupOf(product, productCategories)], shop)) continue;
-      final style = CategoryStyle.fromCategoryId(productCategories[product]?.id);
-      productsByStyle.putIfAbsent(style, () => []).add(product);
+      shopByProduct.putIfAbsent(product, () => shop);
     }
-    for (final MapEntry(key: style, value: products) in productsByStyle.entries) {
+  }
+
+  final highlights = <ShopHighlight>[];
+  for (final shop in shopByProduct.values.toSet()) {
+    final groupsByStyle = <CategoryStyle, Map<String, String>>{};
+    for (final product in shop.products) {
+      if (!identical(shopByProduct[product], shop)) continue;
+      final style = CategoryStyle.fromCategoryId(productCategories[product]?.id);
+      groupsByStyle.putIfAbsent(style, () => {})[product] = _groupOf(product, productCategories);
+    }
+    for (final MapEntry(key: style, value: groupByProduct) in groupsByStyle.entries) {
       highlights.add(
-        ShopHighlight(
-          shop: shop,
-          style: style,
-          shopGroups: products
-              .map((product) => _groupOf(product, productCategories))
-              .toSet()
-              .toList()
-            ..sort(),
-          products: products,
-        ),
+        ShopHighlight._closest(shop: shop, style: style, groupByProduct: groupByProduct),
       );
     }
   }
   for (final shop in shops) {
     if (shop.targetProducts.isEmpty) continue;
     highlights.add(
-      ShopHighlight(
+      ShopHighlight._chosen(
         shop: shop,
         style: CategoryStyle.fromCategoryId(productCategories[shop.targetProducts.first]?.id),
-        shopGroups: ['target:${shop.shopId}'],
+        key: 'target:${shop.shopId}',
         products: shop.targetProducts,
-        isTarget: true,
       ),
     );
   }
-  for (final MapEntry(key: chainId, value: shop)
-      in _closestShopByChain(shops, userPosition).entries) {
+  for (final shop in _closestShopByChain(shops, userPosition).values) {
     highlights.add(
-      ShopHighlight(
+      ShopHighlight._chosen(
         shop: shop,
         style: CategoryStyle.fromCategoryId(productCategories[shop.chainProducts.first]?.id),
-        shopGroups: ['chain:$chainId'],
+        key: 'chain:${shop.chainId}',
         products: shop.chainProducts,
-        isTarget: true,
-        isChain: true,
       ),
     );
   }
   return highlights;
 }
 
+List<ShopLocation> _closestFirst(Iterable<ShopLocation> shops, LatLng userPosition) {
+  double distanceTo(ShopLocation shop) =>
+      calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
+
+  return shops.toList()..sort((a, b) => distanceTo(a).compareTo(distanceTo(b)));
+}
+
 Map<String, ShopLocation> _closestShopByChain(
   Iterable<ShopLocation> shops,
   LatLng userPosition,
 ) {
-  double distanceTo(ShopLocation shop) =>
-      calculateDistance(userPosition, LatLng(shop.latitude, shop.longitude));
-
   final closest = <String, ShopLocation>{};
-  for (final shop in shops) {
+  for (final shop in _closestFirst(shops, userPosition)) {
     final chainId = shop.chainId;
-    if (chainId == null || shop.chainProducts.isEmpty) continue;
-    final best = closest[chainId];
-    if (best == null || distanceTo(shop) < distanceTo(best)) closest[chainId] = shop;
+    if (chainId != null && shop.chainProducts.isNotEmpty) closest.putIfAbsent(chainId, () => shop);
   }
   return closest;
 }

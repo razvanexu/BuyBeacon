@@ -48,6 +48,12 @@ class ShopLocation {
 
   bool hasId(String id) => _ids.contains(id);
 
+  String get key => shopId ?? '${name}_${latitude}_$longitude';
+
+  bool isSameShop(ShopLocation other) =>
+      _ids.any(other.hasId) ||
+      (name == other.name && latitude == other.latitude && longitude == other.longitude);
+
   ShopLocation copyWith({
     String? shopId,
     double? latitude,

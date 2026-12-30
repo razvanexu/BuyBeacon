@@ -303,6 +303,27 @@ void main() {
         expect(geofenceService.nearbyShops.single.name, 'Shop 1');
       });
 
+      test('stays the shop where the user is when a search misses it', () async {
+        moveTo(1.0);
+        moveTo(1.00001);
+        moveTo(1.00001);
+        await add();
+        final shop = geofenceService.geofenceData.values.single;
+        expect(geofenceService.isInside(shop), isTrue);
+
+        final refresh = geofenceService.addGeofences([
+          ShopLocation(name: 'Shop 2', latitude: 3.0, longitude: 1.0, products: ['lapte']),
+        ]);
+        expect(geofenceService.isUpdating, isTrue);
+        await refresh;
+
+        expect(geofenceService.isUpdating, isFalse);
+        expect(geofenceService.isInside(shop), isTrue);
+        expect(geofenceService.isInside(geofenceService.geofenceData.values.single), isFalse);
+        moveTo(1.01);
+        expect(geofenceService.isInside(shop), isFalse);
+      });
+
       test('gets its new stock without another position or a new event', () async {
         moveTo(1.0);
         moveTo(1.00001);
@@ -321,12 +342,14 @@ void main() {
 
         geofenceService.updateShops([withStock('Shop 1', 1.0), withStock('Unknown', 3.0)]);
         await Future<void>.delayed(Duration.zero);
+        geofenceService.updateShops([withStock('Shop 1', 1.0)]);
+        await Future<void>.delayed(Duration.zero);
 
         expect(geofenceService.geofenceData.values.single.availability, {
           'lapte': StockState.inStock,
         });
         expect(events, hasLength(1));
-        expect(updates, 0);
+        expect(updates, 1);
         verifyNever(mockLocationService.getCurrentLocation());
       });
 

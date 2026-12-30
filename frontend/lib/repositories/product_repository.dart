@@ -25,6 +25,7 @@ class ProductRepository {
   final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
   final GuestService? _guestService;
+  final DateTime Function() _clock;
   final Map<String, (ProductCategory, DateTime)> _categoryCache = {};
   String? _categoryCacheToken;
   int _categoryCacheVersion = 0;
@@ -40,11 +41,13 @@ class ProductRepository {
     AccountListApiService? accountListApiService,
     SessionService? sessionService,
     GuestService? guestService,
+    DateTime Function() clock = DateTime.now,
   }) : _databaseService = databaseService ?? DatabaseService(),
       _apiService = apiService ?? ApiService(),
       _accountListApiService = accountListApiService ?? AccountListApiService(),
       _sessionService = sessionService,
-      _guestService = guestService;
+      _guestService = guestService,
+      _clock = clock;
 
   Future<List<Product>> getAllProducts() {
     final owner = _sessionService?.listOwner;
@@ -326,14 +329,14 @@ class ProductRepository {
     final version = _categoryCacheVersion;
     final key = Product.nameKey(product);
     final cached = _categoryCache[key];
-    if (cached != null && DateTime.now().difference(cached.$2) < _categoryCacheLifetime) {
+    if (cached != null && _clock().difference(cached.$2) < _categoryCacheLifetime) {
       return cached.$1;
     }
 
     try {
       final category = await getProductCategory(product).timeout(_categoryLookupTimeout);
       if (token != _sessionService?.token || version != _categoryCacheVersion) return null;
-      if (category.isChosen) _categoryCache[key] = (category, DateTime.now());
+      if (category.isChosen) _categoryCache[key] = (category, _clock());
       return category;
     } catch (e, s) {
       log(
@@ -342,7 +345,8 @@ class ProductRepository {
         error: e,
         stackTrace: s,
       );
-      return null;
+      final isSameAccount = token == _sessionService?.token && version == _categoryCacheVersion;
+      return isSameAccount ? cached?.$1 : null;
     }
   }
 
