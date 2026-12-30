@@ -42,18 +42,21 @@ public class WebSearchServiceImp implements WebSearchService {
     private final PlacesUsageService placesUsageService;
     private final AppSettingsService appSettingsService;
     private final PlacesStatisticsService placesStatisticsService;
+    private final CompanyShopService companyShopService;
 
     @Autowired
     public WebSearchServiceImp(GooglePlacesClient googlePlacesClient,
                                PhysicalStoreDiscoveryService physicalStoreDiscoveryService,
                                PlacesUsageService placesUsageService,
                                AppSettingsService appSettingsService,
-                               PlacesStatisticsService placesStatisticsService) {
+                               PlacesStatisticsService placesStatisticsService,
+                               CompanyShopService companyShopService) {
         this.googlePlacesClient = googlePlacesClient;
         this.physicalStoreDiscoveryService = physicalStoreDiscoveryService;
         this.placesUsageService = placesUsageService;
         this.appSettingsService = appSettingsService;
         this.placesStatisticsService = placesStatisticsService;
+        this.companyShopService = companyShopService;
     }
 
     @Override
@@ -79,9 +82,11 @@ public class WebSearchServiceImp implements WebSearchService {
         Map<String, DiscoveredShop> shopsByKey = new LinkedHashMap<>();
         osmShops.forEach(shop -> shopsByKey.put(shop.identityKey(), shop));
         PlacesSearch typeSearch = searchByType(shopTypes, latitude, longitude);
-        int typeNewShops = addNewShops(typeSearch.shops(), osmShops, shopsByKey);
+        int typeNewShops = addNewShops(
+                atApprovedPlaces(typeSearch.shops(), latitude, longitude), osmShops, shopsByKey);
         PlacesSearch keywordSearch = searchByKeyword(shopTypes, latitude, longitude);
-        int keywordNewShops = addNewShops(keywordSearch.shops(), osmShops, shopsByKey);
+        int keywordNewShops = addNewShops(
+                atApprovedPlaces(keywordSearch.shops(), latitude, longitude), osmShops, shopsByKey);
         placesStatisticsService.record(shopTypes, new PlacesSearchStatistics(
                 true, typeSearch.calls(), keywordSearch.calls(), typeNewShops, keywordNewShops,
                 typeSearch.blockedCalls() + keywordSearch.blockedCalls(),
@@ -114,6 +119,20 @@ public class WebSearchServiceImp implements WebSearchService {
                     () -> googlePlacesClient.findNearbyPlacesByKeyword(keyword, latitude, longitude)));
         }
         return result;
+    }
+
+    private List<DiscoveredShop> atApprovedPlaces(List<DiscoveredShop> shops, double latitude, double longitude) {
+        Map<String, DiscoveredShop> approvedPlaces = companyShopService.findApprovedPlaces(
+                shops.stream().map(DiscoveredShop::identityKey).toList());
+        List<DiscoveredShop> nearby = new ArrayList<>();
+        for (DiscoveredShop shop : shops) {
+            DiscoveredShop moved = shop.atPlaceFrom(approvedPlaces);
+            double areaRadius = Math.max(CompanyShopService.RADIUS_METERS, shop.distanceFrom(latitude, longitude));
+            if (moved.distanceFrom(latitude, longitude) <= areaRadius) {
+                nearby.add(moved);
+            }
+        }
+        return nearby;
     }
 
     private int addNewShops(

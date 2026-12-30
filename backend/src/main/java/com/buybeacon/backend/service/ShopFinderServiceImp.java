@@ -88,9 +88,6 @@ public class ShopFinderServiceImp implements ShopFinderService {
             shopByKey.putIfAbsent(key, chainShop.shop());
         }
 
-        companyShopService.findApprovedPlaces(shopByKey.keySet()).forEach((key, place) ->
-                shopByKey.computeIfPresent(key, (found, shop) -> shop.movedTo(place)));
-
         Map<String, Map<String, ProductAvailability>> availabilityByShopKey = new HashMap<>();
         for (CompanyShop companyShop : companyShops) {
             String key = companyShop.shop().identityKey();

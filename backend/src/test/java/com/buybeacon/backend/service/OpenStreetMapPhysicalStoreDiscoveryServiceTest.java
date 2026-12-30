@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -40,13 +41,17 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
     @Mock
     private OpenStreetMapOverpassClient overpassClient;
 
+    @Mock
+    private CompanyShopService companyShopService;
+
     private final FakeShopAreaCache cache = new FakeShopAreaCache();
 
     private OpenStreetMapPhysicalStoreDiscoveryService service;
 
     @BeforeEach
     void setUp() {
-        service = new OpenStreetMapPhysicalStoreDiscoveryService(overpassClient, cache, true, 2_000, 10);
+        service = new OpenStreetMapPhysicalStoreDiscoveryService(
+                overpassClient, cache, companyShopService, true, 2_000, 10);
     }
 
     @Test
@@ -106,6 +111,29 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
 
         assertEquals(10, service.findNearby(FOOD_TAGS, 44.4, 26.1).size());
         assertEquals(12, service.findAllNearby(FOOD_TAGS, 44.4, 26.1).size());
+    }
+
+    @Test
+    void approvedPlacesDecideWhichShopsAreClosest() {
+        StringBuilder elements = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            elements.append(i == 0 ? "" : ",").append(
+                    "{\"type\":\"node\",\"id\":%d,\"lat\":44.4%02d,\"lon\":26.1,\"tags\":{\"shop\":\"supermarket\",\"name\":\"%d\"}}"
+                            .formatted(i, i, i));
+        }
+        when(overpassClient.execute(anyString()))
+                .thenReturn(objectMapper.readTree("{\"elements\":[" + elements + "]}"));
+        when(companyShopService.findApprovedPlaces(argThat(ids -> ids.contains("osm:node:0")))).thenReturn(Map.of(
+                "osm:node:0", new DiscoveredShop("Firma", 44.6, 26.1, "osm:node:0"),
+                "osm:node:11", new DiscoveredShop("Firma", 44.4, 26.1, "osm:node:11")));
+
+        List<PhysicalStoreCandidate> closest = service.findNearby(FOOD_TAGS, 44.4, 26.1);
+
+        assertEquals(List.of("11", "1", "2", "3", "4", "5", "6", "7", "8", "9"), names(closest));
+        assertEquals(44.4, closest.getFirst().latitude());
+        assertEquals(11, service.findAllNearby(FOOD_TAGS, 44.4, 26.1).size());
+        assertTrue(cache.areas.values().stream().flatMap(List::stream)
+                .anyMatch(store -> store.name().equals("0") && store.latitude() == 44.4));
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.buybeacon.backend.service.CompanyAdminService;
 import com.buybeacon.backend.service.DiscoveredShop;
 import com.buybeacon.backend.service.JwtTokenService;
 import com.buybeacon.backend.service.PhysicalStoreCandidate;
+import com.buybeacon.backend.service.PhysicalStoreDiscoveryService;
 import com.buybeacon.backend.service.ProductCategoryService;
 import com.buybeacon.backend.service.ShopAreaCacheService;
 import com.buybeacon.backend.service.StoreAdminService;
@@ -48,6 +49,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -82,6 +84,8 @@ class StoreProductIntegrationTest {
     private StoreAdminService storeAdminService;
     @Autowired
     private ShopAreaCacheService shopAreaCacheService;
+    @Autowired
+    private PhysicalStoreDiscoveryService physicalStoreDiscoveryService;
     @Autowired
     private ProductCategoryService productCategoryService;
     @Autowired
@@ -623,12 +627,21 @@ class StoreProductIntegrationTest {
                 .andExpect(jsonPath("$[0].storeName").value("Colțul din hartă"))
                 .andExpect(jsonPath("$[0].latitude").value(44.45))
                 .andExpect(jsonPath("$[0].availability.ulei").value("IN_STOCK"));
-        findShops("paine").andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].latitude").value(44.45))
-                .andExpect(jsonPath("$[0].availability.paine").doesNotExist());
+        saveOnMap(44.443, 44.45);
+        assertThat(mapLatitudes(44.45)).containsExactly(44.45);
 
         remove(store, "DISABLED");
-        findShops("paine").andExpect(jsonPath("$[0].latitude").value(44.443));
+        assertThat(mapLatitudes(44.45)).containsExactly(44.443);
+    }
+
+    @Test
+    void aShopApprovedFarFromItsMapPlaceIsNotShownAsNearby() throws Exception {
+        StoreDto store = add(first, SHOP_ID);
+        saveOnMap(44.651, 44.65);
+        assertThat(mapLatitudes(44.65)).containsExactly(44.651);
+
+        approve(store);
+        assertThat(mapLatitudes(44.65)).isEmpty();
     }
 
     @Test
@@ -672,6 +685,17 @@ class StoreProductIntegrationTest {
         send(HttpMethod.POST, "/api/company/stores", token(first), MediaType.APPLICATION_JSON, """
                 {"name":"A","address":"B","latitude":44.45,"longitude":26.07,"shopId":"store:7"}""")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_STORE"));
+    }
+
+    private void saveOnMap(double shopLatitude, double userLatitude) {
+        shopAreaCacheService.save(MapCell.of(userLatitude, 26.07), "shop=convenience", 2750,
+                List.of(new PhysicalStoreCandidate(
+                        SHOP_ID, "Colțul din hartă", shopLatitude, 26.07, "convenience", "openstreetmap")));
+    }
+
+    private List<Double> mapLatitudes(double userLatitude) {
+        return physicalStoreDiscoveryService.findNearby(List.of("shop=convenience"), userLatitude, 26.07).stream()
+                .map(PhysicalStoreCandidate::latitude).toList();
     }
 
     private StoreDto add(CompanyDto company, String shopId) {
