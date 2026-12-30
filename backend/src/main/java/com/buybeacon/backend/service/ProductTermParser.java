@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -35,6 +36,7 @@ final class ProductTermParser {
                     + "|(?<word>[\\p{L}\\p{N}]+" + ATTACHED_PLUS + ")"
                     + "|(?<comma>,)|(?<and>[&/])|(?<plus>\\+(?!\\d))|(?<closing>\\))");
 
+    private static final Pattern EDGES = Pattern.compile("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$");
     private static final Set<String> EXCLUDING_WORDS = Set.of("fara", "non", "nu");
     private static final Set<String> UNCERTAIN_WORDS = Set.of(
             "eventual", "poate", "posibil", "posibile", "pot", "prelucreaza", "proceseaza", "putea", "urme");
@@ -53,6 +55,17 @@ final class ProductTermParser {
     private static final Set<String> ALCOHOL_FREE_LABELS = Set.of("0", "0%", "zero");
     private static final Pattern COUNT = Pattern.compile("x\\d{1,2}|\\d{1,2}x");
     private static final int MAX_CODE_LETTERS = 3;
+    private static final Pattern CODE_START = Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?:\\p{L}{1," + MAX_CODE_LETTERS + "}-|[\\p{L}&&[^x]] )$");
+    private static final Pattern NEEDLE_START = Pattern.compile("(?<![\\p{L}\\p{N}])ace? $");
+    private static final String GAUGE = "g";
+    private static final Pattern NUMBER_AND_FRACTION = Pattern.compile("\\d{2,}\\s.+");
+    private static final Pattern ATTACHED_TIMES = Pattern.compile("(?<![\\p{L}\\p{N}])[x×*](?=\\d)");
+    private static final Pattern SMALL_COUNT = Pattern.compile("\\d{1,3}\\+?");
+    private static final Pattern PLAIN_BEFORE = Pattern.compile("(?:^|[\\p{L}\\p{N}(),.;:×*-]) ?$");
+    private static final Pattern PLAIN_AFTER = Pattern.compile("^ ?(?:$|[\\p{L}\\p{N}(),.;:×*-])");
+    private static final Pattern LEFT_TIMES = Pattern.compile("(?<![\\p{L}\\p{N}])[x×*](?![\\p{L}\\p{N}])");
+    private static final Pattern LEFT_LINKS = Pattern.compile("^(?:(?:de|cu) )+|(?: (?:de|cu))+$");
     private static final String VOLUME = "vol";
     private static final String ALCOHOL = "alcool";
     private static final Set<String> ALCOHOLIC_DRINKS = Set.of("bere", "beri", "cidru", "vin", "sampanie", "lichior");
@@ -94,6 +107,70 @@ final class ProductTermParser {
                 .flatMap(List::stream)
                 .map(size -> new ProductTerm(size, Presence.IMPLIED));
         return Stream.of(parser.terms(), parser.impliedTerms(), implied).flatMap(terms -> terms).distinct().toList();
+    }
+
+    static List<String> namesWithoutQuantities(String name) {
+        String text = Quantity.joinThousands(ProductNames.normalize(ProductNames.clean(name)));
+        return Stream.of(withoutSizes(text), withoutCount(ATTACHED_TIMES.matcher(text).replaceAll("$0 ")))
+                .flatMap(words -> Stream.of(ProductNames.clean(words), withoutPunctuation(words)))
+                .map(words -> LEFT_LINKS.matcher(words).replaceAll(""))
+                .filter(words -> words.chars().anyMatch(Character::isLetterOrDigit))
+                .distinct()
+                .toList();
+    }
+
+    private static String withoutSizes(String text) {
+        return ProductNames.clean(TOKEN.matcher(text).replaceAll(
+                match -> isPackageSize(text, match) ? " " : Matcher.quoteReplacement(match.group())));
+    }
+
+    private static String withoutCount(String name) {
+        String text = withoutSizes(name);
+        List<MatchResult> numbers = TOKEN.matcher(text).results().filter(match -> isNumber(text, match)).toList();
+        if (numbers.isEmpty()) {
+            return text.equals(name) ? text : LEFT_TIMES.matcher(text).replaceAll(" ");
+        }
+        MatchResult number = numbers.getFirst();
+        if (numbers.size() > 1 || !isCount(text, number)) {
+            return text;
+        }
+        return LEFT_TIMES.matcher(text.substring(0, number.start()) + " " + text.substring(number.end())).replaceAll(" ");
+    }
+
+    private static String withoutPunctuation(String words) {
+        return Stream.of(words.split(" "))
+                .map(word -> EDGES.matcher(word).replaceAll(""))
+                .filter(word -> !word.isEmpty())
+                .collect(Collectors.joining(" "));
+    }
+
+    private static boolean isPackageSize(String text, MatchResult match) {
+        String unit = match.group("unit");
+        if (unit == null) {
+            return match.group("times") != null || match.group("percent") != null;
+        }
+        if (unit.equals(GAUGE) && NEEDLE_START.matcher(text.substring(0, match.start())).find()) {
+            return false;
+        }
+        String fraction = match.group("fraction");
+        return fraction == null
+                ? Quantity.isContent(unit) || Quantity.isPieces(unit)
+                : Quantity.isContent(unit) && !NUMBER_AND_FRACTION.matcher(fraction).matches();
+    }
+
+    private static boolean isNumber(String text, MatchResult match) {
+        return match.group("number") != null && match.group("unit") == null && match.group("percent") == null
+                && !isCode(text, match);
+    }
+
+    private static boolean isCount(String text, MatchResult number) {
+        return SMALL_COUNT.matcher(number.group()).matches()
+                && PLAIN_BEFORE.matcher(text.substring(0, number.start())).find()
+                && PLAIN_AFTER.matcher(text.substring(number.end())).find();
+    }
+
+    private static boolean isCode(String text, MatchResult match) {
+        return CODE_START.matcher(text.substring(0, match.start())).find();
     }
 
     private static List<String> tokens(MatchResult match) {

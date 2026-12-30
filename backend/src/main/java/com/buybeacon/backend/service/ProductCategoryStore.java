@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
-import java.util.Optional;
+import java.util.Collection;
+import java.util.Map;
 
 /**
  * Persistence port for product-to-category submissions, kept deliberately agnostic of the
@@ -11,13 +12,13 @@ import java.util.Optional;
 public interface ProductCategoryStore {
 
     /**
-     * @return the taxonomy category id with the most submissions for this product, if any exist.
+     * @return the taxonomy category id with the most submissions for each product that has any.
      */
-    Optional<String> findCategory(String normalizedProduct);
+    Map<String, String> findCategories(Collection<String> normalizedProducts);
 
     /**
      * Records a new submission for this product. Does not overwrite prior submissions —
-     * the winning category is decided by majority vote (see findCategory).
+     * the winning category is decided by majority vote (see findCategories).
      */
     void save(String normalizedProduct, String categoryId);
 }

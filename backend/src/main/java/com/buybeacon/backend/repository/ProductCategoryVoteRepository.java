@@ -5,7 +5,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -16,15 +19,23 @@ public class ProductCategoryVoteRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<String> findEffectiveCategory(String product, Long userId) {
-        return jdbc.sql("""
-                SELECT COALESCE(
-                    (SELECT category_id FROM product_category_vote WHERE normalized_product = :product AND user_id = :userId),
-                    (SELECT category_id FROM product_category_override WHERE normalized_product = :product),
-                    (SELECT category_id FROM product_category_consensus WHERE normalized_product = :product)
-                ) AS category_id
-                """).param("product", product).param("userId", userId)
-                .query((rs, row) -> rs.getString("category_id")).optional();
+    public Map<String, String> findEffectiveCategories(Collection<String> products, Long userId) {
+        Map<String, String> categories = new HashMap<>();
+        jdbc.sql("""
+                SELECT normalized_product, category_id, 1 AS priority FROM product_category_vote
+                WHERE normalized_product IN (:products) AND user_id = :userId
+                UNION ALL
+                SELECT normalized_product, category_id, 2 FROM product_category_override
+                WHERE normalized_product IN (:products)
+                UNION ALL
+                SELECT normalized_product, category_id, 3 FROM product_category_consensus
+                WHERE normalized_product IN (:products)
+                ORDER BY priority
+                """).param("products", products).param("userId", userId)
+                .query(row -> {
+                    categories.putIfAbsent(row.getString("normalized_product"), row.getString("category_id"));
+                });
+        return categories;
     }
 
     private List<String> findLeadingCategories(String product) {

@@ -5,7 +5,9 @@ import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ShopTypes;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface ProductCategoryService {
@@ -19,6 +21,11 @@ public interface ProductCategoryService {
      * @return the taxonomy category id for this product, if it has any submissions.
      */
     Optional<String> findTaxonomyId(String product);
+
+    /**
+     * @return the taxonomy category ids of the products that have any submissions.
+     */
+    Map<String, String> findTaxonomyIds(Collection<String> products);
 
     Optional<ExactCategory> findExactCategory(String product);
 

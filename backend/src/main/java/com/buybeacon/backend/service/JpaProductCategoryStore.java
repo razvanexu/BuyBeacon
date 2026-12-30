@@ -1,12 +1,14 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.entity.ProductCategorySubmission;
+import com.buybeacon.backend.model.SavedCategory;
 import com.buybeacon.backend.repository.ProductCategorySubmissionJpaRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Postgres/JPA-backed adapter for ProductCategoryStore. The only place in the application
@@ -24,9 +26,9 @@ public class JpaProductCategoryStore implements ProductCategoryStore {
     }
 
     @Override
-    public Optional<String> findCategory(String normalizedProduct) {
-        List<String> ranked = repository.findRankedCategories(normalizedProduct);
-        return ranked.isEmpty() ? Optional.empty() : Optional.of(ranked.get(0));
+    public Map<String, String> findCategories(Collection<String> normalizedProducts) {
+        return repository.findRankedCategories(normalizedProducts).stream().collect(Collectors.toMap(
+                SavedCategory::normalizedProduct, SavedCategory::categoryId, (winner, other) -> winner));
     }
 
     @Override

@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +24,7 @@ class JpaProductCategoryStoreTest {
 
     @Test
     void findCategory_shouldReturnEmpty_whenNoSubmissions() {
-        Optional<String> result = store.findCategory("nonexistent");
+        Optional<String> result = Optional.ofNullable(store.findCategories(List.of("nonexistent", "alt produs")).get("nonexistent"));
 
         assertTrue(result.isEmpty());
     }
@@ -32,7 +33,7 @@ class JpaProductCategoryStoreTest {
     void findCategory_shouldReturnTheOnlySubmission_whenOnlyOneExists() {
         store.save("ciocan", "ha");
 
-        Optional<String> result = store.findCategory("ciocan");
+        Optional<String> result = Optional.ofNullable(store.findCategories(List.of("ciocan", "alt produs")).get("ciocan"));
 
         assertTrue(result.isPresent());
         assertEquals("ha", result.get());
@@ -52,7 +53,7 @@ class JpaProductCategoryStoreTest {
         store.save("lapte", "fb");
         store.save("lapte", "fb");
 
-        Optional<String> result = store.findCategory("lapte");
+        Optional<String> result = Optional.ofNullable(store.findCategories(List.of("lapte", "alt produs")).get("lapte"));
 
         assertTrue(result.isPresent());
         assertEquals("fb", result.get());

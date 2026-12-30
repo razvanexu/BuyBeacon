@@ -12,8 +12,15 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class ProductCategoryServiceImp implements ProductCategoryService {
@@ -38,12 +45,37 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     @Override
     public Optional<String> findTaxonomyId(String product) {
-        if (product == null || product.isBlank()) {
-            return Optional.empty();
+        return product == null ? Optional.empty() : Optional.ofNullable(findTaxonomyIds(List.of(product)).get(product));
+    }
+
+    @Override
+    public Map<String, String> findTaxonomyIds(Collection<String> products) {
+        Map<String, List<String>> namesByProduct = new LinkedHashMap<>();
+        products.forEach(product -> namesByProduct.put(product, namesOf(product)));
+        Set<String> names = namesByProduct.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        if (names.isEmpty()) {
+            return Map.of();
         }
+        Map<String, String> saved = new HashMap<>(productCategoryStore.findCategories(names));
+        saved.putAll(votes.findEffectiveCategories(names, currentAccount().orElse(null)));
+
+        Map<String, String> categories = new HashMap<>();
+        namesByProduct.forEach((product, candidates) -> candidates.stream()
+                .filter(saved::containsKey)
+                .findFirst()
+                .ifPresent(name -> categories.put(product, saved.get(name))));
+        return categories;
+    }
+
+    private static List<String> namesOf(String product) {
         String normalized = ProductNames.normalize(product);
-        return votes.findEffectiveCategory(normalized, currentAccount().orElse(null))
-                .or(() -> productCategoryStore.findCategory(normalized));
+        Stream<String> shorter = normalized.length() > ProductNames.MAX_LENGTH
+                ? Stream.empty()
+                : ProductTermParser.namesWithoutQuantities(normalized).stream();
+        return Stream.concat(Stream.of(normalized), shorter)
+                .filter(name -> !name.isEmpty() && name.indexOf('\0') < 0)
+                .distinct()
+                .toList();
     }
 
     @Override
