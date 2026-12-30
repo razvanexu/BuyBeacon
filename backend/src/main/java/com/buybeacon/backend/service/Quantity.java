@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,6 +21,7 @@ final class Quantity {
     private static final String LENGTH = "mm";
     private static final Set<String> DIVISIBLE = Set.of("ml", "mg", LENGTH);
     private static final Unit NO_UNIT = new Unit("", 1, false);
+    private static final Unit PERCENT = new Unit("%", 1, true);
     private static final Map<String, Unit> UNITS = units(
             new Unit("ml", 1, false, "ml", "mililitru", "mililitri"),
             new Unit("ml", 10, false, "cl", "centilitru", "centilitri"),
@@ -71,13 +73,19 @@ final class Quantity {
     private static final Pattern DIMENSIONS_ONLY = Pattern.compile("(?<![\\p{L}\\p{N}.,])" + DIMENSIONS);
     private static final Pattern SIDE_PARTS =
             Pattern.compile("(?<number>" + NUMBER + ")(?:\\s?(?<unit>" + LENGTH_UNIT + ")" + SIDE_END + ")?");
-    private static final String PACKED_UNIT = "\\s?(?:de\\s)?" + anyOf(UNITS.entrySet().stream()
+    private static final String PACKED_UNIT = anyOf(UNITS.entrySet().stream()
             .filter(unit -> !unit.getValue().symbol().equals(LENGTH) && !unit.getValue().symbol().isEmpty())
             .map(Map.Entry::getKey));
     private static final Pattern COUNTED = Pattern.compile("(?<![\\p{L}\\p{N}.,])(?:"
-            + "(?<count>" + NUMBER + ")" + TIMES + "(?<size>" + NUMBER + ")" + PACKED_UNIT + END
-            + "|(?<firstSize>" + NUMBER + ")" + PACKED_UNIT + TIMES + "(?<lastCount>" + NUMBER + ")" + END + ")");
-    private static final Pattern THOUSANDS = Pattern.compile("[1-9]\\d{0,2}(?:[.,]\\d{3})+");
+            + "(?<count>" + NUMBER + ")" + TIMES + "(?<size>" + NUMBER + ")\\s?(?:de\\s)?(?<unit>" + PACKED_UNIT + ")" + END
+            + "|(?<firstSize>" + NUMBER + ")\\s?(?:de\\s)?(?<firstUnit>" + PACKED_UNIT + ")" + TIMES
+            + "(?<lastCount>" + NUMBER + ")" + END + ")");
+    private static final Pattern THOUSANDS = Pattern.compile("[1-9]\\d{0,2}[.,]\\d{3}");
+    private static final Pattern THOUSANDS_OF_SMALL_UNITS = Pattern.compile("[1-9]\\d{0,2}\\.\\d{3}|[1-9]\\d?,\\d{3}");
+    private static final Pattern THOUSANDS_OF_CENTI_UNITS = Pattern.compile("[1-9]\\d{0,2}\\.\\d{3}");
+    private static final Pattern CLEAR_THOUSANDS = Pattern.compile("[1-9]\\d{0,2}(?:(?:\\.\\d{3})+,\\d+"
+            + "|(?:,\\d{3})+\\.\\d+|(?:\\.\\d{3}){2,}|(?:,\\d{3}){2,})");
+    private static final int CENTI = 10;
     private static final Pattern SPACED_THOUSANDS = Pattern.compile(
             "(?<![\\p{L}\\p{N}.,])[1-9]\\d{0,2}(?: 000)+(?=\\s?(?:de\\s)?" + UNIT + END + ")");
     private static final Pattern SPACED_UNIT = Pattern.compile(
@@ -96,16 +104,16 @@ final class Quantity {
     }
 
     static String bare(String number) {
-        return number.chars().allMatch(Character::isDigit) ? number : normalize(number, false, 1);
+        return number.chars().allMatch(Character::isDigit) ? number : NO_UNIT.normalize(number);
     }
 
     static String percent(String number) {
-        return normalize(number, true, 1) + "%";
+        return PERCENT.normalize(number) + "%";
     }
 
     static String range(String number, String upperNumber, String unitName, boolean isPercent) {
         if (isPercent) {
-            return normalize(number, true, 1) + "-" + percent(upperNumber);
+            return PERCENT.normalize(number) + "-" + percent(upperNumber);
         }
         Unit unit = unitName == null ? NO_UNIT : UNITS.get(unitName);
         return unit.normalize(number) + "-" + unit.normalize(upperNumber) + unit.symbol();
@@ -166,25 +174,36 @@ final class Quantity {
     }
 
     private static String join(List<Side> sides) {
-        String plain = sides.stream().map(side -> bare(side.number())).sorted().collect(Collectors.joining("x"));
+        String plain = join(sides, side -> NO_UNIT.normalize(side.number()));
         List<String> units = sides.stream().map(Side::unitName).filter(Objects::nonNull).distinct().toList();
         if (units.isEmpty()) {
             return plain;
         }
-        String text = sides.stream().map(Side::text).sorted().collect(Collectors.joining("x"));
-        return units.size() == 1 ? text + PLAIN + plain : text;
+        String text = join(sides, Side::text);
+        return units.size() > 1 ? text
+                : Stream.of(text, join(sides, Side::plain), plain).distinct().collect(Collectors.joining(PLAIN));
+    }
+
+    private static String join(List<Side> sides, Function<Side, String> toText) {
+        return sides.stream().map(toText).sorted().collect(Collectors.joining("x"));
     }
 
     static List<String> countedSizes(String text) {
         return COUNTED.matcher(text).results()
-                .map(pack -> Stream.of("count", "size", "firstSize", "lastCount").map(pack::group)
-                        .filter(Objects::nonNull).map(Quantity::bare).sorted().collect(Collectors.joining("x")))
+                .flatMap(pack -> pack.group("count") != null
+                        ? countedSizes(pack.group("count"), pack.group("size"), pack.group("unit"))
+                        : countedSizes(pack.group("lastCount"), pack.group("firstSize"), pack.group("firstUnit")))
                 .toList();
+    }
+
+    private static Stream<String> countedSizes(String count, String size, String unitName) {
+        return Stream.of(UNITS.get(unitName).withoutScale(size), NO_UNIT.normalize(size)).distinct()
+                .map(plain -> Stream.of(NO_UNIT.normalize(count), plain).sorted().collect(Collectors.joining("x")));
     }
 
     static boolean areSame(String quantity, String other) {
         return withoutPlain(quantity).equals(withoutPlain(other))
-                || quantity.endsWith(PLAIN + other) || other.endsWith(PLAIN + quantity);
+                || List.of(quantity.split(PLAIN)).contains(other) || List.of(other.split(PLAIN)).contains(quantity);
     }
 
     static boolean canBeNegative(String unitName) {
@@ -195,9 +214,11 @@ final class Quantity {
         return quantity.split(PLAIN)[0];
     }
 
-    private static String normalize(String number, boolean usesDecimals, long factor) {
+    private static String normalize(String number, boolean hasThousands, long factor) {
         String value = number;
-        if (THOUSANDS.matcher(number).matches() && !usesDecimals) {
+        if (CLEAR_THOUSANDS.matcher(number).matches()) {
+            value = number.replace(number.replaceAll("\\d", "").substring(0, 1), "");
+        } else if (hasThousands) {
             value = number.replaceAll("[.,]", "");
         } else if (!DECIMAL.matcher(number).matches()) {
             return number.replace(',', '.');
@@ -225,6 +246,10 @@ final class Quantity {
         String text() {
             return unitName == null ? bare(number) : of(number, unitName);
         }
+
+        String plain() {
+            return (unitName == null ? NO_UNIT : UNITS.get(unitName)).withoutScale(number);
+        }
     }
 
     private record Unit(String symbol, long factor, boolean usesDecimals, List<String> names) {
@@ -234,7 +259,17 @@ final class Quantity {
         }
 
         String normalize(String number) {
-            return Quantity.normalize(number, usesDecimals, factor);
+            return normalize(number, factor);
+        }
+
+        String withoutScale(String number) {
+            return normalize(number, 1);
+        }
+
+        private String normalize(String number, long scale) {
+            Pattern thousands = !DIVISIBLE.contains(symbol) ? THOUSANDS
+                    : factor == CENTI ? THOUSANDS_OF_CENTI_UNITS : THOUSANDS_OF_SMALL_UNITS;
+            return Quantity.normalize(number, !usesDecimals && thousands.matcher(number).matches(), scale);
         }
     }
 }

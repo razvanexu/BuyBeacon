@@ -12,9 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Component
 class TaxonomyCatalog {
+
+    private static final Pattern DASHES = Pattern.compile("\\p{Pd}");
+    private static final Pattern QUOTES = Pattern.compile("[\\p{Pi}\\p{Pf}\\u201e]");
 
     private final TaxonomyCategoryRepository categoryRepository;
     private volatile Categories categories;
@@ -28,7 +32,12 @@ class TaxonomyCatalog {
     }
 
     List<Category> findByName(String name) {
-        return categories().byName().getOrDefault(ProductNames.normalize(ProductNames.clean(name)), List.of());
+        return categories().byName().getOrDefault(typedName(name), List.of());
+    }
+
+    private static String typedName(String name) {
+        String typed = DASHES.matcher(ProductNames.normalize(ProductNames.clean(name))).replaceAll("-");
+        return QUOTES.matcher(typed).replaceAll("\"");
     }
 
     Set<Category> findWithSimilarWords(Collection<String> words) {
@@ -71,13 +80,18 @@ class TaxonomyCatalog {
         static Category from(TaxonomyCategory category) {
             String name = category.getNameRo();
             return new Category(category.getId(), category.getParentId(), category.getLevel(), name,
-                    ProductNames.normalize(name), ProductNames.words(name).stream().distinct().toList(),
+                    typedName(name), ProductNames.words(name).stream().distinct().toList(),
                     ProductTerm.parse(name));
         }
 
         boolean isNamed(List<ProductTerm> productTerms) {
-            return terms.size() == productTerms.stream().filter(ProductTerm::isRequired).count()
-                    && productTerms.stream().filter(ProductTerm::isRequired).allMatch(term -> terms.stream().anyMatch(term::isSameAs));
+            List<ProductTerm> required = required(productTerms);
+            return required.size() == required(terms).size()
+                    && required.stream().allMatch(term -> terms.stream().anyMatch(term::isSameAs));
+        }
+
+        private static List<ProductTerm> required(List<ProductTerm> terms) {
+            return terms.stream().filter(ProductTerm::isRequired).toList();
         }
 
         boolean hasOnlyQualifiersFrom(List<ProductTerm> productTerms) {

@@ -1,11 +1,14 @@
 package com.buybeacon.backend.service;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,6 +19,10 @@ class ProductMatcherIntegrationTest {
     private ProductMatcher productMatcher;
     @Autowired
     private CategorySearchService categorySearchService;
+    @Autowired
+    private TaxonomyCatalog catalog;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
@@ -96,6 +103,18 @@ class ProductMatcherIntegrationTest {
             "lapte de migdale | fb-1-10 | Lapte Alpro de migdale 1L | -",
             "baterie bucatarie | - | Baterie bucatarie Grohe | -",
             "bere 1 l | fb-1-1-1 | Bere Ursus 1 000 ml | -",
+            "sos 500 ml | - | Sos 500,000 ml | -",
+            "vitamina c 1000 mg | - | Vitamina C 1,000 mg | -",
+            "sos 6x500 | - | Sos 6 x 500,000 ml | -",
+            "apa 6x1,500 | fb-1-16 | Apa 6 x 1,500 L | -",
+            "apa 6x1,5 | fb-1-16 | Apa 6 x 1,500 L | -",
+            "apa 6x1,5 | fb-1-16 | Apa 06 x 1,5 L | -",
+            "folie 1,500 x 2,000 | - | Folie 1,500 x 2,000 m | -",
+            "folie 1,5 x 2 | - | Folie 1,500 x 2,000 m | -",
+            "burghiu 06x100 | - | Burghiu 06 x 100 mm | -",
+            "burghiu 6x100 | - | Burghiu 06 x 100 mm | -",
+            "burghiu 06x100 mm | - | Burghiu 6x100 | -",
+            "Cabluri seriale și RS‑232 | el-7-7-5-5 | StarTech ICUSB232 | el-7-7-5-5",
             "lapte | fb-1-9 | 500 ml Lapte Zuzu | -",
             "lapte | - | 500 ml Lapte Zuzu | -",
             "2 kg mere | - | Mere 2 kg | -",
@@ -165,6 +184,8 @@ class ProductMatcherIntegrationTest {
             "guma de mestecat | fb-2-3-6 | Guma de sters | -",
             "baterii | el-7-15-1 | Baterie sanitara chiuveta | -",
             "bere fara alcool | fb-1-8-1 | Bere Ursus 1 000 ml | -",
+            "sos 500 l | - | Sos 500,000 ml | -",
+            "vitamina c 1 mg | - | Vitamina C 1,000 mg | -",
             "carte | me-1 | Cartele Orange Prepay 10 euro | -",
             "sare | fb-2-16-4 | Sare pentru masina de spalat vase Finish 1,5kg | -",
             "sare | fb-2-16-4 | Sare de piscina 25kg | -",
@@ -222,6 +243,24 @@ class ProductMatcherIntegrationTest {
             "100 | fb-1-9 | Lapte Zuzu 100 | fb-1-9"})
     void skipsOtherProducts(String wanted, String wantedCategory, String sold, String soldCategory) {
         assertThat(matches(wanted, wantedCategory, sold, soldCategory)).isFalse();
+    }
+
+    @Test
+    void everyCategoryIsFoundByItsNameTypedOnAKeyboard() {
+        assertThat(jdbcTemplate.queryForList("SELECT name_ro FROM taxonomy_categories", String.class))
+                .allSatisfy(name -> assertThat(catalog.findByName(name.replaceAll("\\p{Pd}", "-").replaceAll("[„”]", "\"")))
+                        .as(name).isNotEmpty());
+    }
+
+    @Test
+    void everyCategoryIsRecognisedByItsOwnName() {
+        List<String> missed = jdbcTemplate.query("SELECT id, name_ro FROM taxonomy_categories WHERE id <> 'na'",
+                (row, number) -> productMatcher.wantedProduct(row.getString("name_ro"), row.getString("id"))
+                        .namedLikeItsCategory() ? null : row.getString("id") + " " + row.getString("name_ro")).stream()
+                .filter(Objects::nonNull)
+                .toList();
+
+        assertThat(missed).isEmpty();
     }
 
     private boolean matches(String wanted, String wantedCategory, String sold, String soldCategory) {
