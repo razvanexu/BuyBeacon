@@ -169,7 +169,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onPressed: _clearSelection,
                 )
               : null,
-          title: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+          ),
           actions: isSelecting
               ? [
                   IconButton(

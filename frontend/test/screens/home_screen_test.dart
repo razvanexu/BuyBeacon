@@ -29,6 +29,7 @@ import 'package:buy_beacon/services/session_store.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -253,6 +254,21 @@ void main() {
       find.byType(RadioGroup<ShopPreference>),
     );
     expect(radio.groupValue, ShopPreference.closest);
+  });
+
+  testWidgets('the name of the app is whole on a narrow screen', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(createHomeScreen());
+
+    final title = tester.renderObject<RenderParagraph>(find.text('BuyBeacon'));
+    expect(
+      title.size.width,
+      greaterThanOrEqualTo(title.getMaxIntrinsicWidth(double.infinity)),
+    );
   });
 
   testWidgets('coming back to the app reads the list, then the stock', (tester) async {
