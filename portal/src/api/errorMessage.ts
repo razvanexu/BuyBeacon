@@ -1,0 +1,41 @@
+import { ApiError } from './client'
+
+export const SESSION_EXPIRED = 'Sesiunea a expirat. Conectează-te din nou.'
+
+export class UserError extends Error {}
+
+const GENERIC_MESSAGE = 'Ceva nu a mers. Încearcă din nou.'
+const NO_ANSWER_MESSAGE = 'Serverul nu răspunde. Încearcă din nou.'
+
+const MESSAGES: Record<string, string> = {
+  CREDENTIALS_REQUIRED: 'Completează emailul și parola.',
+  INVALID_EMAIL: 'Adresa de email nu este validă.',
+  PASSWORD_TOO_SHORT: 'Parola trebuie să aibă cel puțin 8 caractere.',
+  PASSWORD_TOO_LONG: 'Parola este prea lungă.',
+  INVALID_CREDENTIALS: 'Email sau parolă greșită.',
+  ACCOUNT_DISABLED: 'Contul este dezactivat.',
+  EMAIL_NOT_CONFIRMED: 'Confirmă mai întâi adresa de email.',
+  TOO_MANY_ATTEMPTS: 'Prea multe încercări. Încearcă mai târziu.',
+  LOGIN_REQUIRED: SESSION_EXPIRED,
+  ACCESS_DENIED: 'Contul nu are acces aici.',
+  EMAIL_ALREADY_USED: 'Emailul este deja folosit.',
+  INVALID_COMPANY: 'Numele firmei nu este valid.',
+  INVALID_STOCK_DAYS: 'Termenul trebuie să fie între 1 și 365 de zile.',
+  INVALID_SETTING: 'Valoarea nu este permisă.',
+  COMPANY_NOT_FOUND: 'Firma nu mai există.',
+  STORE_NOT_FOUND: 'Magazinul nu mai există.',
+  STORE_CHANGED: 'Magazinul s-a schimbat între timp. Verifică-l din nou.',
+  STORE_ALREADY_CLAIMED: 'Locul de pe hartă e deja aprobat pentru alt magazin.',
+  INVALID_STORE: 'Datele magazinului nu sunt valide.',
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof UserError) return error.message
+  if (error instanceof ApiError) {
+    if (error.code) return MESSAGES[error.code] ?? GENERIC_MESSAGE
+    return error.status >= 502 && error.status <= 504 ? NO_ANSWER_MESSAGE : GENERIC_MESSAGE
+  }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return NO_ANSWER_MESSAGE
+  if (error instanceof TypeError) return 'Nu s-a putut face legătura cu serverul. Verifică internetul.'
+  return GENERIC_MESSAGE
+}

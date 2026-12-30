@@ -1,0 +1,37 @@
+# BuyBeacon portal
+
+One web app with two sections:
+
+- `/firma`: a company manages its stores and their product lists.
+- `/admin`: an admin manages companies, store approvals and disputed product
+  categories.
+
+Both use the backend API and have separate logins. The token is kept in
+`sessionStorage`, so closing the tab ends the session.
+
+## Run it locally
+
+Needs Node 24.15 or newer and a running backend.
+
+```
+npm ci
+npm run dev
+```
+
+`/api` is forwarded to `http://127.0.0.1:8080`. Set `API_URL` for another
+address.
+
+## Checks
+
+```
+npm run lint
+npm test
+npm run build
+```
+
+## Deployment
+
+The image serves the built files with nginx and forwards `/api` to the
+`backend` container, so the browser uses a single address. It is the `portal`
+service in `backend/docker-compose.yml`, on port 8092 of the host, and a push
+to `main` that changes `portal/` rebuilds it.

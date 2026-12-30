@@ -19,12 +19,13 @@ is closed and the phone is in your pocket.
 - **Small shops too.** Besides the big chains, it finds neighbourhood stores
   from OpenStreetMap that map apps often miss.
 
-This monorepo has two halves:
+This monorepo has three parts:
 
 | Folder      | What                                  | Stack                          |
 |-------------|---------------------------------------|--------------------------------|
 | `frontend/` | Mobile app ([README](frontend/README.md)) | Flutter / Dart, Provider, Tracelet |
 | `backend/`  | Shop-discovery REST API               | Java 21, Spring Boot 4, PostgreSQL |
+| `portal/`   | Web portal for companies and admins ([README](portal/README.md)) | React, TypeScript, Vite |
 
 ## How it works
 
