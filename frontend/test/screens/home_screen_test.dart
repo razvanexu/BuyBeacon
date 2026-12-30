@@ -7,6 +7,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/session.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_refresh.dart';
 import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
@@ -226,6 +227,71 @@ void main() {
     expect(subtitleOf('lapte')?.data, 'În stoc la Prima · 200 m');
     expect(subtitleOf('unt')?.data, 'Stoc vechi');
     expect(subtitleOf('cafea'), isNull);
+  });
+
+  testWidgets('coming back to the app reads the list, then the stock', (tester) async {
+    when(mockProductProvider.refresh()).thenAnswer((_) async {});
+    when(
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ).thenAnswer((_) async => StockRefresh.failed);
+    await tester.pumpWidget(createHomeScreen());
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    verifyInOrder([
+      mockProductProvider.refresh(),
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ]);
+    expect(find.textContaining('Stocul nu a putut fi actualizat.'), findsOneWidget);
+    expect(find.byTooltip('Actualizează stocul'), findsOneWidget);
+  });
+
+  testWidgets('an error that came while another screen was open is not shown later', (
+    tester,
+  ) async {
+    await tester.pumpWidget(createHomeScreen());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
+    );
+    await tester.pumpAndSettle();
+    orchestratorStreamController.add(ShoppingState(hasConnectionError: true));
+    await tester.pumpAndSettle();
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining('Magazinele nu au putut fi actualizate.');
+    expect(message, findsNothing);
+    orchestratorStreamController.add(ShoppingState(hasConnectionError: true));
+    await tester.pumpAndSettle();
+    expect(message, findsOneWidget);
+  });
+
+  testWidgets('a failed refresh at resume is shown on the screen in front', (tester) async {
+    when(mockProductProvider.refresh()).thenAnswer((_) async {});
+    when(
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ).thenAnswer((_) async => StockRefresh.failed);
+    await tester.pumpWidget(createHomeScreen());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
+    );
+    await tester.pumpAndSettle();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining('Stocul nu a putut fi actualizat.');
+    expect(message.hitTestable(), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
   });
 
   testWidgets('a product without a category asks for one, the others do not', (tester) async {

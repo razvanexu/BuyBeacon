@@ -7,20 +7,21 @@ import 'dart:async' as _i8;
 import 'dart:collection' as _i2;
 import 'dart:ui' as _i7;
 
-import 'package:buy_beacon/models/app_location.dart' as _i17;
+import 'package:buy_beacon/models/app_location.dart' as _i18;
 import 'package:buy_beacon/models/category_option.dart' as _i11;
 import 'package:buy_beacon/models/product.dart' as _i6;
 import 'package:buy_beacon/models/product_category.dart' as _i3;
 import 'package:buy_beacon/models/shop_location.dart' as _i14;
+import 'package:buy_beacon/models/stock_refresh.dart' as _i15;
 import 'package:buy_beacon/models/store_chain.dart' as _i12;
 import 'package:buy_beacon/models/store_choice.dart' as _i9;
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart' as _i13;
 import 'package:buy_beacon/orchestrators/shopping_state.dart' as _i4;
 import 'package:buy_beacon/providers/product_provider.dart' as _i5;
 import 'package:buy_beacon/services/api_exception.dart' as _i10;
-import 'package:buy_beacon/services/location_service.dart' as _i15;
+import 'package:buy_beacon/services/location_service.dart' as _i16;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
-    as _i16;
+    as _i17;
 import 'package:mockito/mockito.dart' as _i1;
 
 // ignore_for_file: type=lint
@@ -326,6 +327,16 @@ class MockShoppingOrchestrator extends _i1.Mock
           as _i8.Future<List<({double distance, _i14.ShopLocation shop})>>);
 
   @override
+  _i8.Future<_i15.StockRefresh> refreshStock({bool? onlyIfOld = false}) =>
+      (super.noSuchMethod(
+            Invocation.method(#refreshStock, [], {#onlyIfOld: onlyIfOld}),
+            returnValue: _i8.Future<_i15.StockRefresh>.value(
+              _i15.StockRefresh.done,
+            ),
+          )
+          as _i8.Future<_i15.StockRefresh>);
+
+  @override
   _i8.Future<void> shutdown() =>
       (super.noSuchMethod(
             Invocation.method(#shutdown, []),
@@ -344,7 +355,7 @@ class MockShoppingOrchestrator extends _i1.Mock
 /// A class which mocks [LocationService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockLocationService extends _i1.Mock implements _i15.LocationService {
+class MockLocationService extends _i1.Mock implements _i16.LocationService {
   MockLocationService() {
     _i1.throwOnMissingStub(this);
   }
@@ -364,7 +375,7 @@ class MockLocationService extends _i1.Mock implements _i15.LocationService {
 
   @override
   _i8.Future<void> initialize({
-    required _i16.AndroidNotificationChannel? channel,
+    required _i17.AndroidNotificationChannel? channel,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#initialize, [], {#channel: channel}),
@@ -410,12 +421,12 @@ class MockLocationService extends _i1.Mock implements _i15.LocationService {
           as _i8.Future<void>);
 
   @override
-  _i8.Future<_i17.AppLocation?> getCurrentLocation() =>
+  _i8.Future<_i18.AppLocation?> getCurrentLocation() =>
       (super.noSuchMethod(
             Invocation.method(#getCurrentLocation, []),
-            returnValue: _i8.Future<_i17.AppLocation?>.value(),
+            returnValue: _i8.Future<_i18.AppLocation?>.value(),
           )
-          as _i8.Future<_i17.AppLocation?>);
+          as _i8.Future<_i18.AppLocation?>);
 
   @override
   void addListener(_i7.VoidCallback? listener) => super.noSuchMethod(

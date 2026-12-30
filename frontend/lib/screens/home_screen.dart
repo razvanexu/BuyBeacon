@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_refresh.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -24,6 +25,7 @@ import 'package:buy_beacon/widgets/account_button.dart';
 import 'package:buy_beacon/widgets/add_product_dialog.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
+import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
@@ -87,7 +89,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _locationService?.startIfPermitted();
       _locationService?.refreshSettingsHealth();
-      Provider.of<ProductProvider>(context, listen: false).refresh();
+      _refreshAfterResume();
+    }
+  }
+
+  bool get _isInFront => ModalRoute.of(context)?.isCurrent ?? true;
+
+  Future<void> _refreshAfterResume() async {
+    final orchestrator = context.read<ShoppingOrchestrator>();
+    await context.read<ProductProvider>().refresh();
+    final refreshed = await orchestrator.refreshStock(onlyIfOld: true);
+    if (refreshed != StockRefresh.failed || !mounted) return;
+    if (_isInFront) {
+      _showMessage(stockNotRefreshedMessage);
+    } else {
+      showMessage(context, stockNotRefreshedMessage);
     }
   }
 
@@ -101,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _handleStateChange(ShoppingState state) {
     log('--- _handleStateChange ---');
     log('Received state: hasConnectionError = ${state.hasConnectionError}');
-    if (state.hasConnectionError) {
+    if (state.hasConnectionError && _isInFront) {
       log('Condition state.hasConnectionError is TRUE. Calling _showConnectionErrorSnackbar...');
       _showConnectionErrorSnackbar();
       log('Condition state.hasConnectionError is FALSE.');
@@ -160,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ]
               : [
+                  const RefreshStockButton(),
                   IconButton(
                     icon: const Icon(Icons.map),
                     onPressed: () {

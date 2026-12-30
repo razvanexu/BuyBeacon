@@ -6,6 +6,7 @@ import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
@@ -162,7 +163,7 @@ class _MapScreenState extends State<MapScreen> {
             return Scaffold(
               appBar: AppBar(
                 title: const Text('Magazine apropiate'),
-                actions: const [StopAppButton()],
+                actions: const [RefreshStockButton(), StopAppButton()],
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(4.0),
                   child: isLoading ? const LinearProgressIndicator() : const SizedBox.shrink(),

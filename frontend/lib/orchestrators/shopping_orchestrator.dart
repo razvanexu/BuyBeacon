@@ -6,15 +6,18 @@ import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/stock_answer.dart';
+import 'package:buy_beacon/models/stock_refresh.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/location_unavailable_exception.dart';
+import 'package:buy_beacon/utils/current_stock.dart';
 import 'package:buy_beacon/utils/debug_file_logger.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/target_shops.dart';
+import 'package:flutter/foundation.dart' show AsyncCallback, listEquals;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 typedef NearbyShop = ({ShopLocation shop, double distance});
@@ -38,6 +41,8 @@ class ShoppingOrchestrator {
   Future<void>? _geofenceUpdates;
   StockAnswer _chosenStock = const StockAnswer();
   bool _searchFailed = false;
+  DateTime? _lastStockTime;
+  static const Duration _recentStockAge = Duration(seconds: 30);
   final Duration editDelay;
   Timer? _editTimer;
   Timer? _retryTimer;
@@ -172,13 +177,14 @@ class ShoppingOrchestrator {
       ..sort((a, b) => a.distance.compareTo(b.distance));
   }
 
-  Future<void> _followShops(List<ShopLocation> foundShops) async {
+  Future<void> _followShops(List<ShopLocation> foundShops) {
     final products = _productProvider.products;
-    final shops = withChosenStock(
-      withTargetShops(foundShops, products),
-      products,
-      _chosenStock,
+    return _follow(
+      withChosenStock(withTargetShops(foundShops, products), products, _chosenStock),
     );
+  }
+
+  Future<void> _follow(List<ShopLocation> shops) async {
     final fetchNumber = _fetchNumber;
     // Tracelet applies a diff against mutable state. Finish one diff before
     // starting another and skip queued results superseded while waiting.
@@ -201,16 +207,19 @@ class ShoppingOrchestrator {
         .toList();
   }
 
-  Future<StockAnswer?> _readChosenStock(AppLocation? location) async {
+  Future<StockAnswer?> _readChosenStock(AppLocation? location) =>
+      _readStock(_chosenProducts(), location);
+
+  Future<StockAnswer?> _readStock(List<Product> products, AppLocation? location) async {
     try {
       return await _productRepository.findStock(
-        _chosenProducts(),
+        products,
         latitude: location?.latitude,
         longitude: location?.longitude,
       );
     } catch (e, s) {
       log(
-        'Could not read the stock of the chosen shops.',
+        'Could not read the stock.',
         name: 'ShoppingOrchestrator',
         error: e,
         stackTrace: s,
@@ -219,27 +228,120 @@ class ShoppingOrchestrator {
     }
   }
 
-  Future<void> _showChosenStock(int fetchNumber, Future<StockAnswer?> reading) async {
+  Future<bool> _showChosenStock(int fetchNumber, Future<StockAnswer?> reading) async {
     final stock = await reading;
-    if (fetchNumber != _fetchNumber) return;
+    if (fetchNumber != _fetchNumber) return false;
     if (!_searchFailed) {
       _state = _state.copyWith(
         hasConnectionError: stock == null && _searchedProducts().isEmpty,
       );
-      stock == null ? _scheduleRetry(_readChosenStockAgain) : _cancelRetryTimer();
+      stock == null ? _scheduleRetry(_refreshStock) : _cancelRetryTimer();
     }
-    if (stock == null) return;
+    if (stock == null) return false;
     _chosenStock = stock;
-    final shops = withChosenStock(_state.shopLocations, _productProvider.products, stock);
+    _updateShops(withChosenStock(_state.shopLocations, _productProvider.products, stock));
+    return true;
+  }
+
+  void _updateShops(List<ShopLocation> shops) {
     _geofenceService.updateShops(shops);
     _state = _state.copyWith(shopLocations: shops);
   }
 
-  Future<void> _readChosenStockAgain() async {
-    final fetchNumber = _fetchNumber;
-    await _showChosenStock(fetchNumber, _readChosenStock(_locationService.userLocation));
-    if (fetchNumber == _fetchNumber) _emitState();
+  Future<StockRefresh> refreshStock({bool onlyIfOld = false}) async {
+    final lastStockTime = _lastStockTime;
+    if (onlyIfOld &&
+        !_searchFailed &&
+        lastStockTime != null &&
+        DateTime.now().difference(lastStockTime) < _recentStockAge) {
+      return StockRefresh.skipped;
+    }
+    if (!_state.isLoading) _retryAttempt = 0;
+    return _refreshStock();
   }
+
+  Future<StockRefresh> _refreshStock() async {
+    if (_stopped || _state.isLoading || (_editTimer?.isActive ?? false)) {
+      return StockRefresh.skipped;
+    }
+    final searched = _searchedProducts();
+    if (searched.isEmpty && _chosenProducts().isEmpty) return StockRefresh.skipped;
+    if (_searchFailed || (searched.isNotEmpty && _lastFetchTime == null)) return _searchAgain();
+
+    final fetchNumber = ++_fetchNumber;
+    _retryTimer?.cancel();
+    _state = _state.copyWith(hasConnectionError: false);
+    _emitState(isLoading: true);
+    final location = await _recentLocation();
+    if (fetchNumber != _fetchNumber) return StockRefresh.skipped;
+    if (searched.isNotEmpty && location != null && _isFarFromLastSearch(location)) {
+      return _searchAgain();
+    }
+    final stock = await _readStock(
+      location == null ? _chosenProducts() : {...searched, ..._chosenProducts()}.toList(),
+      location,
+    );
+    if (fetchNumber != _fetchNumber) return StockRefresh.skipped;
+    if (stock == null) {
+      _scheduleRetry(_refreshStock);
+    } else {
+      _cancelRetryTimer();
+      if (location != null || searched.isEmpty) _lastStockTime = DateTime.now();
+      await _showCurrentStock(stock, location);
+      if (fetchNumber != _fetchNumber) return StockRefresh.skipped;
+    }
+    _emitState(isLoading: false);
+    if (stock == null) return StockRefresh.failed;
+    return location == null && searched.isNotEmpty ? StockRefresh.noLocation : StockRefresh.done;
+  }
+
+  Future<StockRefresh> _searchAgain() async {
+    _retryTimer?.cancel();
+    final lastFetchTime = _lastFetchTime;
+    final lastStockTime = _lastStockTime;
+    await _fetchProductsAndShops();
+    if (_state.isLoading) return StockRefresh.skipped;
+    if (_searchFailed) return StockRefresh.failed;
+    if (_searchedProducts().isNotEmpty && identical(_lastFetchTime, lastFetchTime)) {
+      return StockRefresh.noLocation;
+    }
+    return identical(_lastStockTime, lastStockTime) ? StockRefresh.failed : StockRefresh.done;
+  }
+
+  bool _isFarFromLastSearch(AppLocation location) {
+    final lastFetchLocation = _lastFetchLocation;
+    return lastFetchLocation == null ||
+        calculateDistance(lastFetchLocation, LatLng(location.latitude, location.longitude)) >=
+            _refetchDistanceMeters;
+  }
+
+  Future<void> _showCurrentStock(StockAnswer stock, AppLocation? location) async {
+    _chosenStock = stock;
+    final shops = withCurrentStock(
+      _state.shopLocations,
+      _productProvider.products,
+      stock,
+      location == null ? null : LatLng(location.latitude, location.longitude),
+    );
+    final before = _state.shopLocations;
+    final isOnlyStockChanged =
+        shops.length == before.length &&
+        shops.indexed.every((entry) => _hasSameProducts(entry.$2, before[entry.$1]));
+    _updateShops(shops);
+    if (isOnlyStockChanged) return;
+    _emitState();
+    try {
+      await _follow(shops);
+    } catch (e, s) {
+      log('Could not follow the shops.', name: 'ShoppingOrchestrator', error: e, stackTrace: s);
+    }
+  }
+
+  bool _hasSameProducts(ShopLocation shop, ShopLocation before) =>
+      shop.shopId == before.shopId &&
+      shop.latitude == before.latitude &&
+      shop.longitude == before.longitude &&
+      listEquals(shop.products, before.products);
 
   Future<void> _refreshCachedShops() async {
     final products = _productProvider.products;
@@ -281,6 +383,7 @@ class ShoppingOrchestrator {
     _controller.add(_state);
     _searchFailed = false;
     Future<StockAnswer?>? chosenStock;
+    var isSearched = false;
     try {
       final productCategories = await _productRepository.resolveCategories(
         _productProvider.products.map((product) => product.name).toList(),
@@ -294,6 +397,7 @@ class ShoppingOrchestrator {
       if (products.isEmpty) {
         log('[ShoppingOrchestrator] No products to search for.', name: 'ShoppingOrchestrator');
         chosenStock = _readChosenStock(_locationService.userLocation);
+        isSearched = true;
         await _followShops([]);
         return;
       }
@@ -338,6 +442,7 @@ class ShoppingOrchestrator {
       if (fetchNumber != _fetchNumber) return;
       _state = _state.copyWith(hasConnectionError: false);
       _retryAttempt = 0;
+      isSearched = true;
     } catch (e, s) {
       if (fetchNumber != _fetchNumber) return;
       log('[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!');
@@ -359,7 +464,8 @@ class ShoppingOrchestrator {
         if (_chosenProducts().isNotEmpty) {
           _controller.add(_state.copyWith(hasConnectionError: false));
         }
-        await _showChosenStock(fetchNumber, chosenStock);
+        final isStockRead = await _showChosenStock(fetchNumber, chosenStock);
+        if (isSearched && isStockRead) _lastStockTime = DateTime.now();
       }
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',
@@ -368,7 +474,7 @@ class ShoppingOrchestrator {
     }
   }
 
-  void _scheduleRetry(Future<void> Function() retry) {
+  void _scheduleRetry(AsyncCallback retry) {
     _retryTimer?.cancel();
     _retryAttempt++;
 

@@ -50,6 +50,8 @@ class ShopLocation {
 
   ShopLocation copyWith({
     String? shopId,
+    double? latitude,
+    double? longitude,
     List<String>? products,
     List<String>? targetProducts,
     List<String>? chainProducts,
@@ -59,8 +61,8 @@ class ShopLocation {
       shopId: shopId ?? this.shopId,
       companyStoreId: companyStoreId,
       name: name,
-      latitude: latitude,
-      longitude: longitude,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
       products: products ?? this.products,
       targetProducts: targetProducts ?? this.targetProducts,
       chainProducts: chainProducts ?? this.chainProducts,
