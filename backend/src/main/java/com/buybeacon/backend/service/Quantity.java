@@ -20,6 +20,9 @@ final class Quantity {
 
     private static final String LENGTH = "mm";
     private static final Set<String> DIVISIBLE = Set.of("ml", "mg", LENGTH);
+    private static final Set<String> CONTENTS = Set.of("ml", "mg");
+    private static final Set<String> DOSES = Set.of("mg", "miligram", "miligrame");
+    private static final Set<String> PIECES = Set.of("buc", "bucata", "bucati");
     private static final Unit NO_UNIT = new Unit("", 1, false);
     private static final Unit PERCENT = new Unit("%", 1, true);
     private static final Map<String, Unit> UNITS = units(
@@ -204,6 +207,14 @@ final class Quantity {
     static boolean areSame(String quantity, String other) {
         return withoutPlain(quantity).equals(withoutPlain(other))
                 || List.of(quantity.split(PLAIN)).contains(other) || List.of(other.split(PLAIN)).contains(quantity);
+    }
+
+    static boolean isContent(String unitName) {
+        return CONTENTS.contains(UNITS.get(unitName).symbol()) && !DOSES.contains(unitName);
+    }
+
+    static boolean isPieces(String unitName) {
+        return PIECES.contains(unitName);
     }
 
     static boolean canBeNegative(String unitName) {

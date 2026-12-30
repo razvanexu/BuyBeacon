@@ -2,6 +2,7 @@ package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.ProductSearchRequestDto;
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.dto.StockRequestDto;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.service.ProductLimitService;
@@ -72,6 +73,22 @@ public class ShopFinderController {
         List<ShopResponseDto> shopLocations = shopFinderService.findShops(
                 products, chains, requestDto.latitude(), requestDto.longitude());
         return ResponseEntity.ok(shopLocations);
+    }
+
+    @PostMapping("/shops/stock")
+    @Operation(summary = "Read the stock uploaded by the shops",
+            description = "Looks only in the product lists uploaded by companies, so it is cheap to repeat. Covers the stores near the user and at most 10 of the chosen shops, at any distance. A chosen shop with a list is returned even if it sells none of the products; nothing is known about the stock of a shop missing from the answer.")
+    @ApiResponse(responseCode = "200", description = "Shops with an uploaded list (possibly none)")
+    @ApiResponse(responseCode = "400", description = "No products or more chosen shops than products")
+    @ApiResponse(responseCode = "403", description = "More products than the caller's limit")
+    public List<ShopResponseDto> findStock(@RequestBody StockRequestDto request, Principal principal) {
+        List<String> products = distinctValues(request.products());
+        List<String> shopIds = distinctValues(request.shopIds());
+        if (products.isEmpty() || shopIds.size() > products.size()) {
+            throw new ApiException(ErrorCode.MALFORMED_REQUEST);
+        }
+        productLimitService.checkLimit(products.size(), principal != null);
+        return shopFinderService.findStock(products, shopIds, request.latitude(), request.longitude());
     }
 
     private List<String> distinctValues(List<String> values) {

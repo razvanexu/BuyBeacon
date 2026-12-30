@@ -50,15 +50,15 @@ public class CompanyAdminController {
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Rename a company, disable it, enable it or set a new password",
+    @Operation(summary = "Rename a company, disable it, enable it, set a new password or its stock limit",
             description = "Disabling a company or setting a new password invalidates every token issued before.")
     @ApiResponse(responseCode = "200", description = "Company updated")
-    @ApiResponse(responseCode = "400", description = "Nothing to change, invalid name or password")
+    @ApiResponse(responseCode = "400", description = "Nothing to change, invalid name, password or stock limit")
     @ApiResponse(responseCode = "404", description = "No such company")
     public CompanyDto updateCompany(@PathVariable long id,
                                     @RequestBody UpdateCompanyRequestDto request,
                                     Principal principal) {
-        return companyAdminService.updateCompany(
-                Long.parseLong(principal.getName()), id, request.name(), request.enabled(), request.password());
+        return companyAdminService.updateCompany(Long.parseLong(principal.getName()), id,
+                request.name(), request.enabled(), request.password(), request.stockDays());
     }
 }

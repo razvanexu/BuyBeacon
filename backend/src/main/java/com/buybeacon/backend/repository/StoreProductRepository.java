@@ -45,18 +45,22 @@ public class StoreProductRepository {
         }
         Map<PublicStore, List<StoreProduct>> productsByStore = new LinkedHashMap<>();
         jdbc.sql("""
-                SELECT s.name AS store_name, s.latitude, s.longitude, s.shop_id,
-                       p.store_id, p.name, p.normalized_name, p.category_id, p.category_chosen, p.stock, p.updated_at
+                SELECT s.id AS store_id, s.name AS store_name, s.latitude, s.longitude, s.shop_id, c.stock_days,
+                       p.name, p.normalized_name, p.category_id, p.category_chosen, p.stock, p.updated_at
                 FROM stores s
                 JOIN companies c ON c.id = s.company_id
-                JOIN store_products p ON p.store_id = s.id
+                LEFT JOIN store_products p ON p.store_id = s.id
                 WHERE s.id IN (:storeIds) AND s.status = 'APPROVED' AND c.enabled
                   AND s.products_location_version = s.location_version
                 ORDER BY s.id, p.id
                 """).param("storeIds", storeIds).query(row -> {
             PublicStore store = new PublicStore(row.getLong("store_id"), row.getString("store_name"),
-                    row.getDouble("latitude"), row.getDouble("longitude"), row.getString("shop_id"));
-            productsByStore.computeIfAbsent(store, key -> new ArrayList<>()).add(read(row));
+                    row.getDouble("latitude"), row.getDouble("longitude"), row.getString("shop_id"),
+                    row.getObject("stock_days", Integer.class));
+            List<StoreProduct> products = productsByStore.computeIfAbsent(store, key -> new ArrayList<>());
+            if (row.getString("name") != null) {
+                products.add(read(row));
+            }
         });
         return productsByStore;
     }

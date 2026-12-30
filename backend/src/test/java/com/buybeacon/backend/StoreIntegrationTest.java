@@ -187,7 +187,7 @@ class StoreIntegrationTest {
         StoreDto store = add(first, "Colț", SHOP_ID);
         StoreDto rival = add(second, "Colț", SHOP_ID);
         review(store, "{\"status\":\"APPROVED\"}").andExpect(status().isOk());
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null);
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
 
         review(rival, "{\"status\":\"APPROVED\"}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STORE_ALREADY_CLAIMED"))

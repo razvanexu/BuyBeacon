@@ -26,6 +26,8 @@ public class CompanyAdminService {
 
     private static final Logger logger = LoggerFactory.getLogger(CompanyAdminService.class);
     private static final int MAX_NAME_LENGTH = 255;
+    private static final int GENERAL_STOCK_LIMIT = 0;
+    private static final int MAX_STOCK_DAYS = 365;
 
     private final CompanyRepository companyRepository;
     private final CompanyAccountRepository accountRepository;
@@ -83,9 +85,13 @@ public class CompanyAdminService {
     }
 
     @Transactional
-    public CompanyDto updateCompany(long adminId, long companyId, String name, Boolean enabled, String password) {
-        if (name == null && enabled == null && password == null) {
+    public CompanyDto updateCompany(
+            long adminId, long companyId, String name, Boolean enabled, String password, Integer stockDays) {
+        if (name == null && enabled == null && password == null && stockDays == null) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);
+        }
+        if (stockDays != null && (stockDays < GENERAL_STOCK_LIMIT || stockDays > MAX_STOCK_DAYS)) {
+            throw new ApiException(ErrorCode.INVALID_STOCK_DAYS);
         }
         String cleanName = name == null ? null : validName(name);
         if (password != null) {
@@ -97,6 +103,9 @@ public class CompanyAdminService {
                 .orElseThrow(() -> new ApiException(ErrorCode.COMPANY_NOT_FOUND));
         if (cleanName != null) {
             company.setName(cleanName);
+        }
+        if (stockDays != null) {
+            company.setStockDays(stockDays == GENERAL_STOCK_LIMIT ? null : stockDays);
         }
         if (enabled != null) {
             boolean wasEnabled = company.isEnabled();
@@ -112,8 +121,8 @@ public class CompanyAdminService {
             account.changePassword(passwordEncoder.encode(password));
             loginAttemptLimiter.clearAccountAfterCommit(account.getEmail(), PasswordCheck.COMPANY_LOGIN);
         }
-        logger.info("Admin {} updated company {}: enabled {}, password changed {}",
-                adminId, companyId, company.isEnabled(), password != null);
+        logger.info("Admin {} updated company {}: enabled {}, password changed {}, stock days {}",
+                adminId, companyId, company.isEnabled(), password != null, company.getStockDays());
         return CompanyDto.from(account);
     }
 

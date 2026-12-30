@@ -4,5 +4,5 @@ import com.buybeacon.backend.model.ProductAvailability;
 
 import java.util.Map;
 
-public record CompanyShop(DiscoveredShop shop, Map<String, ProductAvailability> products) {
+public record CompanyShop(String storeId, DiscoveredShop shop, Map<String, ProductAvailability> products) {
 }

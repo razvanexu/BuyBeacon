@@ -14,4 +14,6 @@ public interface ShopFinderService {
      * @return A list of uniques {@link ShopResponseDto} objects.
      */
     List<ShopResponseDto> findShops(List<String> products, List<String> chainIds, Double latitude, Double longitude);
+
+    List<ShopResponseDto> findStock(List<String> products, List<String> shopIds, Double latitude, Double longitude);
 }

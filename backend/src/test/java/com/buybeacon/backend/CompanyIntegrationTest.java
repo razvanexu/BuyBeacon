@@ -38,6 +38,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -279,6 +280,20 @@ class CompanyIntegrationTest {
                 + "\",\"password\":\"" + password + "\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(code));
+    }
+
+    @Test
+    void theStockLimitOfACompanyCanBeSetAndRemoved() throws Exception {
+        update("{\"stockDays\":30}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockDays").value(30))
+                .andExpect(jsonPath("$.enabled").value(true));
+        update("{\"name\":\"Firma Ana\"}").andExpect(jsonPath("$.stockDays").value(30));
+        for (int days : List.of(-1, 366)) {
+            update("{\"stockDays\":" + days + "}").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_STOCK_DAYS"));
+        }
+
+        update("{\"stockDays\":0}").andExpect(status().isOk()).andExpect(jsonPath("$.stockDays").isEmpty());
     }
 
     @Test

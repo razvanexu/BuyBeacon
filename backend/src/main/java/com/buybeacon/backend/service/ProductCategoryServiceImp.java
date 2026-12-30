@@ -5,15 +5,21 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
-import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class ProductCategoryServiceImp implements ProductCategoryService {
@@ -38,23 +44,48 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
 
     @Override
     public Optional<String> findTaxonomyId(String product) {
-        if (product == null || product.isBlank()) {
-            return Optional.empty();
+        return product == null ? Optional.empty() : Optional.ofNullable(findTaxonomyIds(List.of(product)).get(product));
+    }
+
+    @Override
+    public Map<String, String> findTaxonomyIds(Collection<String> products) {
+        Map<String, List<String>> namesByProduct = new LinkedHashMap<>();
+        products.forEach(product -> namesByProduct.put(product, namesOf(product)));
+        Set<String> names = namesByProduct.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        if (names.isEmpty()) {
+            return Map.of();
         }
+        Map<String, String> saved = new HashMap<>(
+                votes.findEffectiveCategories(names, currentAccount().orElse(null)));
+        Set<String> undecided = namesByProduct.values().stream()
+                .flatMap(candidates -> candidates.stream().takeWhile(name -> !saved.containsKey(name)))
+                .collect(Collectors.toSet());
+        if (!undecided.isEmpty()) {
+            saved.putAll(productCategoryStore.findCategories(undecided));
+        }
+
+        Map<String, String> categories = new HashMap<>();
+        namesByProduct.forEach((product, candidates) -> candidates.stream()
+                .filter(saved::containsKey)
+                .findFirst()
+                .ifPresent(name -> categories.put(product, saved.get(name))));
+        return categories;
+    }
+
+    private static List<String> namesOf(String product) {
         String normalized = ProductNames.normalize(product);
-        return votes.findEffectiveCategory(normalized, currentAccount().orElse(null))
-                .or(() -> productCategoryStore.findCategory(normalized));
+        Stream<String> shorter = normalized.length() > ProductNames.MAX_LENGTH
+                ? Stream.empty()
+                : ProductTermParser.namesWithoutQuantities(normalized).stream();
+        return Stream.concat(Stream.of(normalized), shorter)
+                .filter(name -> !name.isEmpty() && name.indexOf('\0') < 0)
+                .distinct()
+                .toList();
     }
 
     @Override
     public Optional<ExactCategory> findExactCategory(String product) {
         return findTaxonomyId(product).flatMap(taxonomyService::findExactCategory);
-    }
-
-    @Override
-    public ShopTypes findShopTypes(String product) {
-        return taxonomyService.resolveShopTypes(
-                findTaxonomyId(product).orElse(PlacesCategory.STORE.getTaxonomyId()));
     }
 
     @Override

@@ -23,9 +23,12 @@ public record ShopResponseDto(
         String chainId,
         @Schema(description = "Requested products found in the list uploaded by the shop, the other ones "
                 + "are only expected by category", example = "{\"lapte\": \"IN_STOCK\"}")
-        Map<String, ProductAvailability> availability
+        Map<String, ProductAvailability> availability,
+        @Schema(description = "Id of the company store whose product list was used, the same after the store "
+                + "is linked to the map, null when no list was used", example = "store:5")
+        String companyStoreId
 ) {
     public ShopResponseDto(String storeName, double latitude, double longitude, List<String> products) {
-        this(storeName, latitude, longitude, products, "unknown", "CATEGORY_MATCH", null, null, Map.of());
+        this(storeName, latitude, longitude, products, "unknown", "CATEGORY_MATCH", null, null, Map.of(), null);
     }
 }
