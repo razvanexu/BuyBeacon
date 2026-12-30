@@ -43,16 +43,21 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -227,7 +232,7 @@ class StoreProductIntegrationTest {
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
             "-,0,SOLD_HERE", "0,0,SOLD_HERE", "1,23,IN_STOCK", "1,25,SOLD_HERE", "5,23,IN_STOCK", "5,25,SOLD_HERE",
-            "6,25,IN_STOCK", "6,167,IN_STOCK", "6,169,SOLD_HERE"})
+            "6,25,IN_STOCK", "6,167,IN_STOCK", "6,169,OLD_STOCK"})
     void stockIsShownUntilItIsTooOld(String stock, int hoursAgo, String availability) throws Exception {
         StoreDto store = approve(add(first, null));
         upload(first, store, "nume;stoc\nLapte Zuzu 1L;" + (stock == null ? "" : stock)).andExpect(status().isOk());
@@ -243,11 +248,131 @@ class StoreProductIntegrationTest {
     }
 
     @Test
-    void anyMatchingProductInStockIsEnough() throws Exception {
+    void theBestMatchingProductDecides() throws Exception {
         StoreDto store = approve(add(first, null));
         upload(first, store, "nume;stoc\nLapte Zuzu;0\nLapte Napolact;9\nLapte Olympus;").andExpect(status().isOk());
 
         findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
+
+        setAge(8);
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("OLD_STOCK"));
+    }
+
+    @Test
+    void aCompanyMayHaveItsOwnStockLimit() throws Exception {
+        StoreDto store = approve(add(first, null));
+        upload(first, store, "nume;stoc\nLapte Zuzu;9\nPâine;3").andExpect(status().isOk());
+
+        setStockDays(30);
+        setAge(29);
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
+        findShops("paine").andExpect(jsonPath("$[0].availability.paine").value("SOLD_HERE"));
+        setAge(31);
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("OLD_STOCK"));
+
+        setStockDays(3);
+        setAge(4);
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("OLD_STOCK"));
+        setStockDays(0);
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
+    }
+
+    @Test
+    void theStockOfNearbyStoresIsReadWithoutSearchingTheMap() throws Exception {
+        StoreDto store = approve(add(first, SHOP_ID));
+        upload(first, store, "nume;stoc\nLapte Zuzu 1L;9\nPâine;0").andExpect(status().isOk());
+
+        findStock("[\"lapte 1L\",\"paine\",\"unt\"]", "[]", ",\"latitude\":44.4501,\"longitude\":26.0701")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].shopId").value(SHOP_ID))
+                .andExpect(jsonPath("$[0].storeName").value("Colț"))
+                .andExpect(jsonPath("$[0].source").value("company"))
+                .andExpect(jsonPath("$[0].products", containsInAnyOrder("lapte 1L", "paine")))
+                .andExpect(jsonPath("$[0].availability['lapte 1L']").value("IN_STOCK"))
+                .andExpect(jsonPath("$[0].availability.paine").value("SOLD_HERE"));
+        findStock("[\"unt\"]", "[]", ",\"latitude\":44.4501,\"longitude\":26.0701")
+                .andExpect(jsonPath("$.length()").value(0));
+        verify(webSearchService, never()).findShopLocations(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"latitude\":45.65,\"longitude\":25.60"})
+    void aChosenStoreIsReadAtAnyDistance(String place) throws Exception {
+        StoreDto store = approve(add(first, SHOP_ID));
+        upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
+
+        findStock("[\"lapte\"]", "[]", place).andExpect(jsonPath("$.length()").value(0));
+        for (String shopId : List.of(SHOP_ID, "store:" + store.id())) {
+            findStock("[\"lapte\"]", "[\"" + shopId + "\"]", place)
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].shopId").value(SHOP_ID))
+                    .andExpect(jsonPath("$[0].companyStoreId").value("store:" + store.id()))
+                    .andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
+        }
+        findStock("[\"unt\"]", "[\"" + SHOP_ID + "\"]", place)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].products.length()").value(0))
+                .andExpect(jsonPath("$[0].availability.length()").value(0));
+        for (String unknown : List.of("osm:node:5", "store:999999999", "\\u0000", "lapte", "store:" + "9".repeat(400))) {
+            findStock("[\"lapte\"]", "[\"" + unknown + "\"]", place).andExpect(jsonPath("$.length()").value(0));
+        }
+    }
+
+    @Test
+    void aChosenStoreThatIsNotPublicShowsNothing() throws Exception {
+        StoreDto store = add(first, SHOP_ID);
+        String chosen = "[\"" + SHOP_ID + "\"]";
+        upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
+
+        approve(store);
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(1));
+        change(store, "Colț", "Str. Mare 2", 44.45, SHOP_ID);
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void aChosenStoreWithAnEmptiedListSellsNothing() throws Exception {
+        StoreDto store = approve(add(first, SHOP_ID));
+        String chosen = "[\"" + SHOP_ID + "\"]";
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
+        upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$[0].products", contains("lapte")));
+
+        upload(first, store, "nume;stoc\n").andExpect(status().isOk());
+
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].shopId").value(SHOP_ID))
+                .andExpect(jsonPath("$[0].products.length()").value(0));
+        findStock("[\"lapte\"]", "[]", ",\"latitude\":44.4501,\"longitude\":26.0701")
+                .andExpect(jsonPath("$.length()").value(0));
+        findShops("lapte").andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void atMostTenChosenStoresAreReadAtOnce() throws Exception {
+        List<String> products = new ArrayList<>(List.of("\"lapte\""));
+        List<String> shopIds = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            CompanyDto company = i % 2 == 0 ? first : second;
+            StoreDto store = approve(add(company, "osm:node:" + (1000 + i)));
+            upload(company, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
+            products.add("\"produs " + i + "\"");
+            shopIds.add("\"osm:node:" + (1000 + i) + "\"");
+        }
+
+        send(HttpMethod.POST, "/api/shops/stock", jwtTokenService.issueToken(admin).token(), MediaType.APPLICATION_JSON,
+                "{\"products\":" + products + ",\"shopIds\":" + shopIds + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[9].availability.lapte").value("IN_STOCK"));
+    }
+
+    @Test
+    void aStockRequestHasAtMostOneChosenShopPerProduct() throws Exception {
+        send(HttpMethod.POST, "/api/shops/stock", null, MediaType.APPLICATION_JSON,
+                "{\"products\":[\"lapte\"],\"shopIds\":[\"osm:node:1\",\"osm:node:2\"]}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -284,7 +409,7 @@ class StoreProductIntegrationTest {
         send(HttpMethod.POST, "/api/shops/find", null, MediaType.APPLICATION_JSON, "{\"products\":[\"lapte\"]}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null);
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
         findShops("lapte").andExpect(jsonPath("$.length()").value(0));
     }
 
@@ -353,7 +478,7 @@ class StoreProductIntegrationTest {
                 .andExpect(jsonPath("$.targetShop.latitude").value(44.45));
 
         send(HttpMethod.DELETE, target, token, null, null).andExpect(status().isOk());
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null);
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
         for (String unknown : List.of(shopId, "store:", "store:0", "store:abc", "store:9999999999999999999")) {
             send(HttpMethod.PUT, target, token, MediaType.APPLICATION_JSON, "{\"shopId\":\"" + unknown + "\"}")
                     .andExpect(status().isNotFound());
@@ -602,14 +727,14 @@ class StoreProductIntegrationTest {
                 "{\"shopId\":\"" + SHOP_ID + "\"}").andExpect(status().isOk());
         StoreDto changed = change(store, "Colț", "Str. Mică 2", 44.46, null);
 
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null);
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
         approve(changed);
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[0].targetShop.shopId").value(SHOP_ID))
                 .andExpect(jsonPath("$[0].targetShop.latitude").value(44.45));
 
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, true, null);
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, true, null, null);
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[0].targetShop.shopId").value("store:" + store.id()))
@@ -687,6 +812,22 @@ class StoreProductIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_STORE"));
     }
 
+    private void setAge(int days) {
+        jdbcTemplate.update("UPDATE store_products SET updated_at = ?",
+                Instant.now().minus(Duration.ofDays(days)).atOffset(ZoneOffset.UTC));
+    }
+
+    private void setStockDays(int days) {
+        companyAdminService.updateCompany(admin.getId(), first.id(), null, null, null, days);
+        entityManager.flush();
+    }
+
+    private ResultActions findStock(String products, String shopIds, String place) throws Exception {
+        return send(HttpMethod.POST, "/api/shops/stock", null, MediaType.APPLICATION_JSON,
+                "{\"products\":" + products + ",\"shopIds\":" + shopIds + place + "}")
+                .andExpect(status().isOk());
+    }
+
     private void saveOnMap(double shopLatitude, double userLatitude) {
         shopAreaCacheService.save(MapCell.of(userLatitude, 26.07), "shop=convenience", 2750,
                 List.of(new PhysicalStoreCandidate(
@@ -715,7 +856,7 @@ class StoreProductIntegrationTest {
         switch (change) {
             case "REJECTED" -> storeAdminService.reviewStore(
                     admin.getId(), store.id(), StoreStatus.REJECTED, "Alt loc", version);
-            case "DISABLED" -> companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null);
+            case "DISABLED" -> companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
             default -> storeService.deleteStore(session(first), store.id(), version);
         }
         entityManager.flush();

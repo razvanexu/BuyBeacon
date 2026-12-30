@@ -48,8 +48,8 @@ public class SecurityConfig {
                                                    SecurityErrorHandler errorHandler) throws Exception {
         return tokenSecurity(http, authenticationConverter, errorHandler)
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/auth/**", "/api/shops/find", "/api/products/**", "/api/taxonomy/**",
-                                "/api/limits", "/api/debug/log")
+                        .requestMatchers("/api/auth/**", "/api/shops/find", "/api/shops/stock", "/api/products/**",
+                                "/api/taxonomy/**", "/api/limits", "/api/debug/log")
                         .permitAll()
                         .requestMatchers("/api/admin/**").hasRole(UserRole.ADMIN.name())
                         .requestMatchers("/api/**").authenticated()

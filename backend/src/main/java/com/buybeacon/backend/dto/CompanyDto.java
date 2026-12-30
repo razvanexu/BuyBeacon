@@ -13,11 +13,13 @@ public record CompanyDto(
         @Schema(description = "Login email of the company account", example = "firma@example.com")
         String email,
         boolean enabled,
+        @Schema(description = "Days after which its stock is shown as old, null for the general limit", example = "30")
+        Integer stockDays,
         Instant createdAt) {
 
     public static CompanyDto from(CompanyAccount account) {
         Company company = account.getCompany();
         return new CompanyDto(company.getId(), company.getName(), account.getEmail(),
-                company.isEnabled(), company.getCreatedAt());
+                company.isEnabled(), company.getStockDays(), company.getCreatedAt());
     }
 }

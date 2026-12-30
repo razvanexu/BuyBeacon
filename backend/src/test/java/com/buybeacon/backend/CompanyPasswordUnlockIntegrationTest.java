@@ -85,7 +85,7 @@ class CompanyPasswordUnlockIntegrationTest {
     }
 
     private void setNewPassword() {
-        companyAdminService.updateCompany(ADMIN_ID, company.id(), null, null, NEW_PASSWORD);
+        companyAdminService.updateCompany(ADMIN_ID, company.id(), null, null, NEW_PASSWORD, null);
     }
 
     private void assertLoginFails(String password, ErrorCode code) {

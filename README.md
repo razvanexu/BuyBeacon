@@ -52,6 +52,7 @@ This monorepo has two halves:
 | Method | Path                          | Purpose                                   |
 |--------|-------------------------------|-------------------------------------------|
 | POST   | `/api/shops/find`             | Find nearby shops for a list of products  |
+| POST   | `/api/shops/stock`            | Read the stock uploaded by the shops      |
 | GET    | `/api/products/category`      | Look up a product's known category        |
 | POST   | `/api/products/category`      | Save the user's category pick             |
 | GET    | `/api/products/categories`    | List pickable categories                  |
@@ -110,9 +111,13 @@ Whiskas pui 1,4kg;Hrană pentru pisici;
 - If the store moves (address, coordinates or another map shop), its products are hidden
   until the next upload.
 - `POST /api/shops/find` returns `availability` for the products found in such a list:
-  `IN_STOCK` or `SOLD_HERE` (no stock, stock 0, or a stock that is too old). A stock of
-  1 to 5 is valid for 24 hours, a higher one for 7 days, both can be changed in the
-  settings. Only approved stores of active companies are used.
+  `IN_STOCK`, `OLD_STOCK` or `SOLD_HERE` (no stock or stock 0). A stock of 1 to 5 turns
+  into `SOLD_HERE` after 24 hours, a higher one into `OLD_STOCK` after 7 days. Both can be
+  changed in the settings, and an admin can give a company its own number of days
+  (`stockDays`). Only approved stores of active companies are used.
+- `POST /api/shops/stock` returns the same data without searching the map: the stores near
+  the user and at most 10 of the chosen shops (`shopIds`), at any distance. Nothing is
+  known about the stock of a shop missing from the answer.
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).

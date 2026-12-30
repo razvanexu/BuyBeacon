@@ -4,6 +4,7 @@ import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.model.PublicStore;
 import com.buybeacon.backend.model.StoreStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -52,6 +53,15 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
               AND s.productsLocationVersion = s.locationVersion AND s.latitude BETWEEN :south AND :north
             ORDER BY s.id""")
     List<Store> findStoresWithPublicProducts(@Param("south") double south, @Param("north") double north);
+
+    @Query("""
+            SELECT s.id FROM Store s
+            WHERE (s.approvedShopId IN :shopIds OR s.id IN :ids)
+              AND s.status = com.buybeacon.backend.model.StoreStatus.APPROVED AND s.company.enabled = true
+              AND s.productsLocationVersion = s.locationVersion
+            ORDER BY s.id""")
+    List<Long> findIdsWithPublicProducts(
+            @Param("shopIds") Collection<String> shopIds, @Param("ids") Collection<Long> ids, Limit limit);
 
     @Query("""
             SELECT new com.buybeacon.backend.model.PublicStore(s.id, s.name, s.latitude, s.longitude, s.approvedShopId)

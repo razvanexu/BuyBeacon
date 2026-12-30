@@ -89,10 +89,12 @@ public class ShopFinderServiceImp implements ShopFinderService {
         }
 
         Map<String, Map<String, ProductAvailability>> availabilityByShopKey = new HashMap<>();
+        Map<String, String> storeIdByShopKey = new HashMap<>();
         for (CompanyShop companyShop : companyShops) {
             String key = companyShop.shop().identityKey();
             shopByKey.merge(key, companyShop.shop(), DiscoveredShop::movedTo);
             availabilityByShopKey.put(key, companyShop.products());
+            storeIdByShopKey.put(key, companyShop.storeId());
             List<String> shopProducts = shopKeyToProducts.computeIfAbsent(key, k -> new ArrayList<>());
             companyShop.products().keySet().stream()
                     .filter(product -> !shopProducts.contains(product))
@@ -109,10 +111,22 @@ public class ShopFinderServiceImp implements ShopFinderService {
             shops.add(new ShopResponseDto(shop.name(), shop.latitude(), shop.longitude(), entry.getValue(),
                     shop.source(), entry.getValue().isEmpty() ? CHAIN_MATCH : shop.matchConfidence(),
                     shop.shopId(), chainIdByShopKey.get(entry.getKey()),
-                    availabilityByShopKey.getOrDefault(entry.getKey(), Map.of())));
+                    availabilityByShopKey.getOrDefault(entry.getKey(), Map.of()),
+                    storeIdByShopKey.get(entry.getKey())));
         }
         logger.info("Returning {} shops out of {} candidates: {}",
                 shops.size(), shopKeyToProducts.size(), shops.stream().map(ShopResponseDto::storeName).toList());
         return shops;
+    }
+
+    @Override
+    public List<ShopResponseDto> findStock(
+            List<String> products, List<String> shopIds, Double latitude, Double longitude) {
+        return companyShopService.findShops(products, shopIds, latitude, longitude).stream()
+                .map(found -> new ShopResponseDto(found.shop().name(), found.shop().latitude(),
+                        found.shop().longitude(), List.copyOf(found.products().keySet()), found.shop().source(),
+                        found.shop().matchConfidence(), found.shop().shopId(), null, found.products(),
+                        found.storeId()))
+                .toList();
     }
 }

@@ -103,6 +103,17 @@ class ProductLimitIntegrationTest {
     }
 
     @Test
+    void theStockRequestHasTheSameLimitsAndNeverSearchesTheMap() throws Exception {
+        stock(GUEST, products(3)).andExpect(status().isOk());
+        stock(GUEST, products(4)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PRODUCT_LIMIT_EXCEEDED"));
+        stock(tokenFor(UserRole.USER), products(50)).andExpect(status().isOk());
+        stock(GUEST, List.of(" ")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(webSearchService, googlePlacesClient);
+    }
+
+    @Test
     void repeatedAndBlankProductsAreNeitherCountedNorSearched() throws Exception {
         search(GUEST, Arrays.asList("paine", "paine", "", " ", null, "lapte", "paine", "oua")).andExpect(status().isOk());
 
@@ -170,7 +181,15 @@ class ProductLimitIntegrationTest {
     }
 
     private ResultActions search(String token, List<String> products) throws Exception {
-        return mockMvc.perform(withToken(post("/api/shops/find"), token)
+        return send("/api/shops/find", token, products);
+    }
+
+    private ResultActions stock(String token, List<String> products) throws Exception {
+        return send("/api/shops/stock", token, products);
+    }
+
+    private ResultActions send(String path, String token, List<String> products) throws Exception {
+        return mockMvc.perform(withToken(post(path), token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Collections.singletonMap("products", products))));
     }

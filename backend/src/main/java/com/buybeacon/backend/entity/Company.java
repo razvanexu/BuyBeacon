@@ -23,6 +23,8 @@ public class Company {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    private Integer stockDays;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -52,6 +54,14 @@ public class Company {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public Integer getStockDays() {
+        return stockDays;
+    }
+
+    public void setStockDays(Integer stockDays) {
+        this.stockDays = stockDays;
     }
 
     public Instant getCreatedAt() {

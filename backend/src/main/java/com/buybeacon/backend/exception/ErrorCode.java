@@ -10,6 +10,7 @@ public enum ErrorCode {
     INVALID_SETTING(HttpStatus.BAD_REQUEST, "The value is not allowed for this setting."),
     INVALID_MAPPING(HttpStatus.BAD_REQUEST, "The category mapping is not valid."),
     INVALID_COMPANY(HttpStatus.BAD_REQUEST, "The company name must have 1 to 255 characters."),
+    INVALID_STOCK_DAYS(HttpStatus.BAD_REQUEST, "The stock limit must have 0 to 365 days."),
     INVALID_STORE(HttpStatus.BAD_REQUEST, "The store details are not valid."),
     INVALID_PRODUCT_FILE(HttpStatus.BAD_REQUEST, "The product file is not valid."),
     PRODUCT_FILE_NOT_UTF8(HttpStatus.BAD_REQUEST, "The product file must be saved as CSV UTF-8."),

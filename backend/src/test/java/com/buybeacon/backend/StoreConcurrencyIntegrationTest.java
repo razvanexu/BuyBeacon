@@ -290,7 +290,7 @@ class StoreConcurrencyIntegrationTest {
         shoppingListService.setTargetShop(admin.getId(), first, shopId);
 
         Future<ShoppingListItemDto> choice = chooseDuring(second, shopId, () -> companyAdminService.updateCompany(
-                admin.getId(), companyIds.getLast(), null, false, null));
+                admin.getId(), companyIds.getLast(), null, false, null, null));
 
         assertThatThrownBy(choice::get).cause().isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.getCode()).isEqualTo(ErrorCode.SHOP_NOT_FOUND));
@@ -508,7 +508,7 @@ class StoreConcurrencyIntegrationTest {
     }
 
     private void updateCompany(Boolean enabled, String password) {
-        companyAdminService.updateCompany(admin.getId(), companyIds.getFirst(), null, enabled, password);
+        companyAdminService.updateCompany(admin.getId(), companyIds.getFirst(), null, enabled, password, null);
     }
 
     private void setLimit(int limit) {

@@ -222,6 +222,8 @@ class ShopFinderServiceTest {
         assertEquals(44.4501, shopNamed(result, "Colț").latitude());
         assertEquals("openstreetmap", shopNamed(result, "Colț").source());
         assertEquals(Map.of(), shopNamed(result, "Penny").availability());
+        assertEquals("store:7", shopNamed(result, "Colț").companyStoreId());
+        assertNull(shopNamed(result, "Penny").companyStoreId());
     }
 
     @Test
@@ -263,7 +265,7 @@ class ShopFinderServiceTest {
 
     private static CompanyShop companyShop(String shopId, String name, double latitude, double longitude,
                                            Map<String, ProductAvailability> products) {
-        return new CompanyShop(new DiscoveredShop(
+        return new CompanyShop("store:7", new DiscoveredShop(
                 name, latitude, longitude, shopId.replaceFirst("^place:", ""), "company", "CATEGORY_MATCH"), products);
     }
 
