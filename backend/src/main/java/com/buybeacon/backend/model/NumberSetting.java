@@ -6,7 +6,9 @@ public enum NumberSetting {
     OSM_CACHE_DAYS("osm.cache-days", 7, 1, 30),
     PLACES_MIN_OSM_SHOPS("places.min-osm-shops", 5, 1, 40),
     PLACES_DAILY_CAP("places.daily-cap", 150, 1, 1000),
-    COMPANY_MAX_STORES("company.max-stores", 10, 1, 100);
+    COMPANY_MAX_STORES("company.max-stores", 10, 1, 100),
+    LOW_STOCK_HOURS("stock.low-hours", 24, 1, 168),
+    HIGH_STOCK_HOURS("stock.high-hours", 168, 1, 720);
 
     private final String key;
     private final int defaultValue;

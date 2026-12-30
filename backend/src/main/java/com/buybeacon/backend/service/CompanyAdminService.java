@@ -3,10 +3,13 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.dto.CompanyDto;
 import com.buybeacon.backend.entity.Company;
 import com.buybeacon.backend.entity.CompanyAccount;
+import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.CompanyRepository;
+import com.buybeacon.backend.repository.ShoppingListItemRepository;
+import com.buybeacon.backend.repository.StoreRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,6 +29,8 @@ public class CompanyAdminService {
 
     private final CompanyRepository companyRepository;
     private final CompanyAccountRepository accountRepository;
+    private final StoreRepository storeRepository;
+    private final ShoppingListItemRepository itemRepository;
     private final CredentialRules credentialRules;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter loginAttemptLimiter;
@@ -33,12 +38,16 @@ public class CompanyAdminService {
 
     public CompanyAdminService(CompanyRepository companyRepository,
                                CompanyAccountRepository accountRepository,
+                               StoreRepository storeRepository,
+                               ShoppingListItemRepository itemRepository,
                                CredentialRules credentialRules,
                                PasswordEncoder passwordEncoder,
                                LoginAttemptLimiter loginAttemptLimiter,
                                Clock clock) {
         this.companyRepository = companyRepository;
         this.accountRepository = accountRepository;
+        this.storeRepository = storeRepository;
+        this.itemRepository = itemRepository;
         this.credentialRules = credentialRules;
         this.passwordEncoder = passwordEncoder;
         this.loginAttemptLimiter = loginAttemptLimiter;
@@ -90,10 +99,14 @@ public class CompanyAdminService {
             company.setName(cleanName);
         }
         if (enabled != null) {
-            if (company.isEnabled() && !enabled) {
-                account.revokeTokens();
-            }
+            boolean wasEnabled = company.isEnabled();
             company.setEnabled(enabled);
+            if (wasEnabled && !enabled) {
+                account.revokeTokens();
+                clearTargetShops(companyId);
+            } else if (!wasEnabled && enabled) {
+                updateTargetShops(companyId);
+            }
         }
         if (password != null) {
             account.changePassword(passwordEncoder.encode(password));
@@ -102,6 +115,21 @@ public class CompanyAdminService {
         logger.info("Admin {} updated company {}: enabled {}, password changed {}",
                 adminId, companyId, company.isEnabled(), password != null);
         return CompanyDto.from(account);
+    }
+
+    private void updateTargetShops(long companyId) {
+        storeRepository.findByCompanyIdForUpdate(companyId).stream()
+                .filter(Store::isPublic)
+                .forEach(itemRepository::updateTargetStore);
+    }
+
+    private void clearTargetShops(long companyId) {
+        List<String> shopIds = storeRepository.findByCompanyIdForUpdate(companyId).stream()
+                .map(Store::getOwnId)
+                .toList();
+        if (!shopIds.isEmpty()) {
+            itemRepository.clearTargetShops(shopIds);
+        }
     }
 
     private String validName(String name) {

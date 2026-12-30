@@ -27,15 +27,18 @@ public class ShopNameSearch {
     private final ShopAreaCacheService cache;
     private final GooglePlacesClient google;
     private final PlacesUsageService usage;
+    private final CompanyShopService companyShops;
     private final boolean enabled;
 
     public ShopNameSearch(OpenStreetMapOverpassClient osm,
                           ShopAreaCacheService cache, GooglePlacesClient google, PlacesUsageService usage,
+                          CompanyShopService companyShops,
                           @Value("${openstreetmap.overpass.enabled:true}") boolean enabled) {
         this.osm = osm;
         this.cache = cache;
         this.google = google;
         this.usage = usage;
+        this.companyShops = companyShops;
         this.enabled = enabled;
     }
 
@@ -44,18 +47,16 @@ public class ShopNameSearch {
         if (!enabled) throw new ApiException(ErrorCode.SHOP_DETAILS_UNAVAILABLE);
         try {
             Area area = area(request);
-            List<PhysicalStoreCandidate> stores = stores(area, query);
             Map<String, DiscoveredShop> matches = new LinkedHashMap<>();
-            for (var store : stores) {
-                add(matches, new DiscoveredShop(store.name(), store.latitude(), store.longitude(), store.sourceId()));
-            }
+            addInside(area, matches, stores(area, query).stream()
+                    .map(s -> new DiscoveredShop(s.name(), s.latitude(), s.longitude(), s.sourceId())).toList());
             if (matches.isEmpty()) {
                 findPlaces(request.name().strip(), area, matches);
             }
             var shops = matches.values().stream()
                     .sorted(Comparator.comparingDouble(s -> area.distance(s.latitude(), s.longitude())))
                     .map(s -> new ShopResponseDto(s.name(), s.latitude(), s.longitude(), List.of(),
-                            s.source(), "NAME_MATCH", s.shopId(), null)).toList();
+                            s.source(), "NAME_MATCH", s.shopId(), null, Map.of())).toList();
             return new ShopNameResult(area.lat, area.lon, area.radiusMeters, shops);
         } catch (RestClientException | IllegalStateException e) {
             // An incomplete Overpass response is not evidence of zero matches.
@@ -71,40 +72,37 @@ public class ShopNameSearch {
                     ? new GooglePlacesClient.SearchPage(
                             google.searchByName(name, area.south, area.west, area.north, area.east), "")
                     : google.searchCityPage(name, area.south, area.west, area.north, area.east, token);
-            for (var place : page.places()) {
-                if (place.id() != null && !place.id().isBlank() && place.name() != null && !place.name().isBlank()
-                        && area.contains(place.latitude(), place.longitude())) {
-                    add(matches, new DiscoveredShop(place.name(), place.latitude(), place.longitude(), place.id()));
-                }
-            }
+            addInside(area, matches, page.places().stream()
+                    .filter(p -> p.id() != null && !p.id().isBlank() && p.name() != null && !p.name().isBlank())
+                    .map(p -> new DiscoveredShop(p.name(), p.latitude(), p.longitude(), p.id())).toList());
             token = page.nextToken();
         } while (!token.isBlank());
     }
 
-    private void add(Map<String, DiscoveredShop> matches, DiscoveredShop shop) {
-        matches.putIfAbsent(shop.identityKey(), shop);
+    private void addInside(Area area, Map<String, DiscoveredShop> matches, List<DiscoveredShop> found) {
+        Map<String, DiscoveredShop> approvedPlaces = companyShops.findApprovedPlaces(
+                found.stream().map(DiscoveredShop::identityKey).toList());
+        found.stream()
+                .map(s -> s.atPlaceFrom(approvedPlaces))
+                .filter(s -> area.contains(s.latitude(), s.longitude()))
+                .forEach(s -> matches.putIfAbsent(s.identityKey(), s));
     }
 
     private List<PhysicalStoreCandidate> stores(Area area, String query) {
         var cell = MapCell.of(area.lat, area.lon);
         // Cache a slightly larger box, never the device's exact coordinates.
-        // Recheck the requested radius or viewport even on a cache hit.
         String box = "(" + Math.floor(area.south * 100) / 100 + "," + Math.floor(area.west * 100) / 100
                 + "," + Math.ceil(area.north * 100) / 100 + "," + Math.ceil(area.east * 100) / 100 + ")";
         String cacheKey = "name:" + query + ":" + box;
         int cacheRadius = area.city ? area.radiusMeters : 10000;
         var hit = cache.find(cell, cacheKey, cacheRadius).filter(CachedArea::fresh);
-        if (hit.isPresent()) return inside(area, hit.get().stores());
+        if (hit.isPresent()) return hit.get().stores();
         String filter = "[~\"^(name|brand|operator)$\"~\"" + pattern(query) + "\",i]";
         String q = "[out:json][timeout:10];(nwr" + box + "[shop]" + filter
                 + ";nwr" + box + "[amenity=pharmacy]" + filter + ";);out center tags;";
         var stores = OpenStreetMapPhysicalStoreDiscoveryService.namedStores(execute(q));
         if (!stores.isEmpty()) cache.save(cell, cacheKey, cacheRadius, stores);
-        return inside(area, stores);
-    }
-
-    private List<PhysicalStoreCandidate> inside(Area area, List<PhysicalStoreCandidate> stores) {
-        return stores.stream().filter(s -> area.contains(s.latitude(), s.longitude())).toList();
+        return stores;
     }
 
     private JsonNode execute(String query) {

@@ -2,24 +2,28 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.CategorySuggestionDto;
 import com.buybeacon.backend.entity.CategoryMapping;
-import com.buybeacon.backend.entity.TaxonomyCategory;
 import com.buybeacon.backend.repository.CategoryMappingRepository;
-import com.buybeacon.backend.repository.TaxonomyCategoryRepository;
+import com.buybeacon.backend.service.TaxonomyCatalog.Category;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class CategorySearchServiceImp implements CategorySearchService {
 
     private static final int MAX_SUGGESTIONS = 8;
     private static final int MAX_QUERY_WORDS = 6;
+    private static final int MIN_SHORTENED_WORDS = 2;
     private static final double QUERY_WEIGHT = 0.6;
     private static final double CATEGORY_WEIGHT = 0.2;
     private static final double FIRST_WORD_WEIGHT = 0.2;
@@ -30,48 +34,119 @@ public class CategorySearchServiceImp implements CategorySearchService {
     private static final Set<String> LESS_LIKELY_ROOTS = Set.of("ap", "bi", "lb", "ma", "vp");
     private static final Comparator<Match> BEST_FIRST = Comparator
             .comparingDouble(Match::score).reversed()
+            .thenComparing(match -> !match.hasSameQualifiers())
             .thenComparing(match -> match.category().level())
             .thenComparing(match -> match.category().name().length())
             .thenComparing(match -> match.category().id());
+    private static final Comparator<Category> LIKELIEST_FIRST = Comparator
+            .comparing((Category category) -> LESS_LIKELY_ROOTS.contains(category.rootId()))
+            .thenComparing(Category::level)
+            .thenComparing(Category::id);
 
-    private final TaxonomyCategoryRepository categoryRepository;
+    private final TaxonomyCatalog catalog;
     private final CategoryMappingRepository mappingRepository;
     private final CategorySynonyms synonyms;
-    private volatile Map<String, Category> categories;
 
     public CategorySearchServiceImp(
-            TaxonomyCategoryRepository categoryRepository, CategoryMappingRepository mappingRepository,
-            CategorySynonyms synonyms) {
-        this.categoryRepository = categoryRepository;
+            TaxonomyCatalog catalog, CategoryMappingRepository mappingRepository, CategorySynonyms synonyms) {
+        this.catalog = catalog;
         this.mappingRepository = mappingRepository;
         this.synonyms = synonyms;
     }
 
     @Override
     public List<CategorySuggestionDto> search(String query) {
-        List<String> words = synonyms.apply(
-                ProductNames.words(query).stream().distinct().limit(MAX_QUERY_WORDS).toList());
+        if (query.length() > ProductNames.MAX_LENGTH) {
+            return List.of();
+        }
+        return findMatches(query, searchableMappings(), false).stream()
+                .map(match -> toSuggestion(match.category()))
+                .toList();
+    }
+
+    @Override
+    public Map<String, String> findBestCategories(Collection<String> products) {
+        Map<String, Boolean> searchable = searchableMappings();
+        Map<String, String> found = new HashMap<>();
+        products.stream().distinct().forEach(product -> findMatches(product, searchable, true).stream()
+                .findFirst()
+                .ifPresent(match -> found.put(product, match.category().id())));
+        return found;
+    }
+
+    @Override
+    public Map<String, String> findCategoriesByName(Collection<String> names) {
+        Map<String, String> found = new HashMap<>();
+        findLikeliest(names, name -> catalog.findByName(name).stream())
+                .forEach((name, categories) -> found.put(name, categories.getFirst()));
+        return found;
+    }
+
+    @Override
+    public Map<String, List<String>> findCategoriesByIdOrName(Collection<String> idsOrNames) {
+        return findLikeliest(idsOrNames, idOrName -> Stream.concat(
+                catalog.find(idOrName).stream(), catalog.findByName(idOrName).stream()));
+    }
+
+    private Map<String, List<String>> findLikeliest(
+            Collection<String> texts, Function<String, Stream<Category>> findCategories) {
+        Map<String, Boolean> searchable = searchableMappings();
+        Map<String, List<String>> found = new HashMap<>();
+        texts.stream().distinct().forEach(text -> {
+            List<String> categories = findCategories.apply(text)
+                    .filter(category -> isSearchable(category, searchable))
+                    .sorted(LIKELIEST_FIRST)
+                    .map(Category::id)
+                    .toList();
+            if (!categories.isEmpty()) {
+                found.put(text, categories);
+            }
+        });
+        return found;
+    }
+
+    private Map<String, Boolean> searchableMappings() {
+        return mappingRepository.findAll().stream()
+                .collect(Collectors.toMap(CategoryMapping::getCategoryId, CategoryMapping::isSearchable));
+    }
+
+    private List<Match> findMatches(String query, Map<String, Boolean> searchable, boolean certain) {
+        List<ProductTerm> terms = ProductTerm.parse(query);
+        List<String> allWords = ProductNames.words(query).stream().distinct().toList();
+        List<String> words = (certain ? synonyms.applyToProduct(allWords) : allWords).stream()
+                .limit(MAX_QUERY_WORDS).toList();
+        List<Match> matches = findMatches(words, terms, searchable, certain);
+        while (matches.isEmpty() && words.size() > MIN_SHORTENED_WORDS) {
+            words = words.subList(0, words.size() - 1);
+            matches = findMatches(words, terms, searchable, certain);
+        }
+        return matches;
+    }
+
+    private List<Match> findMatches(List<String> queryWords, List<ProductTerm> queryTerms,
+                                    Map<String, Boolean> searchable, boolean certain) {
+        List<String> words = certain ? queryWords : synonyms.apply(queryWords);
         if (words.isEmpty()) {
             return List.of();
         }
-        Map<String, Category> all = categories();
-        Map<String, Boolean> searchable = mappingRepository.findAll().stream()
-                .collect(Collectors.toMap(CategoryMapping::getCategoryId, CategoryMapping::isSearchable));
-
-        List<Candidate> candidates = all.values().stream()
+        List<Candidate> candidates = catalog.findWithSimilarWords(words).stream()
                 .map(category -> compare(words, category))
-                .filter(candidate -> candidate.hasMatch() && isSearchable(candidate.category(), all, searchable))
+                .filter(candidate -> candidate.hasMatch() && !candidate.category().contradicts(queryTerms)
+                        && isSearchable(candidate.category(), searchable))
                 .toList();
-        double[] weights = weights(words, candidates, all.size());
+        double[] weights = weights(words, candidates, catalog.size());
+        int mainWord = words.indexOf(ProductNames.mainWord(words).orElseThrow());
         return candidates.stream()
                 .map(candidate -> new Match(
                         candidate.category(),
                         score(candidate, weights),
-                        isNamedBy(words.getFirst(), candidate.category())))
+                        isNamedBy(words.getFirst(), candidate.category()),
+                        candidate.category().hasOnlyQualifiersFrom(queryTerms),
+                        candidate.hasSameWordAt(mainWord)))
+                .filter(match -> !certain || match.hasSameQualifiers() && match.hasSameMainWord())
                 .filter(match -> match.namedByMainWord() || match.score() >= MIN_SCORE)
                 .sorted(BEST_FIRST)
                 .limit(MAX_SUGGESTIONS)
-                .map(match -> toSuggestion(match.category(), all))
                 .toList();
     }
 
@@ -117,49 +192,27 @@ public class CategorySearchServiceImp implements CategorySearchService {
         double score = QUERY_WEIGHT * (total == 0 ? 0 : matched / total)
                 + CATEGORY_WEIGHT * Arrays.stream(candidate.categoryQualities()).average().orElse(0)
                 + FIRST_WORD_WEIGHT * candidate.categoryQualities()[0];
-        return LESS_LIKELY_ROOTS.contains(candidate.category().id().split("-")[0])
-                ? score - LESS_LIKELY_PENALTY
-                : score;
+        return LESS_LIKELY_ROOTS.contains(candidate.category().rootId()) ? score - LESS_LIKELY_PENALTY : score;
     }
 
-    private boolean isSearchable(Category category, Map<String, Category> all, Map<String, Boolean> searchable) {
+    private boolean isSearchable(Category category, Map<String, Boolean> searchable) {
         if (TaxonomyServiceImp.GENERIC_CATEGORY.equals(category.id())) {
             return false;
         }
-        Category current = category;
-        while (current != null) {
-            Boolean own = searchable.get(current.id());
+        Optional<Category> current = Optional.of(category);
+        while (current.isPresent()) {
+            Boolean own = searchable.get(current.get().id());
             if (own != null) {
                 return own;
             }
-            current = current.parentId() == null ? null : all.get(current.parentId());
+            current = catalog.find(current.get().parentId());
         }
         return false;
     }
 
-    private CategorySuggestionDto toSuggestion(Category category, Map<String, Category> all) {
-        String parentName = category.parentId() == null ? null : all.get(category.parentId()).name();
+    private CategorySuggestionDto toSuggestion(Category category) {
+        String parentName = catalog.find(category.parentId()).map(Category::name).orElse(null);
         return new CategorySuggestionDto(category.id(), category.name(), parentName);
-    }
-
-    private Map<String, Category> categories() {
-        Map<String, Category> loaded = categories;
-        if (loaded == null) {
-            loaded = categoryRepository.findAll().stream()
-                    .map(this::toCategory)
-                    .filter(category -> !category.words().isEmpty())
-                    .collect(Collectors.toMap(Category::id, Function.identity()));
-            categories = loaded;
-        }
-        return loaded;
-    }
-
-    private Category toCategory(TaxonomyCategory category) {
-        return new Category(category.getId(), category.getParentId(), category.getLevel(),
-                category.getNameRo(), ProductNames.words(category.getNameRo()).stream().distinct().toList());
-    }
-
-    private record Category(String id, String parentId, int level, String name, List<String> words) {
     }
 
     private record Candidate(Category category, double[] queryQualities, double[] categoryQualities) {
@@ -167,8 +220,13 @@ public class CategorySearchServiceImp implements CategorySearchService {
         boolean hasMatch() {
             return Arrays.stream(queryQualities).anyMatch(quality -> quality > 0);
         }
+
+        boolean hasSameWordAt(int index) {
+            return queryQualities[index] >= WordMatch.SAME_STEM.quality();
+        }
     }
 
-    private record Match(Category category, double score, boolean namedByMainWord) {
+    private record Match(Category category, double score, boolean namedByMainWord, boolean hasSameQualifiers,
+                         boolean hasSameMainWord) {
     }
 }

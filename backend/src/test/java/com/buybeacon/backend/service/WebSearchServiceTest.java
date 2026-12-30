@@ -17,10 +17,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,6 +54,9 @@ class WebSearchServiceTest {
 
     @Mock
     private PlacesStatisticsService placesStatisticsService;
+
+    @Mock
+    private CompanyShopService companyShopService;
 
     @InjectMocks
     private WebSearchServiceImp webSearchService;
@@ -181,6 +187,59 @@ class WebSearchServiceTest {
                 new Place("2", "Alt magazin", 44.4525542, 26.0722544)));
 
         assertEquals(List.of("osm:node:42", "place:2"), keys(search(HARDWARE)));
+    }
+
+    @Test
+    void aMapShopApprovedElsewhereDoesNotHideTheShopFromPlaces() {
+        List<PhysicalStoreCandidate> onMap = new ArrayList<>(shopsAt(0.001, 2));
+        onMap.add(new PhysicalStoreCandidate("osm:node:9", "Dedeman", 44.405, 26.1, "hardware", "openstreetmap"));
+        ShopAreaCacheService cache = mock();
+        when(cache.find(any(), anyString(), anyInt())).thenReturn(Optional.of(new CachedArea(true, onMap)));
+        when(companyShopService.findApprovedPlaces(any())).thenReturn(Map.of(
+                "osm:node:9", new DiscoveredShop("Firma", 44.6, 26.1, "osm:node:9")));
+        when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), LATITUDE, LONGITUDE))
+                .thenReturn(List.of(new Place("1", "Dedeman", 44.405, 26.1)));
+        WebSearchServiceImp search = new WebSearchServiceImp(googlePlacesClient,
+                new OpenStreetMapPhysicalStoreDiscoveryService(mock(), cache, companyShopService, true, 2_000, 40),
+                placesUsageService, appSettingsService, placesStatisticsService, companyShopService);
+
+        assertEquals(List.of("osm:node:0", "osm:node:1", "place:1"),
+                keys(search.findShopLocations(HARDWARE, LATITUDE, LONGITUDE)));
+    }
+
+    @Test
+    void shopsFromPlacesAreComparedAtTheirApprovedPlace() {
+        givenOsmShops(HARDWARE, List.of(
+                new PhysicalStoreCandidate("osm:node:1", "Dedeman", 44.405, 26.1, "hardware", "openstreetmap"),
+                new PhysicalStoreCandidate("osm:node:2", "Hornbach", 44.41, 26.1, "hardware", "openstreetmap")));
+        when(companyShopService.findApprovedPlaces(List.of("place:1", "place:2"))).thenReturn(Map.of(
+                "place:1", new DiscoveredShop("Firma", 44.405, 26.1, "1"),
+                "place:2", new DiscoveredShop("Firma", 44.395, 26.1, "2")));
+        when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), LATITUDE, LONGITUDE)).thenReturn(List.of(
+                new Place("1", "Dedeman", 44.398, 26.1), new Place("2", "Hornbach", 44.41, 26.1)));
+
+        List<DiscoveredShop> result = search(HARDWARE);
+
+        assertEquals(List.of("osm:node:1", "osm:node:2", "place:2"), keys(result));
+        assertEquals(44.395, result.getLast().latitude());
+    }
+
+    @Test
+    void shopsFromPlacesApprovedOutsideTheSearchAreaAreLeftOut() {
+        when(companyShopService.findApprovedPlaces(any())).thenReturn(Map.of(
+                "place:1", new DiscoveredShop("Firma", 44.4175, 26.1, "1"),
+                "place:2", new DiscoveredShop("Firma", 44.6, 26.1, "2"),
+                "place:4", new DiscoveredShop("Firma", 44.4153, 26.1214, "4"),
+                "place:5", new DiscoveredShop("Firma", 44.424, 26.1214, "5")));
+        when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), LATITUDE, LONGITUDE)).thenReturn(List.of(
+                new Place("1", "Mutat aproape", 44.401, 26.1), new Place("2", "Mutat departe", 44.401, 26.1),
+                new Place("3", "Dedeman", 44.401, 26.1), new Place("4", "La marginea zonei", 44.4153, 26.1214),
+                new Place("5", "Mutat de la margine", 44.4153, 26.1214)));
+
+        List<DiscoveredShop> result = search(HARDWARE);
+
+        assertEquals(List.of("place:1", "place:3", "place:4"), keys(result));
+        assertEquals(44.4175, result.getFirst().latitude());
     }
 
     @Test

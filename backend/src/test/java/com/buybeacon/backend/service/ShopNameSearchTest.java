@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
 class ShopNameSearchTest {
@@ -18,9 +19,10 @@ class ShopNameSearchTest {
     private final GooglePlacesClient google = mock();
     private final PlacesUsageService usage = mock();
     private final ShopAreaCacheService cache = mock();
+    private final CompanyShopService companyShops = mock();
     private final ObjectMapper json = new ObjectMapper();
     private final ShopNameSearch search = new ShopNameSearch(osm,
-            cache, google, usage, true);
+            cache, google, usage, companyShops, true);
     private final ShopNameRequest request = new ShopNameRequest("Mircea", null, 44., 26., null, null, null, null);
 
     @Test
@@ -35,6 +37,22 @@ class ShopNameSearchTest {
     }
 
     @Test
+    void approvedStoresAreShownAtTheirApprovedPlace() {
+        var stores = List.of(
+                new PhysicalStoreCandidate("osm:node:1", "Mircea 1", 44.01, 26.01, "butcher", "openstreetmap"),
+                new PhysicalStoreCandidate("osm:node:2", "Mircea 2", 44.02, 26.01, "butcher", "openstreetmap"),
+                new PhysicalStoreCandidate("osm:node:3", "Mircea 3", 44.01, 26.01, "butcher", "openstreetmap"));
+        when(cache.find(any(), anyString(), anyInt())).thenReturn(java.util.Optional.of(new CachedArea(true, stores)));
+        when(companyShops.findApprovedPlaces(any())).thenReturn(java.util.Map.of(
+                "osm:node:1", new DiscoveredShop("Firma", 44.03, 26.01, "osm:node:1"),
+                "osm:node:3", new DiscoveredShop("Firma", 44.5, 26.01, "osm:node:3")));
+
+        assertThat(search.find(request).shops()).extracting("storeName", "latitude")
+                .containsExactly(tuple("Mircea 2", 44.02), tuple("Mircea 1", 44.03));
+        verifyNoInteractions(osm, usage, google);
+    }
+
+    @Test
     void cachedResultsAreFilteredToTheViewportBeforeDecidingOnGoogle() {
         var inside = new PhysicalStoreCandidate("osm:node:1", "Mircea", 44.01, 26.01, "butcher", "openstreetmap");
         var outside = new PhysicalStoreCandidate("osm:node:2", "Mircea", 44.03, 26.01, "butcher", "openstreetmap");
@@ -43,6 +61,36 @@ class ShopNameSearchTest {
         var result = search.find(new ShopNameRequest("Mircea", null, null, null, 44., 26., 44.025, 26.1));
         assertThat(result.shops()).extracting("shopId").containsExactly("osm:node:1");
         verifyNoInteractions(osm, usage, google);
+    }
+
+    @Test
+    void shopsAreSearchedAtTheirApprovedPlace() {
+        var wrongOnMap = new PhysicalStoreCandidate("osm:node:1", "Mircea", 44.03, 26.01, "butcher", "openstreetmap");
+        when(cache.find(any(), anyString(), anyInt())).thenReturn(
+                java.util.Optional.of(new CachedArea(true, List.of(wrongOnMap))));
+        when(companyShops.findApprovedPlaces(any())).thenReturn(java.util.Map.of(
+                "osm:node:1", new DiscoveredShop("Firma", 44.01, 26.01, "osm:node:1")));
+
+        var result = search.find(new ShopNameRequest("Mircea", null, null, null, 44., 26., 44.025, 26.1));
+
+        assertThat(result.shops()).extracting("shopId", "latitude").containsExactly(tuple("osm:node:1", 44.01));
+        verifyNoInteractions(osm, usage, google);
+    }
+
+    @Test
+    void googleIsAskedWhenTheApprovedPlacesAreOutsideTheArea() {
+        var wrongOnMap = new PhysicalStoreCandidate("osm:node:1", "Mircea", 44.01, 26.01, "butcher", "openstreetmap");
+        when(cache.find(any(), anyString(), anyInt())).thenReturn(
+                java.util.Optional.of(new CachedArea(true, List.of(wrongOnMap))));
+        when(companyShops.findApprovedPlaces(List.of("osm:node:1"))).thenReturn(java.util.Map.of(
+                "osm:node:1", new DiscoveredShop("Firma", 44.5, 26.01, "osm:node:1")));
+        when(companyShops.findApprovedPlaces(List.of("place:a", "place:b"))).thenReturn(java.util.Map.of(
+                "place:b", new DiscoveredShop("Firma", 44.5, 26.01, "b")));
+        when(usage.tryUse()).thenReturn(true);
+        when(google.searchByName(eq("Mircea"), anyDouble(), anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(List.of(new Place("a", "Mircea", 44.02, 26), new Place("b", "Mircea", 44, 26)));
+
+        assertThat(search.find(request).shops()).extracting("shopId").containsExactly("place:a");
     }
 
     @Test

@@ -1,5 +1,9 @@
 package com.buybeacon.backend.service;
 
+import com.buybeacon.backend.entity.Store;
+
+import java.util.Map;
+
 /**
  * A shop candidate discovered during shop-finding (Google Places Nearby Search or OpenStreetMap),
  * carrying the coordinates it was discovered at. ShopFinderServiceImp drops any candidate without
@@ -27,6 +31,19 @@ public record DiscoveredShop(String name, Double latitude, Double longitude, Str
         return placeId == null ? null : identityKey();
     }
 
+    public DiscoveredShop movedTo(DiscoveredShop place) {
+        return new DiscoveredShop(name, place.latitude, place.longitude, placeId, source, matchConfidence);
+    }
+
+    public DiscoveredShop atPlaceFrom(Map<String, DiscoveredShop> approvedPlaces) {
+        DiscoveredShop place = approvedPlaces.get(identityKey());
+        return place == null ? this : movedTo(place);
+    }
+
+    public double distanceFrom(double fromLatitude, double fromLongitude) {
+        return CityBoundary.distance(fromLatitude, fromLongitude, latitude, longitude);
+    }
+
     public boolean hasCoordinates() {
         return latitude != null && longitude != null;
     }
@@ -42,6 +59,8 @@ public record DiscoveredShop(String name, Double latitude, Double longitude, Str
         }
         // OSM candidates already carry a namespaced identifier such as
         // osm:node:123. Places IDs are kept under their original namespace.
-        return placeId.startsWith("osm:") ? placeId : PLACE_PREFIX + placeId;
+        return placeId.startsWith("osm:") || placeId.startsWith(Store.OWN_ID_PREFIX)
+                ? placeId
+                : PLACE_PREFIX + placeId;
     }
 }

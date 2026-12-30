@@ -113,7 +113,8 @@ class SearchAdminIntegrationTest {
                 .andExpect(jsonPath("$.guestMaxProducts").value(3));
 
         reload();
-        assertThat(appSettingsService.getSettings()).isEqualTo(new AppSettingsDto(3, 50, 7, false, 5, 1000, false, 10));
+        assertThat(appSettingsService.getSettings()).isEqualTo(new AppSettingsDto(
+                3, 50, 7, false, 5, 1000, false, 10, 24, 168));
     }
 
     @Test

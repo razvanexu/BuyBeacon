@@ -5,6 +5,8 @@ ulei floarea soarelui;ulei vegetal;anywhere
 ulei gatit;ulei vegetal;anywhere
 sapun;sapun maini;whole
 lesa;lese animale;whole
+lesa caini;lese animale;anywhere
+lesa pisici;lese animale;anywhere
 absorbante;absorbante femei;whole
 cascaval;branza;anywhere
 telemea;branza;anywhere
@@ -46,6 +48,45 @@ adidasi;pantofi sport;anywhere
 tenisi;pantofi sport;whole
 geaca;jachete;anywhere
 pasta termica;compusi termici;anywhere
+lapte corp;lotiuni creme hidratante;together
+lapte corporal;lotiuni creme hidratante;together
+lapte demachiant;demachiante;together
+lapte curatare;demachiante;together
+lapte plaja;crema protectie solara;anywhere
+lapte autobronzant;ulei lotiuni bronzare;anywhere
 lapte migdale;lapte vegetal;anywhere
 lapte ovaz;lapte vegetal;anywhere
 lapte soia;lapte vegetal;anywhere
+apa oxigenata;lichide antiseptice;together
+apa micelara;demachiante;together
+apa parbriz;lichid parbriz vehicule;anywhere
+odorizant apa toaleta;odorizant;anywhere
+apa toaleta;parfumuri ape colonie;together
+apa parfum;parfumuri ape colonie;together
+guma sters;radiere;together
+baterie sanitara;robinete;anywhere
+baterie chiuveta;robinete;anywhere
+baterie lavoar;robinete;anywhere
+baterie lavabou;robinete;anywhere
+baterie bucatarie;robinete;anywhere
+baterie baie;robinete;anywhere
+baterie dus;robinete;anywhere
+baterie cada;robinete;anywhere
+baterie bideu;robinete;anywhere
+baterie monocomanda;robinete;anywhere
+biscuiti caini;recompense caini;anywhere
+biscuiti pisici;recompense pisici;anywhere
+lapte pisici;hrana pisici;together
+sare baie;saruri bai inmuiere;together
+sare masina spalat;produse curatare masina spalat vase;anywhere
+sare piscina;produse chimice curatarea piscinelor;anywhere
+unt cacao buze;balsamuri buze;anywhere
+pui plus;jucarii plus;together
+sampon caini;sampon balsam animale companie;anywhere
+sampon pisici;sampon balsam animale companie;anywhere
+sampon covoare;produse curatat covoare;anywhere
+baterie auto;baterii vehicule electrice;together
+hartie a4;hartie imprimanta copiator;anywhere
+coli a4;hartie imprimanta copiator;anywhere
+pastile frana;placute frana;together
+ou;oua;whole

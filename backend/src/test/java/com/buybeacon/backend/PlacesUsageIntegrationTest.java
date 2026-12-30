@@ -3,6 +3,7 @@ package com.buybeacon.backend;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.service.PlacesUsageService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,6 +32,7 @@ class PlacesUsageIntegrationTest {
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
 
+    @BeforeEach
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("DELETE FROM external_api_usage");

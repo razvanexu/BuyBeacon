@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.model.ProductAvailability;
 import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,15 +26,18 @@ public class ShopFinderServiceImp implements ShopFinderService {
     private final WebSearchService webSearchService;
     private final ProductCategoryService productCategoryService;
     private final StoreChainService storeChainService;
+    private final CompanyShopService companyShopService;
     private final ExecutorService scrapingExecutor;
 
     public ShopFinderServiceImp(WebSearchService webSearchService,
                                 ProductCategoryService productCategoryService,
                                 StoreChainService storeChainService,
+                                CompanyShopService companyShopService,
                                 @Qualifier("scrapingExecutor") ExecutorService scrapingExecutor) {
         this.webSearchService = webSearchService;
         this.productCategoryService = productCategoryService;
         this.storeChainService = storeChainService;
+        this.companyShopService = companyShopService;
         this.scrapingExecutor = scrapingExecutor;
     }
 
@@ -59,6 +63,8 @@ public class ShopFinderServiceImp implements ShopFinderService {
                 : CompletableFuture.supplyAsync(
                         () -> storeChainService.findShops(chainIds, latitude, longitude), scrapingExecutor);
 
+        List<CompanyShop> companyShops = companyShopService.findShops(products, latitude, longitude);
+
         // Group discoveries by shop identity (Places place_id / OSM id, across all products) --
         // NOT by name, since chains like Mega Image/Carrefour Express/Froo reuse the exact same
         // display name across dozens of distinct physical branches in the same city; keying by
@@ -82,6 +88,17 @@ public class ShopFinderServiceImp implements ShopFinderService {
             shopByKey.putIfAbsent(key, chainShop.shop());
         }
 
+        Map<String, Map<String, ProductAvailability>> availabilityByShopKey = new HashMap<>();
+        for (CompanyShop companyShop : companyShops) {
+            String key = companyShop.shop().identityKey();
+            shopByKey.merge(key, companyShop.shop(), DiscoveredShop::movedTo);
+            availabilityByShopKey.put(key, companyShop.products());
+            List<String> shopProducts = shopKeyToProducts.computeIfAbsent(key, k -> new ArrayList<>());
+            companyShop.products().keySet().stream()
+                    .filter(product -> !shopProducts.contains(product))
+                    .forEach(shopProducts::add);
+        }
+
         List<ShopResponseDto> shops = new ArrayList<>();
         for (Map.Entry<String, List<String>> entry : shopKeyToProducts.entrySet()) {
             DiscoveredShop shop = shopByKey.get(entry.getKey());
@@ -91,7 +108,8 @@ public class ShopFinderServiceImp implements ShopFinderService {
             }
             shops.add(new ShopResponseDto(shop.name(), shop.latitude(), shop.longitude(), entry.getValue(),
                     shop.source(), entry.getValue().isEmpty() ? CHAIN_MATCH : shop.matchConfidence(),
-                    shop.shopId(), chainIdByShopKey.get(entry.getKey())));
+                    shop.shopId(), chainIdByShopKey.get(entry.getKey()),
+                    availabilityByShopKey.getOrDefault(entry.getKey(), Map.of())));
         }
         logger.info("Returning {} shops out of {} candidates: {}",
                 shops.size(), shopKeyToProducts.size(), shops.stream().map(ShopResponseDto::storeName).toList());

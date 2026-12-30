@@ -37,6 +37,7 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
 
     private final OpenStreetMapOverpassClient overpassClient;
     private final ShopAreaCacheService shopAreaCacheService;
+    private final CompanyShopService companyShopService;
     private final boolean enabled;
     private final int radiusMeters;
     private final int maxResults;
@@ -45,11 +46,13 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
     public OpenStreetMapPhysicalStoreDiscoveryService(
             OpenStreetMapOverpassClient overpassClient,
             ShopAreaCacheService shopAreaCacheService,
+            CompanyShopService companyShopService,
             @Value("${openstreetmap.overpass.enabled:true}") boolean enabled,
             @Value("${openstreetmap.overpass.radius-meters:2000}") int radiusMeters,
             @Value("${openstreetmap.overpass.max-results:40}") int maxResults) {
         this.overpassClient = overpassClient;
         this.shopAreaCacheService = shopAreaCacheService;
+        this.companyShopService = companyShopService;
         this.enabled = enabled;
         this.radiusMeters = Math.max(100, radiusMeters);
         this.maxResults = Math.max(1, maxResults);
@@ -67,7 +70,11 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
         }
 
         Area area = new Area(MapCell.of(latitude, longitude), String.join(",", new TreeSet<>(osmTags)));
-        return findInArea(area).stream()
+        List<PhysicalStoreCandidate> stores = findInArea(area);
+        Map<String, DiscoveredShop> approvedPlaces = companyShopService.findApprovedPlaces(
+                stores.stream().map(PhysicalStoreCandidate::sourceId).toList());
+        return stores.stream()
+                .map(store -> store.atPlaceFrom(approvedPlaces))
                 .filter(store -> distanceMeters(
                         latitude, longitude, store.latitude(), store.longitude()) <= radiusMeters)
                 .sorted(Comparator.comparingDouble(store -> distanceMeters(

@@ -314,7 +314,7 @@ class StoreIntegrationTest {
 
     private void setLimit(int limit) {
         appSettingsService.updateSettings(admin.getId(),
-                new AppSettingsDto(null, null, null, null, null, null, null, limit));
+                new AppSettingsDto(null, null, null, null, null, null, null, limit, null, null));
     }
 
     private StoreDto add(CompanyDto company, String name, String shopId) {

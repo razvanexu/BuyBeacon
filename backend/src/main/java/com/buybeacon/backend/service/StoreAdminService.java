@@ -6,6 +6,7 @@ import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.StoreStatus;
+import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,10 +24,12 @@ public class StoreAdminService {
     private static final int MAX_REASON_LENGTH = 500;
 
     private final StoreRepository storeRepository;
+    private final ShoppingListItemRepository itemRepository;
     private final Clock clock;
 
-    public StoreAdminService(StoreRepository storeRepository, Clock clock) {
+    public StoreAdminService(StoreRepository storeRepository, ShoppingListItemRepository itemRepository, Clock clock) {
         this.storeRepository = storeRepository;
+        this.itemRepository = itemRepository;
         this.clock = clock;
     }
 
@@ -55,6 +58,7 @@ public class StoreAdminService {
         } else {
             store.reject(cleanReason, clock.instant());
             storeRepository.saveAndFlush(store);
+            itemRepository.clearTargetShops(List.of(store.getOwnId()));
         }
         logger.info("Admin {} set store {} to {}", adminId, storeId, status);
         return CompanyStoreDto.from(store);
@@ -76,6 +80,9 @@ public class StoreAdminService {
                 throw e;
             }
             throw new ApiException(ErrorCode.STORE_ALREADY_CLAIMED);
+        }
+        if (store.isPublic()) {
+            itemRepository.updateTargetStore(store);
         }
     }
 

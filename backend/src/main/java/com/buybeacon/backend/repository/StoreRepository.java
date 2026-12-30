@@ -1,14 +1,18 @@
 package com.buybeacon.backend.repository;
 
 import com.buybeacon.backend.entity.Store;
+import com.buybeacon.backend.model.PublicStore;
 import com.buybeacon.backend.model.StoreStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,7 +28,41 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     int countByCompanyId(long companyId);
 
+    @Query("SELECT s.locationVersion FROM Store s WHERE s.id = :id AND s.company.id = :companyId")
+    Optional<Integer> findLocationVersion(@Param("id") long id, @Param("companyId") long companyId);
+
+    boolean existsByApprovedShopIdAndCompanyEnabledTrue(String shopId);
+
+    boolean existsByIdAndStatusAndCompanyEnabledTrue(long id, StoreStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Store s WHERE s.shopId = :shopId OR s.id IN :ids ORDER BY s.id")
+    List<Store> findByShopIdOrIdsForUpdate(@Param("shopId") String shopId, @Param("ids") Collection<Long> ids);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Store s
+            SET s.productsLocationVersion = s.locationVersion, s.productsUploadedAt = :uploadedAt
+            WHERE s.id = :id""")
+    void saveProductUpload(@Param("id") long id, @Param("uploadedAt") Instant uploadedAt);
+
+    @Query("""
+            SELECT s FROM Store s
+            WHERE s.status = com.buybeacon.backend.model.StoreStatus.APPROVED AND s.company.enabled = true
+              AND s.productsLocationVersion = s.locationVersion AND s.latitude BETWEEN :south AND :north
+            ORDER BY s.id""")
+    List<Store> findStoresWithPublicProducts(@Param("south") double south, @Param("north") double north);
+
+    @Query("""
+            SELECT new com.buybeacon.backend.model.PublicStore(s.id, s.name, s.latitude, s.longitude, s.approvedShopId)
+            FROM Store s WHERE s.approvedShopId IN :shopIds AND s.company.enabled = true""")
+    List<PublicStore> findPublicStores(@Param("shopIds") Collection<String> shopIds);
+
     Optional<Store> findByCompanyIdAndShopId(long companyId, String shopId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Store s WHERE s.company.id = :companyId ORDER BY s.id")
+    List<Store> findByCompanyIdForUpdate(@Param("companyId") long companyId);
 
     Optional<Store> findByApprovedShopId(String shopId);
 

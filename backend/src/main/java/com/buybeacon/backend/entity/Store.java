@@ -23,6 +23,8 @@ import java.time.Instant;
 @Table(name = "stores")
 public class Store {
 
+    public static final String OWN_ID_PREFIX = "store:";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -57,6 +59,13 @@ public class Store {
     @Column(length = 500)
     private String rejectionReason;
 
+    @Column(nullable = false)
+    private int locationVersion;
+
+    private Integer productsLocationVersion;
+
+    private Instant productsUploadedAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -73,10 +82,17 @@ public class Store {
     public Store(Company company, StoreDetails details, Instant createdAt) {
         this.company = company;
         this.createdAt = createdAt;
-        submit(details, createdAt);
+        save(details, createdAt);
     }
 
     public void submit(StoreDetails details, Instant now) {
+        if (!details.isSamePlaceAs(getDetails())) {
+            locationVersion++;
+        }
+        save(details, now);
+    }
+
+    private void save(StoreDetails details, Instant now) {
         this.name = details.name();
         this.address = details.address();
         this.latitude = details.latitude();
@@ -104,6 +120,22 @@ public class Store {
         return new StoreDetails(name, address, latitude, longitude, shopId);
     }
 
+    public boolean isPublic() {
+        return status == StoreStatus.APPROVED && company.isEnabled();
+    }
+
+    public boolean isWaitingForReview() {
+        return status == StoreStatus.PENDING && company.isEnabled();
+    }
+
+    public TargetShop toTargetShop() {
+        return new TargetShop(shopId == null ? getOwnId() : shopId, name, latitude, longitude, id);
+    }
+
+    public String getOwnId() {
+        return OWN_ID_PREFIX + id;
+    }
+
     public Long getId() {
         return id;
     }
@@ -122,6 +154,18 @@ public class Store {
 
     public String getRejectionReason() {
         return rejectionReason;
+    }
+
+    public int getLocationVersion() {
+        return locationVersion;
+    }
+
+    public boolean hasProductsUploadedAfter(Instant time) {
+        return productsUploadedAt != null && productsUploadedAt.isAfter(time);
+    }
+
+    public boolean areProductsOutdated() {
+        return productsLocationVersion != null && productsLocationVersion != locationVersion;
     }
 
     public int getVersion() {
