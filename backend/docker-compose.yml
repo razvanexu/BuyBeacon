@@ -49,6 +49,13 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  portal:
+    container_name: buybeacon-portal
+    build: ../portal
+    ports:
+      - "127.0.0.1:8092:8080"
+    restart: unless-stopped
+
   # Self-hosted Overpass with only the Romania extract -- the public
   # overpass-api.de is routinely "at capacity" and asks automated users to
   # run their own instance. First start imports the extract (slow), then
