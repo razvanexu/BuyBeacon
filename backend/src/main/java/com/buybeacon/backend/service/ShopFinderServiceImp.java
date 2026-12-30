@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.ShopResponseDto;
+import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ProductAvailability;
 import com.buybeacon.backend.model.ShopTypes;
 import org.slf4j.Logger;
@@ -25,17 +26,20 @@ public class ShopFinderServiceImp implements ShopFinderService {
 
     private final WebSearchService webSearchService;
     private final ProductCategoryService productCategoryService;
+    private final TaxonomyService taxonomyService;
     private final StoreChainService storeChainService;
     private final CompanyShopService companyShopService;
     private final ExecutorService scrapingExecutor;
 
     public ShopFinderServiceImp(WebSearchService webSearchService,
                                 ProductCategoryService productCategoryService,
+                                TaxonomyService taxonomyService,
                                 StoreChainService storeChainService,
                                 CompanyShopService companyShopService,
                                 @Qualifier("scrapingExecutor") ExecutorService scrapingExecutor) {
         this.webSearchService = webSearchService;
         this.productCategoryService = productCategoryService;
+        this.taxonomyService = taxonomyService;
         this.storeChainService = storeChainService;
         this.companyShopService = companyShopService;
         this.scrapingExecutor = scrapingExecutor;
@@ -49,8 +53,12 @@ public class ShopFinderServiceImp implements ShopFinderService {
             return Collections.emptyList();
         }
 
+        Map<String, String> categories = productCategoryService.findTaxonomyIds(products);
+        Map<String, ShopTypes> typesByCategory = new HashMap<>();
         Map<String, ShopTypes> typesByProduct = new LinkedHashMap<>();
-        products.forEach(product -> typesByProduct.computeIfAbsent(product, productCategoryService::findShopTypes));
+        products.forEach(product -> typesByProduct.put(product, typesByCategory.computeIfAbsent(
+                categories.getOrDefault(product, PlacesCategory.STORE.getTaxonomyId()),
+                taxonomyService::resolveShopTypes)));
 
         Map<ShopTypes, CompletableFuture<List<DiscoveredShop>>> searches = new LinkedHashMap<>();
         for (ShopTypes shopTypes : typesByProduct.values()) {
@@ -63,7 +71,7 @@ public class ShopFinderServiceImp implements ShopFinderService {
                 : CompletableFuture.supplyAsync(
                         () -> storeChainService.findShops(chainIds, latitude, longitude), scrapingExecutor);
 
-        List<CompanyShop> companyShops = companyShopService.findShops(products, latitude, longitude);
+        List<CompanyShop> companyShops = companyShopService.findShops(products, categories, latitude, longitude);
 
         // Group discoveries by shop identity (Places place_id / OSM id, across all products) --
         // NOT by name, since chains like Mega Image/Carrefour Express/Froo reuse the exact same

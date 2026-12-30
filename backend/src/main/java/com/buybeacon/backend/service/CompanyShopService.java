@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -63,19 +64,27 @@ public class CompanyShopService {
         this.clock = clock;
     }
 
-    public List<CompanyShop> findShops(List<String> products, Double latitude, Double longitude) {
-        return findShops(products, List.of(), latitude, longitude);
+    public List<CompanyShop> findShops(
+            List<String> products, Map<String, String> categories, Double latitude, Double longitude) {
+        return findShops(products, names -> categories, List.of(), latitude, longitude);
     }
 
     public List<CompanyShop> findShops(
             List<String> products, List<String> chosenShopIds, Double latitude, Double longitude) {
+        return findShops(products, productCategoryService::findTaxonomyIds, chosenShopIds, latitude, longitude);
+    }
+
+    private List<CompanyShop> findShops(
+            List<String> products, Function<List<String>, Map<String, String>> findCategories,
+            List<String> chosenShopIds, Double latitude, Double longitude) {
         List<String> names = products.stream().filter(name -> name.length() <= ProductNames.MAX_LENGTH).toList();
         if (names.isEmpty()) {
             return List.of();
         }
-        Set<Long> chosenIds = findStoreIds(chosenShopIds);
-        Set<Long> storeIds = new HashSet<>(chosenIds);
-        if (latitude != null && longitude != null) {
+        ChosenShops chosen = ChosenShops.of(chosenShopIds);
+        Set<Long> storeIds = new HashSet<>(findStoreIds(chosen));
+        boolean hasPlace = latitude != null && longitude != null;
+        if (hasPlace) {
             storeIds.addAll(findNearbyStoreIds(latitude, longitude));
         }
         Map<PublicStore, List<StoreProduct>> productsByStore = productRepository.findPublicProducts(storeIds);
@@ -83,7 +92,7 @@ public class CompanyShopService {
             return List.of();
         }
 
-        Map<String, ProductMatcher.Product> wanted = findWanted(names);
+        Map<String, ProductMatcher.Product> wanted = findWanted(names, findCategories.apply(names));
         StockAge stockAge = new StockAge(clock.instant(),
                 Duration.ofHours(appSettingsService.number(NumberSetting.LOW_STOCK_HOURS)),
                 Duration.ofHours(appSettingsService.number(NumberSetting.HIGH_STOCK_HOURS)));
@@ -92,7 +101,7 @@ public class CompanyShopService {
         productsByStore.forEach((store, sold) -> {
             Map<String, ProductAvailability> available =
                     findAvailable(wanted, sold, stockAge.within(store.stockDays()));
-            if (chosenIds.contains(store.id()) || !available.isEmpty()
+            if (chosen.contains(store) || hasPlace && !available.isEmpty()
                     && isNearby(store.latitude(), store.longitude(), latitude, longitude)) {
                 shops.add(new CompanyShop(Store.OWN_ID_PREFIX + store.id(), toShop(store), available));
             }
@@ -105,8 +114,8 @@ public class CompanyShopService {
                 .collect(Collectors.toMap(PublicStore::shopId, this::toShop));
     }
 
-    private Map<String, ProductMatcher.Product> findWanted(List<String> names) {
-        Map<String, String> categories = new HashMap<>(productCategoryService.findTaxonomyIds(names));
+    private Map<String, ProductMatcher.Product> findWanted(List<String> names, Map<String, String> saved) {
+        Map<String, String> categories = new HashMap<>(saved);
         categories.values().removeIf(TaxonomyServiceImp.GENERIC_CATEGORY::equals);
         List<String> broad = names.stream()
                 .filter(name -> isBroad(categories.getOrDefault(name, "")))
@@ -129,12 +138,11 @@ public class CompanyShopService {
                 || category.startsWith(mainCategory + "-");
     }
 
-    private Set<Long> findStoreIds(List<String> shopIds) {
-        List<String> mapIds = shopIds.stream().filter(ShopIds::isValid).toList();
-        List<Long> ownIds = shopIds.stream().flatMap(shopId -> ShopIds.companyStoreId(shopId).stream()).toList();
-        return mapIds.isEmpty() && ownIds.isEmpty()
-                ? Set.of()
-                : Set.copyOf(storeRepository.findIdsWithPublicProducts(mapIds, ownIds, Limit.of(MAX_CHOSEN_STORES)));
+    private List<Long> findStoreIds(ChosenShops chosen) {
+        return chosen.mapIds().isEmpty() && chosen.ownIds().isEmpty()
+                ? List.of()
+                : storeRepository.findIdsWithPublicProducts(
+                        chosen.mapIds(), chosen.ownIds(), Limit.of(MAX_CHOSEN_STORES));
     }
 
     private List<Long> findNearbyStoreIds(double latitude, double longitude) {
@@ -173,6 +181,19 @@ public class CompanyShopService {
                 : shopId;
         return new DiscoveredShop(
                 store.name(), store.latitude(), store.longitude(), placeId, SOURCE, CATEGORY_MATCH);
+    }
+
+    private record ChosenShops(List<String> mapIds, List<Long> ownIds) {
+
+        static ChosenShops of(List<String> shopIds) {
+            return new ChosenShops(
+                    shopIds.stream().filter(ShopIds::isValid).toList(),
+                    shopIds.stream().flatMap(shopId -> ShopIds.companyStoreId(shopId).stream()).toList());
+        }
+
+        boolean contains(PublicStore store) {
+            return ownIds.contains(store.id()) || store.shopId() != null && mapIds.contains(store.shopId());
+        }
     }
 
     private record StockAge(Instant now, Duration lowStockAge, Duration highStockAge) {

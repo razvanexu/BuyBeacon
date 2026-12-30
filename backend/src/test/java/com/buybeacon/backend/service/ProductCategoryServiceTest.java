@@ -2,7 +2,6 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.model.PlacesCategory;
-import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,24 +53,6 @@ class ProductCategoryServiceTest {
 
         assertTrue(result.isPresent());
         assertEquals("hardware_store", result.get());
-    }
-
-    @Test
-    void findShopTypes_shouldUseTheStoredCategory() {
-        ShopTypes hardware = new ShopTypes(true, List.of("shop=hardware"), List.of("hardware_store"), List.of());
-        givenCategories(Map.of("ciocan", "ha-15"));
-        when(taxonomyService.resolveShopTypes("ha-15")).thenReturn(hardware);
-
-        assertEquals(hardware, productCategoryService.findShopTypes("ciocan"));
-    }
-
-    @Test
-    void findShopTypes_shouldUseTheGenericCategory_whenProductIsUnknown() {
-        ShopTypes generic = new ShopTypes(true, List.of("shop=general"), List.of("store"), List.of());
-        givenCategories(Map.of());
-        when(taxonomyService.resolveShopTypes("na")).thenReturn(generic);
-
-        assertEquals(generic, productCategoryService.findShopTypes("unobtainium"));
     }
 
     @Test
@@ -146,11 +127,16 @@ class ProductCategoryServiceTest {
     }
 
     @Test
-    void votesComeBeforeTheDictionary() {
-        givenCategories(Map.of("lapte", "fb-1"));
+    void theDictionaryIsReadOnlyForNamesWithoutAVote() {
         when(votes.findEffectiveCategories(any(), any())).thenReturn(Map.of("lapte", "fb-1-9"));
 
         assertEquals(Optional.of("fb-1-9"), productCategoryService.findTaxonomyId("Lapte"));
+        verifyNoInteractions(productCategoryStore);
+
+        givenCategories(Map.of("oua", "fb-2"));
+        assertEquals(Map.of("Lapte 1L", "fb-1-9", "Lapte", "fb-1-9", "Ouă", "fb-2"),
+                productCategoryService.findTaxonomyIds(List.of("Lapte 1L", "Lapte", "Ouă")));
+        verify(productCategoryStore, times(1)).findCategories(Set.of("lapte 1l", "oua"));
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.dto.ProductCategoryDisputeDto;
 import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
-import com.buybeacon.backend.model.ShopTypes;
 
 import java.util.Collection;
 import java.util.List;
@@ -28,8 +27,6 @@ public interface ProductCategoryService {
     Map<String, String> findTaxonomyIds(Collection<String> products);
 
     Optional<ExactCategory> findExactCategory(String product);
-
-    ShopTypes findShopTypes(String product);
 
     /**
      * Records a category submission for a product.

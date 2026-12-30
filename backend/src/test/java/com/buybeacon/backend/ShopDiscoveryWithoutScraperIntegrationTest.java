@@ -2,6 +2,7 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.service.ProductCategoryService;
+import com.buybeacon.backend.service.TaxonomyService;
 import org.junit.jupiter.api.BeforeEach;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.service.DiscoveredShop;
@@ -17,8 +18,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.everyItem;
@@ -59,10 +62,14 @@ class ShopDiscoveryWithoutScraperIntegrationTest {
     private GooglePlacesClient googlePlacesClient;
     @MockitoBean
     private ProductCategoryService productCategoryService;
+    @MockitoBean
+    private TaxonomyService taxonomyService;
 
     @BeforeEach
     void everyProductHasItsOwnShopTypes() {
-        when(productCategoryService.findShopTypes(anyString()))
+        when(productCategoryService.findTaxonomyIds(any())).thenAnswer(invocation -> invocation
+                .<Collection<String>>getArgument(0).stream().collect(Collectors.toMap(name -> name, name -> name)));
+        when(taxonomyService.resolveShopTypes(anyString()))
                 .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
 

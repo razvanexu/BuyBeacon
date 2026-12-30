@@ -2,6 +2,7 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.service.ProductCategoryService;
+import com.buybeacon.backend.service.TaxonomyService;
 import org.junit.jupiter.api.BeforeEach;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.entity.AppSetting;
@@ -29,8 +30,10 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.mockito.Mockito.when;
@@ -68,10 +71,14 @@ class ProductLimitIntegrationTest {
     private GooglePlacesClient googlePlacesClient;
     @MockitoBean
     private ProductCategoryService productCategoryService;
+    @MockitoBean
+    private TaxonomyService taxonomyService;
 
     @BeforeEach
     void everyProductHasItsOwnShopTypes() {
-        when(productCategoryService.findShopTypes(anyString()))
+        when(productCategoryService.findTaxonomyIds(any())).thenAnswer(invocation -> invocation
+                .<Collection<String>>getArgument(0).stream().collect(Collectors.toMap(name -> name, name -> name)));
+        when(taxonomyService.resolveShopTypes(anyString()))
                 .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
 
@@ -99,6 +106,7 @@ class ProductLimitIntegrationTest {
         String token = tokenFor(role);
 
         search(token, products(50)).andExpect(status().isOk());
+        verify(productCategoryService, times(1)).findTaxonomyIds(any());
         search(token, products(51)).andExpect(status().isForbidden());
     }
 

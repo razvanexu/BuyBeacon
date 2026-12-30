@@ -17,11 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.buybeacon.backend.model.ProductAvailability.IN_STOCK;
 import static com.buybeacon.backend.model.ProductAvailability.SOLD_HERE;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -33,6 +36,9 @@ class ShopFinderServiceTest {
 
     @Mock
     private ProductCategoryService productCategoryService;
+
+    @Mock
+    private TaxonomyService taxonomyService;
 
     @Mock
     private StoreChainService storeChainService;
@@ -48,9 +54,11 @@ class ShopFinderServiceTest {
         // Single-threaded executor keeps test execution deterministic while still exercising
         // the same CompletableFuture-based code path used in production.
         executorService = Executors.newSingleThreadExecutor();
-        shopFinderService = new ShopFinderServiceImp(
-                webSearchService, productCategoryService, storeChainService, companyShopService, executorService);
-        lenient().when(productCategoryService.findShopTypes(anyString()))
+        shopFinderService = new ShopFinderServiceImp(webSearchService, productCategoryService, taxonomyService,
+                storeChainService, companyShopService, executorService);
+        lenient().when(productCategoryService.findTaxonomyIds(anyList()))
+                .thenAnswer(invocation -> categories(invocation.getArgument(0)));
+        lenient().when(taxonomyService.resolveShopTypes(anyString()))
                 .thenAnswer(invocation -> types(invocation.getArgument(0)));
     }
 
@@ -158,7 +166,7 @@ class ShopFinderServiceTest {
 
     @Test
     void findShops_shouldSearchOnceForProductsWithTheSameShopTypes() {
-        when(productCategoryService.findShopTypes("bread")).thenReturn(types("milk"));
+        when(taxonomyService.resolveShopTypes("bread")).thenReturn(types("milk"));
         when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Lidl Discount", 44.45, 26.05, "place3")));
         when(webSearchService.findShopLocations(types("nails"), 44.456, 26.073)).thenReturn(List.of(
@@ -171,6 +179,23 @@ class ShopFinderServiceTest {
         verify(webSearchService, times(1)).findShopLocations(types("milk"), 44.456, 26.073);
         verify(webSearchService, times(1)).findShopLocations(types("nails"), 44.456, 26.073);
         verifyNoMoreInteractions(webSearchService);
+    }
+
+    @Test
+    void theCategoriesAreReadOnceForTheMapAndTheStock() {
+        List<String> products = List.of("milk", "yogurt", "nails", "gizmo");
+        Map<String, String> categories = Map.of("milk", "food", "yogurt", "food", "nails", "tools");
+        when(productCategoryService.findTaxonomyIds(products)).thenReturn(categories);
+
+        shopFinderService.findShops(products, List.of(), 44.456, 26.073);
+
+        verify(productCategoryService, times(1)).findTaxonomyIds(products);
+        verifyNoMoreInteractions(productCategoryService);
+        for (String category : List.of("food", "tools", "na")) {
+            verify(taxonomyService, times(1)).resolveShopTypes(category);
+            verify(webSearchService, times(1)).findShopLocations(types(category), 44.456, 26.073);
+        }
+        verify(companyShopService).findShops(products, categories, 44.456, 26.073);
     }
 
     @Test
@@ -210,7 +235,7 @@ class ShopFinderServiceTest {
         when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Colț", 44.45, 26.05, "osm:node:1"),
                 new DiscoveredShop("Penny", 44.46, 26.06, "osm:way:2")));
-        when(companyShopService.findShops(List.of("milk", "nails"), 44.456, 26.073)).thenReturn(List.of(
+        when(companyShopService.findShops(List.of("milk", "nails"), categories(List.of("milk", "nails")), 44.456, 26.073)).thenReturn(List.of(
                 companyShop("osm:node:1", "Firma", 44.4501, 26.0501, Map.of("nails", SOLD_HERE))));
 
         List<ShopResponseDto> result =
@@ -228,7 +253,7 @@ class ShopFinderServiceTest {
 
     @Test
     void companyStoreMissingFromTheSearchGetsItsOwnPin() {
-        when(companyShopService.findShops(List.of("milk"), 44.456, 26.073)).thenReturn(List.of(
+        when(companyShopService.findShops(List.of("milk"), categories(List.of("milk")), 44.456, 26.073)).thenReturn(List.of(
                 companyShop("store:7", "Băcănie", 44.45, 26.05, Map.of("milk", IN_STOCK)),
                 companyShop("store:8", "Băcănie", 44.46, 26.06, Map.of("milk", SOLD_HERE))));
 
@@ -246,7 +271,7 @@ class ShopFinderServiceTest {
     void stockStaysOnTheStoreThatUploadedIt(String neighbourId, String companyShopId) {
         when(webSearchService.findShopLocations(types("milk"), 44.456, 26.073)).thenReturn(List.of(
                 new DiscoveredShop("Mega Image", 44.45, 26.05, neighbourId)));
-        when(companyShopService.findShops(List.of("milk"), 44.456, 26.073)).thenReturn(List.of(
+        when(companyShopService.findShops(List.of("milk"), categories(List.of("milk")), 44.456, 26.073)).thenReturn(List.of(
                 companyShop(companyShopId, "Mega Image", 44.4501, 26.05, Map.of("milk", IN_STOCK))));
 
         List<ShopResponseDto> result = shopFinderService.findShops(List.of("milk"), List.of(), 44.456, 26.073);
@@ -267,6 +292,10 @@ class ShopFinderServiceTest {
                                            Map<String, ProductAvailability> products) {
         return new CompanyShop("store:7", new DiscoveredShop(
                 name, latitude, longitude, shopId.replaceFirst("^place:", ""), "company", "CATEGORY_MATCH"), products);
+    }
+
+    private static Map<String, String> categories(List<String> products) {
+        return products.stream().distinct().collect(Collectors.toMap(Function.identity(), Function.identity()));
     }
 
     private static ShopTypes types(String name) {

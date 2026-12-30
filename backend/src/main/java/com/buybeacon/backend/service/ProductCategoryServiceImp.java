@@ -5,7 +5,6 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.ExactCategory;
 import com.buybeacon.backend.model.PlacesCategory;
-import com.buybeacon.backend.model.ShopTypes;
 import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -56,8 +55,14 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
         if (names.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> saved = new HashMap<>(productCategoryStore.findCategories(names));
-        saved.putAll(votes.findEffectiveCategories(names, currentAccount().orElse(null)));
+        Map<String, String> saved = new HashMap<>(
+                votes.findEffectiveCategories(names, currentAccount().orElse(null)));
+        Set<String> undecided = namesByProduct.values().stream()
+                .flatMap(candidates -> candidates.stream().takeWhile(name -> !saved.containsKey(name)))
+                .collect(Collectors.toSet());
+        if (!undecided.isEmpty()) {
+            saved.putAll(productCategoryStore.findCategories(undecided));
+        }
 
         Map<String, String> categories = new HashMap<>();
         namesByProduct.forEach((product, candidates) -> candidates.stream()
@@ -81,12 +86,6 @@ public class ProductCategoryServiceImp implements ProductCategoryService {
     @Override
     public Optional<ExactCategory> findExactCategory(String product) {
         return findTaxonomyId(product).flatMap(taxonomyService::findExactCategory);
-    }
-
-    @Override
-    public ShopTypes findShopTypes(String product) {
-        return taxonomyService.resolveShopTypes(
-                findTaxonomyId(product).orElse(PlacesCategory.STORE.getTaxonomyId()));
     }
 
     @Override

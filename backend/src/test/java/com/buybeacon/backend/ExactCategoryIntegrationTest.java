@@ -233,7 +233,8 @@ class ExactCategoryIntegrationTest {
                 .andExpect(jsonPath("$.categoryId").value("fb-2-6-8"))
                 .andExpect(jsonPath("$.categoryName").value("Iaurt"))
                 .andExpect(jsonPath("$.shopGroup").value("fb-2-6"));
-        assertThat(productCategoryService.findShopTypes("iaurt").osmTags()).contains("shop=dairy");
+        assertThat(productCategoryService.findTaxonomyId("iaurt")).contains("fb-2-6-8");
+        assertThat(taxonomyService.resolveShopTypes("fb-2-6-8").osmTags()).contains("shop=dairy");
     }
 
     @Test

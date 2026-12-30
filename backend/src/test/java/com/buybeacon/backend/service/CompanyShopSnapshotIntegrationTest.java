@@ -30,6 +30,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +48,8 @@ import static org.mockito.Mockito.mock;
 class CompanyShopSnapshotIntegrationTest {
 
     private static final double OLD_LATITUDE = 44.45;
+    private static final String OLD_SHOP_ID = "osm:node:123";
+    private static final String NEW_SHOP_ID = "osm:node:999";
 
     @Autowired
     private CompanyAdminService companyAdminService;
@@ -125,6 +128,27 @@ class CompanyShopSnapshotIntegrationTest {
     }
 
     @Test
+    void aChosenMapShopNeverShowsTheProductsOfAnotherMapShop() {
+        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, OLD_SHOP_ID, null)));
+        upload(store, "nume;stoc\nLapte vechi;9");
+        assertThat(shopIds(storeRepository, OLD_SHOP_ID)).containsExactly(OLD_SHOP_ID);
+
+        StoreRepository movesAfterTheFirstQuery = mock(StoreRepository.class, delegatesTo(storeRepository));
+        doAnswer(call -> {
+            var found = storeRepository.findIdsWithPublicProducts(
+                    call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            StoreDto seen = storeService.getStores(session).getFirst();
+            String newShopId = OLD_SHOP_ID.equals(seen.shopId()) ? NEW_SHOP_ID : OLD_SHOP_ID;
+            upload(approve(storeService.updateStore(
+                    session, store.id(), request(44.6, newShopId, seen.version()))), "nume;stoc\nLapte nou;9");
+            return found;
+        }).when(movesAfterTheFirstQuery).findIdsWithPublicProducts(any(), any(), any());
+
+        assertThat(shopIds(movesAfterTheFirstQuery, OLD_SHOP_ID)).isEmpty();
+        assertThat(shopIds(movesAfterTheFirstQuery, "store:" + store.id())).containsExactly(OLD_SHOP_ID);
+    }
+
+    @Test
     void aMoveDuringTheUploadIsSeenEvenWithASessionOpenForTheWholeRequest() {
         StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, null)));
         CategorySearchService movesTheStore = mock(CategorySearchService.class, delegatesTo(categorySearchService));
@@ -153,11 +177,20 @@ class CompanyShopSnapshotIntegrationTest {
     }
 
     private List<Double> latitudes(StoreRepository stores) {
-        CompanyShopService service = new CompanyShopService(stores, productRepository, productCategoryService,
-                categorySearchService, productMatcher, appSettingsService, clock);
-        return service.findShops(List.of("lapte"), OLD_LATITUDE, 26.07).stream()
+        return service(stores).findShops(List.of("lapte"), Map.of(), OLD_LATITUDE, 26.07).stream()
                 .map(found -> found.shop().latitude())
                 .toList();
+    }
+
+    private List<String> shopIds(StoreRepository stores, String chosenShopId) {
+        return service(stores).findShops(List.of("lapte"), List.of(chosenShopId), null, null).stream()
+                .map(found -> found.shop().shopId())
+                .toList();
+    }
+
+    private CompanyShopService service(StoreRepository stores) {
+        return new CompanyShopService(stores, productRepository, productCategoryService,
+                categorySearchService, productMatcher, appSettingsService, clock);
     }
 
     private void upload(StoreDto store, String file) {
@@ -170,6 +203,10 @@ class CompanyShopSnapshotIntegrationTest {
     }
 
     private SaveStoreRequestDto request(double latitude, Integer version) {
-        return new SaveStoreRequestDto("Colț", "Str. Mare 1", latitude, 26.07, null, version);
+        return request(latitude, null, version);
+    }
+
+    private SaveStoreRequestDto request(double latitude, String shopId, Integer version) {
+        return new SaveStoreRequestDto("Colț", "Str. Mare 1", latitude, 26.07, shopId, version);
     }
 }
