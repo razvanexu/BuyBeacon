@@ -10,9 +10,11 @@ This is the `frontend/` half of the BuyBeacon monorepo. See the root
 [`README.md`](../README.md) for the full project overview, backend included.
 This file covers frontend setup and structure only.
 
-Each shop from the backend carries a `source` (`google_places` or
-`openstreetmap`) and a `matchConfidence` (currently always `CATEGORY_MATCH`),
-parsed into `ShopLocation`. The map pin snippet shows the evidence level. An
+Each shop from the backend carries a `source` (`google_places`,
+`openstreetmap` or `company`) and the stock uploaded by its company
+(`availability`), parsed into `ShopLocation`. The product list and the map pins
+show the stock first; without it, a pin only says what the shop may have. The
+stock of the shops chosen by the user is read from `/api/shops/stock`. An
 "© OpenStreetMap contributors" attribution appears on the map whenever an OSM
 shop is shown. Map markers are keyed by name + coordinates, so separate
 branches of the same chain each get their own pin.

@@ -56,6 +56,11 @@ class _FakeShoppingState_2 extends _i1.SmartFake implements _i4.ShoppingState {
     : super(parent, parentInvocation);
 }
 
+class _FakeDuration_3 extends _i1.SmartFake implements Duration {
+  _FakeDuration_3(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
 /// A class which mocks [ProductProvider].
 ///
 /// See the documentation for Mockito's code generation for more information.
@@ -287,6 +292,14 @@ class MockShoppingOrchestrator extends _i1.Mock
             ),
           )
           as _i4.ShoppingState);
+
+  @override
+  Duration get editDelay =>
+      (super.noSuchMethod(
+            Invocation.getter(#editDelay),
+            returnValue: _FakeDuration_3(this, Invocation.getter(#editDelay)),
+          )
+          as Duration);
 
   @override
   _i8.Future<List<({double distance, _i14.ShopLocation shop})>> findShopsFor(

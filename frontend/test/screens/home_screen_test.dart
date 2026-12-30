@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
+import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/session.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
@@ -64,6 +66,7 @@ void main() {
 
     when(mockShoppingOrchestrator.currentState).thenReturn(ShoppingState());
     when(mockLocationService.needsPowerManagerPrompt).thenReturn(false);
+    when(mockLocationService.userLocation).thenReturn(null);
   });
 
   tearDown(() {
@@ -179,6 +182,50 @@ void main() {
     // ASSERT
     verify(mockProductProvider.addProductWithCategory(productName, 'ha')).called(1);
     verifyNever(mockProductProvider.addProduct(any));
+  });
+
+  testWidgets('the stock is shown under the product, with the distance', (tester) async {
+    const corner = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.6, longitude: 26.07);
+    when(mockLocationService.userLocation).thenReturn(
+      const AppLocation(latitude: 44.45, longitude: 26.07, accuracy: 5, isMoving: false),
+    );
+    when(mockProductProvider.products).thenReturn(
+      UnmodifiableListView([
+        Product(id: 1, name: 'lapte'),
+        Product(id: 2, name: 'unt', targetShop: corner),
+        Product(id: 3, name: 'cafea'),
+      ]),
+    );
+    when(mockShoppingOrchestrator.currentState).thenReturn(
+      ShoppingState(
+        productCategories: const {'lapte': food, 'unt': food, 'cafea': food},
+        shopLocations: [
+          ShopLocation(
+            name: 'Prima',
+            latitude: 44.4518,
+            longitude: 26.07,
+            products: ['lapte', 'cafea'],
+            availability: const {'lapte': StockState.inStock},
+          ),
+          ShopLocation(
+            shopId: 'store:7',
+            name: 'Colț',
+            latitude: 44.6,
+            longitude: 26.07,
+            products: ['unt'],
+            targetProducts: ['unt'],
+            availability: const {'unt': StockState.oldStock},
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(createHomeScreen());
+
+    Text? subtitleOf(String product) =>
+        tester.widget<ListTile>(find.widgetWithText(ListTile, product)).subtitle as Text?;
+    expect(subtitleOf('lapte')?.data, 'În stoc la Prima · 200 m');
+    expect(subtitleOf('unt')?.data, 'Stoc vechi');
+    expect(subtitleOf('cafea'), isNull);
   });
 
   testWidgets('a product without a category asks for one, the others do not', (tester) async {

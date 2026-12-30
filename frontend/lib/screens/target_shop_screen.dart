@@ -315,7 +315,9 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
   String _sources() {
     final sources = [
       if (_shops.any((nearby) => nearby.shop.isOpenStreetMap)) '© OpenStreetMap contributors',
-      if (_shops.any((nearby) => !nearby.shop.isOpenStreetMap)) 'Google Maps',
+      if (_shops.any((nearby) => !nearby.shop.isOpenStreetMap && !nearby.shop.isCompany))
+        'Google Maps',
+      if (_shops.any((nearby) => nearby.shop.isCompany)) 'firme',
     ];
     return 'Date magazine: ${sources.join(', ')}';
   }

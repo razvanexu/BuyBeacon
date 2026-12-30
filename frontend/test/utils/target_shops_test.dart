@@ -1,5 +1,7 @@
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
 import 'package:buy_beacon/utils/target_shops.dart';
@@ -47,6 +49,61 @@ void main() {
     final result = withTargetShops(const [], [Product(name: 'lapte', targetShop: penny)]);
 
     expect(result.single.isOpenStreetMap, isFalse);
+  });
+
+  test('a chosen company store that is not on the map has the company as source', () {
+    const corner = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.5, longitude: 26.2);
+
+    final result = withTargetShops(const [], [Product(name: 'lapte', targetShop: corner)]);
+
+    expect(result.single.isCompany, isTrue);
+  });
+
+  test('a company store chosen before it was linked to the map has one pin', () {
+    const corner = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.5, longitude: 26.2);
+    final onMap = ShopLocation(
+      shopId: 'osm:node:1',
+      companyStoreId: 'store:7',
+      name: 'Colț',
+      latitude: 44.5,
+      longitude: 26.2,
+      products: ['cafea'],
+      source: 'openstreetmap',
+    );
+
+    final result = withTargetShops(
+      [onMap],
+      [Product(name: 'cafea'), Product(name: 'lapte', targetShop: corner)],
+    );
+
+    expect(result.single.shopId, 'store:7');
+    expect(result.single.products, ['cafea', 'lapte']);
+    expect(result.single.targetProducts, ['lapte']);
+  });
+
+  test('products put at the same store under its old and new id stay together', () {
+    const byStore = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.5, longitude: 26.2);
+    final onMap = ShopLocation(
+      shopId: 'osm:node:1',
+      companyStoreId: 'store:7',
+      name: 'Colț',
+      latitude: 44.5,
+      longitude: 26.2,
+      products: ['cafea'],
+    );
+    final milk = Product(name: 'lapte', targetShop: mega);
+    final butter = Product(name: 'unt', targetShop: byStore);
+
+    for (final products in [
+      [milk, butter],
+      [butter, milk],
+    ]) {
+      final result = withTargetShops([onMap], [Product(name: 'cafea'), ...products]);
+
+      expect(result.single.targetProducts, unorderedEquals(['lapte', 'unt']));
+      expect(result.single.hasId('osm:node:1'), isTrue);
+      expect(result.single.hasId('store:7'), isTrue);
+    }
   });
 
   test('a found shop that is also the chosen one is not doubled', () {
@@ -142,6 +199,183 @@ void main() {
       expect(result.single.products, ['cheddar', 'lapte']);
       expect(result.single.chainProducts, ['cheddar']);
       expect(result.single.targetProducts, ['lapte']);
+    });
+  });
+
+  group('the stock of the chosen shops', () {
+    ShopLocation answer(String? id, Map<String, StockState> stock, {String? storeId}) =>
+        ShopLocation(
+          shopId: id,
+          companyStoreId: storeId,
+          name: 'Colț',
+          latitude: 44.5,
+          longitude: 26.2,
+          products: stock.keys.toList(),
+          availability: stock,
+        );
+
+    Map<String, StockState> stockOf(List<Product> products, StockAnswer stock) =>
+        withChosenStock(
+          withTargetShops(const [], products),
+          products,
+          stock,
+        ).single.availability;
+
+    test('says what is in stock and what the shop does not sell', () {
+      final stock = StockAnswer(
+        products: {'lapte', 'unt'},
+        shops: [
+          answer('osm:node:1', {'lapte': StockState.inStock}),
+        ],
+      );
+
+      expect(
+        stockOf([
+          Product(name: 'lapte', targetShop: mega),
+          Product(name: 'unt', targetShop: mega),
+          Product(name: 'paine', targetShop: mega),
+        ], stock),
+        {'lapte': StockState.inStock, 'unt': StockState.notSold},
+      );
+    });
+
+    test('is unknown for a shop missing from the answer', () {
+      final stock = StockAnswer(
+        products: {'lapte'},
+        shops: [
+          answer('osm:node:2', {'lapte': StockState.inStock}),
+        ],
+      );
+
+      expect(stockOf([Product(name: 'lapte', targetShop: mega)], stock), isEmpty);
+    });
+
+    test('is found by the id of the company store', () {
+      const corner = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.5, longitude: 26.2);
+      final stock = StockAnswer(
+        products: {'lapte'},
+        shops: [
+          answer('osm:node:1', {'lapte': StockState.oldStock}, storeId: 'store:7'),
+        ],
+      );
+
+      expect(stockOf([Product(name: 'lapte', targetShop: corner)], stock), {
+        'lapte': StockState.oldStock,
+      });
+    });
+
+    test('replaces the old one and leaves the other products alone', () {
+      final before = ShopLocation(
+        shopId: 'osm:node:1',
+        name: 'Colț',
+        latitude: 44.5,
+        longitude: 26.2,
+        products: ['cafea'],
+        availability: const {'cafea': StockState.soldHere, 'lapte': StockState.inStock},
+      );
+      final products = [Product(name: 'cafea'), Product(name: 'lapte', targetShop: mega)];
+      final shops = withTargetShops([before], products);
+
+      expect(withChosenStock(shops, products, const StockAnswer()).single.availability, {
+        'cafea': StockState.soldHere,
+      });
+    });
+
+    test('never comes from the new place of a store that left the chosen one', () {
+      const byStore = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.5, longitude: 26.2);
+      final before = ShopLocation(
+        shopId: 'osm:node:1',
+        companyStoreId: 'store:7',
+        name: 'Colț',
+        latitude: 44.5,
+        longitude: 26.2,
+        products: ['cafea'],
+      );
+      final moved = StockAnswer(
+        products: {'lapte', 'unt'},
+        shops: [
+          answer('osm:node:2', {
+            'lapte': StockState.inStock,
+            'unt': StockState.inStock,
+          }, storeId: 'store:7'),
+        ],
+      );
+      final products = [
+        Product(name: 'cafea'),
+        Product(name: 'lapte', targetShop: mega),
+        Product(name: 'unt', targetShop: byStore),
+      ];
+
+      final shops = withChosenStock(withTargetShops([before], products), products, moved);
+
+      expect(shops.single.availability, {'unt': StockState.inStock});
+    });
+
+    final cheddar = Product(
+      name: 'cheddar',
+      targetChain: const StoreChain(id: 'lidl', name: 'Lidl'),
+    );
+
+    test('of a chain does not follow a store that left the map point', () {
+      const byStore = TargetShop(shopId: 'store:7', name: 'Lidl', latitude: 44.5, longitude: 26.2);
+      final before = ShopLocation(
+        shopId: 'osm:node:5',
+        companyStoreId: 'store:7',
+        name: 'Lidl',
+        latitude: 44.5,
+        longitude: 26.2,
+        products: [],
+        chainId: 'lidl',
+      );
+      final products = [cheddar, Product(name: 'unt', targetShop: byStore)];
+      Map<String, StockState> stockFrom(String mapId) => withChosenStock(
+        withTargetShops([before], products),
+        products,
+        StockAnswer(
+          products: {'cheddar', 'unt'},
+          shops: [
+            answer(mapId, {
+              'cheddar': StockState.inStock,
+              'unt': StockState.inStock,
+            }, storeId: 'store:7'),
+          ],
+        ),
+      ).single.availability;
+
+      expect(stockFrom('osm:node:9'), {'unt': StockState.inStock});
+      expect(stockFrom('osm:node:5'), {
+        'unt': StockState.inStock,
+        'cheddar': StockState.inStock,
+      });
+    });
+
+    test('of a chain is read at each of its shops', () {
+      final found = [
+        for (final id in ['a', 'b', 'c'])
+          ShopLocation(
+            shopId: id,
+            name: 'Lidl $id',
+            latitude: 44.5,
+            longitude: 26.2,
+            products: [],
+            chainId: 'lidl',
+          ),
+      ];
+      final stock = StockAnswer(
+        products: {'cheddar', 'lapte'},
+        shops: [
+          answer('a', {'cheddar': StockState.inStock}),
+          answer('b', {'lapte': StockState.inStock}),
+        ],
+      );
+
+      final shops = withChosenStock(withTargetShops(found, [cheddar]), [cheddar], stock);
+
+      expect(shops.map((shop) => shop.availability['cheddar']), [
+        StockState.inStock,
+        StockState.notSold,
+        null,
+      ]);
     });
   });
 

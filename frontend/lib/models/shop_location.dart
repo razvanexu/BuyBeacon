@@ -1,5 +1,9 @@
+import 'package:buy_beacon/models/stock_state.dart';
+
 class ShopLocation {
   final String? shopId;
+  final String? companyStoreId;
+  final Set<String> _otherIds;
   final String name;
   final double latitude;
   final double longitude;
@@ -9,9 +13,11 @@ class ShopLocation {
   final String? chainId;
   final String source;
   final String matchConfidence;
+  final Map<String, StockState> availability;
 
   ShopLocation({
     this.shopId,
+    this.companyStoreId,
     required this.name,
     required this.latitude,
     required this.longitude,
@@ -21,27 +27,37 @@ class ShopLocation {
     this.chainId,
     this.source = 'unknown',
     this.matchConfidence = 'CATEGORY_MATCH',
-  });
+    this.availability = const {},
+    Set<String> otherIds = const {},
+  }) : _otherIds = otherIds;
 
   bool get isOpenStreetMap => source == 'openstreetmap';
 
-  bool get isChosen => targetProducts.isNotEmpty || chainProducts.isNotEmpty;
+  bool get isCompany => source == 'company';
 
-  String get evidenceLabel => matchConfidence == 'CHAIN_MATCH'
-      ? 'Magazin din lanțul ales'
-      : 'Magazin potrivit după categorie';
+  bool get isChosen => targetProducts.isNotEmpty || chainProducts.isNotEmpty;
 
   bool isChosenFor(String product) =>
       targetProducts.contains(product) || chainProducts.contains(product);
+
+  bool get hasKnownStock => products.any(availability.containsKey);
+
+  Set<String> get _ids => {?shopId, ?companyStoreId, ..._otherIds};
+
+  String? get mapId => _ids.where((id) => !id.startsWith('store:')).firstOrNull ?? shopId;
+
+  bool hasId(String id) => _ids.contains(id);
 
   ShopLocation copyWith({
     String? shopId,
     List<String>? products,
     List<String>? targetProducts,
     List<String>? chainProducts,
+    Map<String, StockState>? availability,
   }) {
     return ShopLocation(
       shopId: shopId ?? this.shopId,
+      companyStoreId: companyStoreId,
       name: name,
       latitude: latitude,
       longitude: longitude,
@@ -51,12 +67,16 @@ class ShopLocation {
       chainId: chainId,
       source: source,
       matchConfidence: matchConfidence,
+      availability: availability ?? this.availability,
+      otherIds: _ids,
     );
   }
 
   factory ShopLocation.fromMap(Map<String, dynamic> map) {
+    final availability = map['availability'] as Map<String, dynamic>? ?? const {};
     return ShopLocation(
       shopId: map['shopId'] as String?,
+      companyStoreId: map['companyStoreId'] as String?,
       name: map['storeName'] as String,
       latitude: (map['latitude'] as num).toDouble(),
       longitude: (map['longitude'] as num).toDouble(),
@@ -64,6 +84,10 @@ class ShopLocation {
       chainId: map['chainId'] as String?,
       source: map['source'] as String? ?? 'unknown',
       matchConfidence: map['matchConfidence'] as String? ?? 'CATEGORY_MATCH',
+      availability: {
+        for (final MapEntry(key: product, value: code) in availability.entries)
+          product: ?StockState.fromCode(code),
+      },
     );
   }
 }

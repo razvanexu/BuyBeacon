@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/api_exception.dart';
@@ -93,6 +94,42 @@ void main() {
     );
 
     expect(searches, [3]);
+  });
+
+  test('a guest asks for the stock of the first products and knows which ones', () async {
+    when(
+      api.findStock(
+        any,
+        latitude: anyNamed('latitude'),
+        longitude: anyNamed('longitude'),
+        guestId: anyNamed('guestId'),
+      ),
+    ).thenAnswer((call) async {
+      final asked = call.positionalArguments.single as List<Product>;
+      return StockAnswer(products: asked.map((product) => product.name).toSet());
+    });
+
+    final stock = await repository.findStock(products, latitude: 44.45, longitude: 26.07);
+
+    expect(stock.products, {'p1', 'p2', 'p3'});
+    expect((await repository.findStock([])).products, isEmpty);
+    verify(
+      api.findStock(
+        any,
+        latitude: 44.45,
+        longitude: 26.07,
+        guestId: argThat(hasLength(32), named: 'guestId'),
+      ),
+    ).called(1);
+  });
+
+  test('an account asks for the stock of all the products', () async {
+    when(session.token).thenReturn('jwt');
+    when(api.findStock(any, token: 'jwt')).thenAnswer((_) async => const StockAnswer());
+
+    await repository.findStock(products);
+
+    verify(api.findStock(products, token: 'jwt')).called(1);
   });
 
   test('an account searches for all the products', () async {

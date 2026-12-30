@@ -6,6 +6,8 @@ import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
@@ -59,6 +61,13 @@ void main() {
       ),
     ).thenAnswer((_) async => []);
     log('TEST_DEBUG: setUp - findShopsForProducts STUBBED');
+    when(
+      mockProductRepository.findStock(
+        any,
+        latitude: anyNamed('latitude'),
+        longitude: anyNamed('longitude'),
+      ),
+    ).thenAnswer((_) async => const StockAnswer());
     when(mockProductRepository.resolveCategories(any)).thenAnswer((_) async => {});
     when(mockGeofenceService.addGeofences(any)).thenAnswer((_) async {});
     log('TEST_DEBUG: setUp - addGeofences STUBBED');
@@ -564,6 +573,290 @@ void main() {
       verifyNoSearch();
       final followed = verify(mockGeofenceService.addGeofences(captureAny)).captured.single;
       expect((followed as List<ShopLocation>).single.targetProducts, ['lapte']);
+    });
+
+    StockAnswer milkAt(String shopId, StockState state) => StockAnswer(
+      products: {'lapte'},
+      shops: [
+        ShopLocation(
+          shopId: shopId,
+          name: 'Mega Image',
+          latitude: 44.5,
+          longitude: 26.2,
+          products: ['lapte'],
+          availability: {'lapte': state},
+        ),
+      ],
+    );
+
+    void answerStock(Future<StockAnswer> Function() answer) {
+      when(
+        mockProductRepository.findStock(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    test('show their stock, without a search', () async {
+      answerStock(() async => milkAt('osm:node:1', StockState.inStock));
+
+      final state = await load([milk]);
+
+      expect(state.shopLocations.single.availability, {'lapte': StockState.inStock});
+      verifyNoSearch();
+      verify(mockGeofenceService.addGeofences(any)).called(1);
+      final updated = verify(mockGeofenceService.updateShops(captureAny)).captured.single;
+      expect(updated, state.shopLocations);
+    });
+
+    test('the found shops do not wait for the stock of a chain without shops nearby', () async {
+      final answer = Completer<StockAnswer>();
+      answerStock(() => answer.future);
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          shop('near', 44.461, ['cafea']),
+        ],
+      );
+      final shown = orchestrator.onStateChanged.firstWhere((s) => s.shopLocations.isNotEmpty);
+
+      final loaded = load([coffee, Product(id: 3, name: 'cheddar', targetChain: lidl)]);
+
+      expect((await shown).shopLocations.single.name, 'near');
+      answer.complete(const StockAnswer(products: {'cheddar'}));
+      await loaded;
+    });
+
+    for (final others in [<Product>[], [coffee]]) {
+      test('are shown before their stock is known (others: ${others.length})', () async {
+        final answer = Completer<StockAnswer>();
+        answerStock(() => answer.future);
+        final shown = orchestrator.onStateChanged.firstWhere((s) => s.shopLocations.isNotEmpty);
+
+        final loaded = load([milk, ...others]);
+
+        expect((await shown).shopLocations.single.name, 'Mega Image');
+        expect((await shown).shopLocations.single.availability, isEmpty);
+        answer.complete(milkAt('osm:node:1', StockState.soldHere));
+        expect((await loaded).shopLocations.single.availability, {'lapte': StockState.soldHere});
+      });
+    }
+
+    test('show their stock even if the search fails', () async {
+      when(
+        mockProductRepository.findShopsForProducts(
+          any,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).thenAnswer((_) async => throw Exception('offline'));
+      answerStock(() async => milkAt('osm:node:1', StockState.inStock));
+      final errors = <bool>[];
+      orchestrator.onStateChanged.listen((s) => errors.add(s.hasConnectionError));
+
+      final state = await load([milk, coffee]);
+
+      expect(state.hasConnectionError, isTrue);
+      expect(state.shopLocations.single.availability, {'lapte': StockState.inStock});
+      await pumpEventQueue();
+      expect(errors, [false, false, true]);
+    });
+
+    test('show their stock without a location', () async {
+      when(mockLocationService.getCurrentLocation()).thenAnswer((_) async => null);
+      answerStock(() async => milkAt('osm:node:1', StockState.inStock));
+
+      final state = await load([milk, coffee]);
+
+      expect(state.shopLocations.single.availability, {'lapte': StockState.inStock});
+      verify(mockProductRepository.findStock([milk])).called(1);
+      verifyNoSearch();
+    });
+
+    test('days without internet never lead to more than one request per hour', () {
+      fakeAsync((async) {
+        var requests = 0;
+        answerStock(() async {
+          requests++;
+          throw Exception('offline');
+        });
+        customMockProductProvider.productsInternal = [milk];
+        customMockProductProvider.triggerOnProductsChanged();
+        async.elapse(const Duration(hours: 2));
+        requests = 0;
+
+        async.elapse(const Duration(days: 5));
+
+        expect(requests, inInclusiveRange(119, 120));
+      });
+    });
+
+    test('ask for the stock again after longer and longer pauses, until it is read', () {
+      fakeAsync((async) {
+        var requests = 0;
+        var isOffline = true;
+        answerStock(() async {
+          requests++;
+          if (isOffline) throw Exception('offline');
+          return milkAt('osm:node:1', StockState.inStock);
+        });
+        customMockProductProvider.productsInternal = [milk];
+        customMockProductProvider.triggerOnProductsChanged();
+        async.flushMicrotasks();
+        expect(orchestrator.currentState.hasConnectionError, isTrue);
+        expect(requests, 1);
+
+        async.elapse(const Duration(seconds: 60));
+        expect(requests, 2);
+        async.elapse(const Duration(seconds: 119));
+        expect(requests, 2);
+        isOffline = false;
+        async.elapse(const Duration(seconds: 1));
+        expect(requests, 3);
+        expect(orchestrator.currentState.hasConnectionError, isFalse);
+        expect(orchestrator.currentState.shopLocations.single.availability, {
+          'lapte': StockState.inStock,
+        });
+
+        async.elapse(const Duration(hours: 3));
+        expect(requests, 3);
+      });
+    });
+
+    test('only their products are asked, next to the search for the others', () async {
+      final cheddar = Product(id: 3, name: 'cheddar', targetChain: lidl);
+
+      await load([milk, coffee, cheddar]);
+
+      final asked = verify(
+        mockProductRepository.findStock(captureAny, latitude: 44.46, longitude: 26.07),
+      ).captured.single;
+      expect(asked, [milk, cheddar]);
+    });
+
+    test('keep the last known stock when it cannot be read again', () async {
+      answerStock(() async => milkAt('osm:node:1', StockState.inStock));
+      await load([milk, coffee]);
+      answerStock(() async => throw Exception('offline'));
+
+      final state = await load([milk, coffee]);
+
+      expect(state.hasConnectionError, isFalse);
+      expect(state.shopLocations.single.availability, {'lapte': StockState.inStock});
+    });
+
+    test('a failed stock request is repeated alone, without another search', () {
+      fakeAsync((async) {
+        var requests = 0;
+        answerStock(() async {
+          requests++;
+          if (requests < 3) throw Exception('down');
+          return milkAt('osm:node:1', StockState.inStock);
+        });
+        customMockProductProvider.productsInternal = [milk, coffee];
+        customMockProductProvider.triggerOnProductsChanged();
+        async.flushMicrotasks();
+        final states = <ShoppingState>[];
+        orchestrator.onStateChanged.listen(states.add);
+
+        async.elapse(const Duration(hours: 1));
+
+        expect(requests, 3);
+        verify(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).called(1);
+        expect(states.any((s) => s.hasConnectionError || s.isLoading), isFalse);
+        expect(states.last.shopLocations.single.availability, {'lapte': StockState.inStock});
+      });
+    });
+
+    test('the stock is asked again soon after a long outage of the search', () {
+      fakeAsync((async) {
+        var isOffline = true;
+        var requests = 0;
+        when(
+          mockProductRepository.findShopsForProducts(
+            any,
+            latitude: anyNamed('latitude'),
+            longitude: anyNamed('longitude'),
+          ),
+        ).thenAnswer((_) async => isOffline ? throw Exception('offline') : []);
+        answerStock(() async {
+          requests++;
+          throw Exception('offline');
+        });
+        customMockProductProvider.productsInternal = [milk, coffee];
+        customMockProductProvider.triggerOnProductsChanged();
+        async.elapse(const Duration(hours: 10));
+        isOffline = false;
+        requests = 0;
+
+        async.elapse(const Duration(hours: 2));
+
+        expect(orchestrator.currentState.hasConnectionError, isFalse);
+        expect(requests, greaterThan(5));
+      });
+    });
+
+    test('a list changed during the repeated stock request ignores its answer', () {
+      fakeAsync((async) {
+        final late = Completer<StockAnswer>();
+        final answers = [
+          () async => throw Exception('down'),
+          () => late.future,
+          () async => milkAt('osm:node:1', StockState.soldHere),
+        ];
+        answerStock(() => answers.removeAt(0)());
+        customMockProductProvider.productsInternal = [milk];
+        customMockProductProvider.triggerOnProductsChanged();
+        async.elapse(const Duration(seconds: 61));
+        expect(answers, hasLength(1));
+
+        customMockProductProvider.triggerOnProductsChanged();
+        async.flushMicrotasks();
+        late.complete(milkAt('osm:node:1', StockState.inStock));
+        async.flushMicrotasks();
+
+        expect(orchestrator.currentState.shopLocations.single.availability, {
+          'lapte': StockState.soldHere,
+        });
+      });
+    });
+
+    test('forget the stock of the shop chosen before', () async {
+      const penny = TargetShop(shopId: 'osm:way:2', name: 'Penny', latitude: 1, longitude: 1);
+      answerStock(() async => milkAt('osm:node:1', StockState.inStock));
+      await load([milk]);
+      answerStock(() async => throw Exception('offline'));
+
+      final state = await load([Product(id: 1, name: 'lapte', targetShop: penny)]);
+
+      expect(state.shopLocations.single.name, 'Penny');
+      expect(state.shopLocations.single.availability, isEmpty);
+    });
+
+    test('a list without chosen shops asks for no stock', () async {
+      await load([coffee]);
+
+      final asked = verify(
+        mockProductRepository.findStock(
+          captureAny,
+          latitude: anyNamed('latitude'),
+          longitude: anyNamed('longitude'),
+        ),
+      ).captured.single;
+      expect(asked, isEmpty);
     });
 
     test('only the other products are searched', () async {

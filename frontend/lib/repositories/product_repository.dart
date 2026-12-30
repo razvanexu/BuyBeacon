@@ -4,6 +4,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
@@ -14,6 +15,9 @@ import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
+
+typedef _SearchRequest<T> =
+    Future<T> Function(List<Product> products, {String? token, String? guestId});
 
 class ProductRepository {
   final DatabaseService _databaseService;
@@ -218,39 +222,68 @@ class ProductRepository {
     List<Product> products, {
     double? latitude,
     double? longitude,
-  }) async {
-    if (products.isEmpty) return [];
-
-    final token = _sessionService?.token;
-    if (token == null) return _findShopsAsGuest(products, latitude, longitude);
-    try {
-      return await _apiService.findShops(
-        products,
+  }) {
+    return _search(
+      products,
+      nothing: const [],
+      request: (searched, {token, guestId}) => _apiService.findShops(
+        searched,
         latitude: latitude,
         longitude: longitude,
         token: token,
-      );
+        guestId: guestId,
+      ),
+    );
+  }
+
+  Future<StockAnswer> findStock(
+    List<Product> products, {
+    double? latitude,
+    double? longitude,
+  }) {
+    return _search(
+      products,
+      nothing: const StockAnswer(),
+      request: (searched, {token, guestId}) => _apiService.findStock(
+        searched,
+        latitude: latitude,
+        longitude: longitude,
+        token: token,
+        guestId: guestId,
+      ),
+    );
+  }
+
+  Future<T> _search<T>(
+    List<Product> products, {
+    required T nothing,
+    required _SearchRequest<T> request,
+  }) async {
+    if (products.isEmpty) return nothing;
+
+    final token = _sessionService?.token;
+    if (token == null) return _searchAsGuest(products, nothing: nothing, request: request);
+    try {
+      return await request(products, token: token);
     } on ApiException catch (e) {
       if (e.statusCode != 401) rethrow;
       await _sessionService?.expire(token);
-      return _findShopsAsGuest(products, latitude, longitude);
+      return _searchAsGuest(products, nothing: nothing, request: request);
     }
   }
 
-  Future<List<ShopLocation>> _findShopsAsGuest(
-    List<Product> allProducts,
-    double? latitude,
-    double? longitude,
-  ) async {
+  Future<T> _searchAsGuest<T>(
+    List<Product> allProducts, {
+    required T nothing,
+    required _SearchRequest<T> request,
+  }) async {
     final products = allProducts.where((product) => product.targetChain == null).toList();
-    if (products.isEmpty) return [];
+    if (products.isEmpty) return nothing;
     final guest = _guestService;
     final guestId = await guest?.id;
-    Future<List<ShopLocation>> search() {
-      return _apiService.findShops(
+    Future<T> search() {
+      return request(
         guest == null ? products : products.take(guest.maxProducts).toList(),
-        latitude: latitude,
-        longitude: longitude,
         guestId: guestId,
       );
     }

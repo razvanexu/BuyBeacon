@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../utils/closest_shops.dart';
 import '../utils/location_utils.dart';
+import '../utils/stock_texts.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -73,7 +74,12 @@ class _MapScreenState extends State<MapScreen> {
             distance: calculateDistance(userLatLng, LatLng(shop.latitude, shop.longitude)),
           ),
         )
-        .where((entry) => entry.distance <= _visibleRadiusMeters || entry.shop.isChosen)
+        .where(
+          (entry) =>
+              entry.distance <= _visibleRadiusMeters ||
+              entry.shop.isChosen ||
+              entry.shop.hasKnownStock,
+        )
         .toList();
 
     if (shopsWithDistance.isEmpty) {
@@ -89,16 +95,11 @@ class _MapScreenState extends State<MapScreen> {
     for (final entry in shopsWithDistance) {
       final shop = entry.shop;
       final distance = entry.distance;
-      final distanceSnippet = 'La ${(distance / 1000).toStringAsFixed(2).replaceAll('.', ',')} km';
 
-      String productsDisplayString = shop.products.join(', ');
-      if (productsDisplayString.length > 200) {
-        productsDisplayString = '${productsDisplayString.substring(0, 200)}...';
+      String stockSnippet = stockAtShop(shop, shop.products);
+      if (stockSnippet.length > 200) {
+        stockSnippet = '${stockSnippet.substring(0, 200)}...';
       }
-      final String productSnippet = shop.products.isNotEmpty
-          ? productsDisplayString
-          : 'Niciun produs';
-      final evidenceSnippet = shop.evidenceLabel;
 
       final double hue =
           highlighted[shop]?.markerHue ??
@@ -111,8 +112,8 @@ class _MapScreenState extends State<MapScreen> {
           markerId: MarkerId(shop.shopId ?? '${shop.name}_${shop.latitude}_${shop.longitude}'),
           position: LatLng(shop.latitude, shop.longitude),
           infoWindow: InfoWindow(
-            title: shop.name,
-            snippet: '$distanceSnippet - $productSnippet - $evidenceSnippet',
+            title: shop.targetProducts.isEmpty ? shop.name : '${shop.name} · ales de tine',
+            snippet: '$stockSnippet · ${shortDistance(distance)}',
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(hue),
         ),

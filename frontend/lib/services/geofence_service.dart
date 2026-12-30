@@ -149,6 +149,13 @@ class GeofenceService extends ChangeNotifier {
     return shop.shopId == null ? zone : '${zone}_${shop.shopId}';
   }
 
+  void updateShops(List<ShopLocation> shops) {
+    for (final shop in shops) {
+      final identifier = _identifier(shop);
+      if (_geofenceData.containsKey(identifier)) _geofenceData[identifier] = shop;
+    }
+  }
+
   Future<void> addGeofences(List<ShopLocation> newLocations) async {
     log(
       '[GeofenceService] addGeofences called with ${newLocations.length} locations.',

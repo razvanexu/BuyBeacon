@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -17,6 +18,7 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/utils/stock_texts.dart';
 import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
 import 'package:buy_beacon/widgets/add_product_dialog.dart';
@@ -25,6 +27,7 @@ import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -290,6 +293,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             stream: orchestrator.onStateChanged,
             initialData: orchestrator.currentState,
             builder: (context, snapshot) {
+              final shops = snapshot.data?.shopLocations ?? const <ShopLocation>[];
+              final location = _locationService?.userLocation;
+              final position = location == null
+                  ? null
+                  : LatLng(location.latitude, location.longitude);
               final groups = groupByStore(provider.products);
               final isSelecting = provider.products.any(
                 (product) => _selectedIds.contains(product.id),
@@ -304,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         product,
                         isSelecting: isSelecting,
                         categoryId: snapshot.data?.productCategories[product.name]?.id,
+                        stock: stockInList(product, shops, position),
                         needsCategory:
                             store.isAnywhere &&
                             (snapshot.data?.needsCategory(product.name) ?? false),
@@ -340,6 +349,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required bool isSelecting,
     required bool needsCategory,
     required String? categoryId,
+    required String? stock,
   }) {
     final isSelected = _selectedIds.contains(product.id);
     return ListTile(
@@ -353,7 +363,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               'Alege categoria ca să căutăm magazine',
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             )
-          : null,
+          : stock == null
+          ? null
+          : Text(stock),
       onTap: isSelecting
           ? () => _toggleSelection(product)
           : needsCategory

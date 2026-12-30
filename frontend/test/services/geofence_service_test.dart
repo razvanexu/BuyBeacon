@@ -1,6 +1,7 @@
 import 'package:buy_beacon/models/app_geofence_event.dart';
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/geofence_state_store.dart';
 import 'package:buy_beacon/services/location_service.dart';
@@ -300,6 +301,33 @@ void main() {
 
         expect(events.single.action, GeofenceAction.enter);
         expect(geofenceService.nearbyShops.single.name, 'Shop 1');
+      });
+
+      test('gets its new stock without another position or a new event', () async {
+        moveTo(1.0);
+        moveTo(1.00001);
+        moveTo(1.00001);
+        await add();
+        var updates = 0;
+        geofenceService.onShopsUpdated.listen((_) => updates++);
+        clearInteractions(mockLocationService);
+        ShopLocation withStock(String name, double latitude) => ShopLocation(
+          name: name,
+          latitude: latitude,
+          longitude: 1.0,
+          products: ['lapte'],
+          availability: const {'lapte': StockState.inStock},
+        );
+
+        geofenceService.updateShops([withStock('Shop 1', 1.0), withStock('Unknown', 3.0)]);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(geofenceService.geofenceData.values.single.availability, {
+          'lapte': StockState.inStock,
+        });
+        expect(events, hasLength(1));
+        expect(updates, 0);
+        verifyNever(mockLocationService.getCurrentLocation());
       });
 
       test('waits for another position when only the last one is near it', () async {

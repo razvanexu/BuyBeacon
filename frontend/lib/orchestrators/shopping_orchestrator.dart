@@ -5,6 +5,7 @@ import 'dart:math' hide log;
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
@@ -35,6 +36,8 @@ class ShoppingOrchestrator {
   bool _stopped = false;
   int _fetchNumber = 0;
   Future<void>? _geofenceUpdates;
+  StockAnswer _chosenStock = const StockAnswer();
+  bool _searchFailed = false;
   final Duration editDelay;
   Timer? _editTimer;
   Timer? _retryTimer;
@@ -170,7 +173,12 @@ class ShoppingOrchestrator {
   }
 
   Future<void> _followShops(List<ShopLocation> foundShops) async {
-    final shops = withTargetShops(foundShops, _productProvider.products);
+    final products = _productProvider.products;
+    final shops = withChosenStock(
+      withTargetShops(foundShops, products),
+      products,
+      _chosenStock,
+    );
     final fetchNumber = _fetchNumber;
     // Tracelet applies a diff against mutable state. Finish one diff before
     // starting another and skip queued results superseded while waiting.
@@ -187,10 +195,56 @@ class ShoppingOrchestrator {
     }
   }
 
+  List<Product> _chosenProducts() {
+    return _productProvider.products
+        .where((product) => product.targetShop != null || product.targetChain != null)
+        .toList();
+  }
+
+  Future<StockAnswer?> _readChosenStock(AppLocation? location) async {
+    try {
+      return await _productRepository.findStock(
+        _chosenProducts(),
+        latitude: location?.latitude,
+        longitude: location?.longitude,
+      );
+    } catch (e, s) {
+      log(
+        'Could not read the stock of the chosen shops.',
+        name: 'ShoppingOrchestrator',
+        error: e,
+        stackTrace: s,
+      );
+      return null;
+    }
+  }
+
+  Future<void> _showChosenStock(int fetchNumber, Future<StockAnswer?> reading) async {
+    final stock = await reading;
+    if (fetchNumber != _fetchNumber) return;
+    if (!_searchFailed) {
+      _state = _state.copyWith(
+        hasConnectionError: stock == null && _searchedProducts().isEmpty,
+      );
+      stock == null ? _scheduleRetry(_readChosenStockAgain) : _cancelRetryTimer();
+    }
+    if (stock == null) return;
+    _chosenStock = stock;
+    final shops = withChosenStock(_state.shopLocations, _productProvider.products, stock);
+    _geofenceService.updateShops(shops);
+    _state = _state.copyWith(shopLocations: shops);
+  }
+
+  Future<void> _readChosenStockAgain() async {
+    final fetchNumber = _fetchNumber;
+    await _showChosenStock(fetchNumber, _readChosenStock(_locationService.userLocation));
+    if (fetchNumber == _fetchNumber) _emitState();
+  }
+
   Future<void> _refreshCachedShops() async {
     final products = _productProvider.products;
     if (_state.shopLocations.isEmpty &&
-        !products.any((product) => product.targetShop != null || product.targetChain != null) &&
+        _chosenProducts().isEmpty &&
         _geofenceUpdates == null) {
       return;
     }
@@ -225,6 +279,8 @@ class ShoppingOrchestrator {
     // _emitState(isLoading: true);
     _state = _state.copyWith(isLoading: true, hasConnectionError: false);
     _controller.add(_state);
+    _searchFailed = false;
+    Future<StockAnswer?>? chosenStock;
     try {
       final productCategories = await _productRepository.resolveCategories(
         _productProvider.products.map((product) => product.name).toList(),
@@ -237,6 +293,7 @@ class ShoppingOrchestrator {
 
       if (products.isEmpty) {
         log('[ShoppingOrchestrator] No products to search for.', name: 'ShoppingOrchestrator');
+        chosenStock = _readChosenStock(_locationService.userLocation);
         await _followShops([]);
         return;
       }
@@ -247,6 +304,7 @@ class ShoppingOrchestrator {
 
       final currentLocation = await _recentLocation();
       if (fetchNumber != _fetchNumber) return;
+      chosenStock = _readChosenStock(currentLocation);
 
       if (currentLocation == null) {
         DebugFileLogger().log(
@@ -279,7 +337,7 @@ class ShoppingOrchestrator {
 
       if (fetchNumber != _fetchNumber) return;
       _state = _state.copyWith(hasConnectionError: false);
-      _cancelRetryTimer();
+      _retryAttempt = 0;
     } catch (e, s) {
       if (fetchNumber != _fetchNumber) return;
       log('[ShoppingOrchestrator] EXECUTION: Entered CATCH block in _fetchProductsAndShops!');
@@ -289,13 +347,20 @@ class ShoppingOrchestrator {
         error: e,
         stackTrace: s,
       );
+      _searchFailed = true;
       _state = _state.copyWith(hasConnectionError: true);
       log(
         '[ShoppingOrchestrator] State updated in CATCH block: hasConnectionError = ${_state.hasConnectionError}, isLoading = ${_state.isLoading}',
       );
-      _scheduleRetry();
+      _scheduleRetry(_fetchProductsAndShops);
       await _refreshCachedShops();
     } finally {
+      if (chosenStock != null && fetchNumber == _fetchNumber) {
+        if (_chosenProducts().isNotEmpty) {
+          _controller.add(_state.copyWith(hasConnectionError: false));
+        }
+        await _showChosenStock(fetchNumber, chosenStock);
+      }
       log(
         '[ShoppingOrchestrator] State BEFORE emit in FINALLY: hasConnectionError = ${_state.hasConnectionError}',
       );
@@ -303,12 +368,12 @@ class ShoppingOrchestrator {
     }
   }
 
-  void _scheduleRetry() {
-    _cancelRetryTimer();
+  void _scheduleRetry(Future<void> Function() retry) {
+    _retryTimer?.cancel();
     _retryAttempt++;
 
-    final delayInSeconds = _initialRetryDelay.inSeconds * pow(2, _retryAttempt);
-    final cappedDelay = Duration(seconds: min(delayInSeconds.toInt(), _maxRetryDelay.inSeconds));
+    final delayInSeconds = _initialRetryDelay.inSeconds * pow(2, min(_retryAttempt, 7)).toInt();
+    final cappedDelay = Duration(seconds: min(delayInSeconds, _maxRetryDelay.inSeconds));
 
     log(
       'Scheduling retry attempt #$_retryAttempt in ${cappedDelay.inMinutes} minutes.',
@@ -317,7 +382,7 @@ class ShoppingOrchestrator {
 
     _retryTimer = Timer(cappedDelay, () {
       log('Executing retry attempt #$_retryAttempt.', name: 'ShoppingOrchestrator');
-      _fetchProductsAndShops();
+      retry();
     });
   }
 

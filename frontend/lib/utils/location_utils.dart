@@ -20,6 +20,13 @@ double calculateDistance(LatLng p1, LatLng p2) {
   return earthRadius * c;
 }
 
+String shortDistance(double meters) {
+  final rounded = (meters / 10).round() * 10;
+  return rounded < 1000
+      ? '$rounded m'
+      : '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+}
+
 double _degreesToRadians(double degrees) {
   return degrees * pi / 180;
 }

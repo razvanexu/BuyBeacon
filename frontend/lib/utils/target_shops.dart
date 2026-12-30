@@ -1,5 +1,6 @@
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 
 List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Product> products) {
   final targeted = products.where((product) => product.targetShop != null).toList();
@@ -30,7 +31,7 @@ List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Produ
 
   for (final product in targeted) {
     final target = product.targetShop!;
-    var index = shops.indexWhere((shop) => shop.shopId == target.shopId);
+    var index = shops.indexWhere((shop) => shop.hasId(target.shopId));
     if (index < 0) {
       index = shops.indexWhere(
         (shop) =>
@@ -55,10 +56,39 @@ List<ShopLocation> withTargetShops(List<ShopLocation> foundShops, Iterable<Produ
           longitude: target.longitude,
           products: [product.name],
           targetProducts: [product.name],
-          source: target.shopId.startsWith('osm:') ? 'openstreetmap' : 'google_places',
+          source: _sourceOf(target.shopId),
         ),
       );
     }
   }
   return shops;
+}
+
+String _sourceOf(String shopId) {
+  if (shopId.startsWith('osm:')) return 'openstreetmap';
+  return shopId.startsWith('store:') ? 'company' : 'google_places';
+}
+
+List<ShopLocation> withChosenStock(
+  List<ShopLocation> shops,
+  Iterable<Product> products,
+  StockAnswer stock,
+) {
+  final targetIds = {for (final product in products) product.name: product.targetShop?.shopId};
+  return [
+    for (final shop in shops)
+      if (shop.isChosen)
+        shop.copyWith(
+          availability: {
+            for (final MapEntry(key: product, value: state) in shop.availability.entries)
+              if (!shop.isChosenFor(product)) product: state,
+            for (final product in shop.targetProducts)
+              product: ?stock.stateAt(targetIds[product], product),
+            for (final product in shop.chainProducts)
+              product: ?stock.stateAt(shop.mapId, product),
+          },
+        )
+      else
+        shop,
+  ];
 }
