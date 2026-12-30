@@ -158,6 +158,42 @@ void main() {
     verifyNever(mockProductRepository.getProductCategory(any));
   });
 
+  test('products that differ only by a number are different', () async {
+    when(
+      mockProductRepository.getAllProducts(),
+    ).thenAnswer((_) async => [Product(id: 1, name: 'iPhone 15'), Product(id: 2, name: 'Lapte 1L')]);
+    await productProvider.loadInitialData();
+
+    await productProvider.addProduct('iPhone 16');
+    await productProvider.addProduct('lapte 1,5%');
+
+    final added = verify(mockProductRepository.addProduct(captureAny)).captured.cast<Product>();
+    expect(added.map((product) => product.name), ['iPhone 16', 'lapte 1,5%']);
+    for (final duplicate in ['IPHONE 15', 'lapte 1 l']) {
+      await expectLater(
+        productProvider.addProduct(duplicate),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', ApiException.productAlreadyInList),
+        ),
+      );
+    }
+  });
+
+  test('the category belongs to the name saved in the list', () async {
+    when(mockProductRepository.getAllProducts()).thenAnswer((_) async => []);
+    await productProvider.loadInitialData();
+    when(
+      mockProductRepository.getProductCategory('Cacao 80%'),
+    ).thenAnswer((_) async => const ProductCategory.missing());
+
+    await productProvider.lookupCategory(' Cacao (80 %)!');
+    await productProvider.addProductWithCategory(' Cacao (80 %)!', 'fb');
+
+    verify(mockProductRepository.saveProductCategory('Cacao 80%', 'fb')).called(1);
+    final added = verify(mockProductRepository.addProduct(captureAny)).captured.single as Product;
+    expect(added.name, 'Cacao 80%');
+  });
+
   group('Category lookup and categorized add', () {
     test('lookupCategory returns the category from the repository', () async {
       // ARRANGE

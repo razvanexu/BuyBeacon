@@ -23,18 +23,27 @@ class Product {
     return {'id': id, 'name': name};
   }
 
+  static final RegExp _spaceBeforePercent = RegExp(r'(?<=\d)\s+(?=%)');
+  static final RegExp _spaces = RegExp(r'\s+');
+  static final RegExp _spaceAfterNumber = RegExp(r'(?<=\p{N})\s+(?=\p{L})', unicode: true);
+  static final RegExp _wordEdges = RegExp(
+    r'^(?:(?!-\p{N})[^\p{L}\p{N}])+|(?:(?!(?<=\p{N})\+)[^\p{L}\p{N}%])+$',
+    unicode: true,
+  );
+  static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
+
   static String normalizeName(String input) {
-    String normalized = removeDiacritics(input);
-    final RegExp trimEdges = RegExp(r'^[^\p{L}]+|[^\p{L}]+$', unicode: true);
+    final name = removeDiacritics(input)
+        .replaceAll(_spaceBeforePercent, '')
+        .split(_spaces)
+        .map((word) => word.replaceAll(_wordEdges, ''))
+        .where((word) => word.isNotEmpty)
+        .join(' ');
+    return name.contains(_letter) ? name : '';
+  }
 
-    final cleaned = normalized
-        .trim() // elimină spațiile de la început și sfârșit
-        .split(RegExp(r'\s+')) // împarte după unul sau mai multe spații
-        .map((word) => word.replaceAll(trimEdges, '')) // curăță fiecare cuvânt
-        .where((word) => word.isNotEmpty) // elimină segmentele goale
-        .join(' '); // reconstruiește fraza
-
-    return cleaned;
+  static String nameKey(String name) {
+    return normalizeName(name).toLowerCase().replaceAll(_spaceAfterNumber, '');
   }
 
   @override

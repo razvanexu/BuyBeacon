@@ -55,8 +55,8 @@ class ProductRepository {
   }) async {
     if (_sessionService?.listOwner == null) {
       final products = await _databaseService.getProducts();
-      final name = _nameKey(product.name);
-      if (products.any((saved) => _nameKey(saved.name) == name)) {
+      final name = Product.nameKey(product.name);
+      if (products.any((saved) => Product.nameKey(saved.name) == name)) {
         throw ApiException('Duplicate product', code: ApiException.productAlreadyInList);
       }
       await _requireGuestSpace();
@@ -158,10 +158,18 @@ class ProductRepository {
   Future<List<ApiException>> moveGuestListToAccount() async {
     final refusals = <ApiException>[];
     await _withAccount((token, owner) async {
-      for (final product in await _databaseService.getProducts()) {
+      final guestProducts = await _databaseService.getProducts();
+      if (guestProducts.isEmpty) return;
+      final accountNames = {
+        for (final product in await _accountListApiService.getProducts(token))
+          Product.nameKey(product.name): product.name,
+      };
+      for (final product in guestProducts) {
         if (!_isOwner(owner)) return;
+        final key = Product.nameKey(product.name);
+        final name = accountNames[key] ?? product.name;
         try {
-          await _accountListApiService.addProduct(token, product.name);
+          await _accountListApiService.addProduct(token, name);
         } on ApiException catch (e) {
           final status = e.statusCode ?? 500;
           if (status == 401 || status == 429 || status >= 500) rethrow;
@@ -170,6 +178,7 @@ class ProductRepository {
             continue;
           }
         }
+        accountNames[key] = name;
         await _databaseService.deleteProduct(product.id!);
       }
     });
@@ -282,7 +291,7 @@ class ProductRepository {
       _categoryCacheVersion++;
     }
     final version = _categoryCacheVersion;
-    final key = _nameKey(product);
+    final key = Product.nameKey(product);
     final cached = _categoryCache[key];
     if (cached != null && DateTime.now().difference(cached.$2) < _categoryCacheLifetime) {
       return cached.$1;
@@ -317,10 +326,8 @@ class ProductRepository {
       rethrow;
     }
     _categoryCacheVersion++;
-    _categoryCache.remove(_nameKey(product));
+    _categoryCache.remove(Product.nameKey(product));
   }
-
-  String _nameKey(String product) => Product.normalizeName(product).toLowerCase();
 
   Future<List<CategoryOption>> searchCategories(String query) {
     return _apiService.searchCategories(query);

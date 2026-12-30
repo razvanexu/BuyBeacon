@@ -42,6 +42,7 @@ class FakeServerList extends AccountListApiService {
   int? offlineAfter;
   bool rejectsToken = false;
   Completer<void>? downloadGate;
+  void Function()? afterNextDownload;
 
   void _check() {
     if (offline || offlineAfter == 0) throw const SocketException('offline');
@@ -58,6 +59,8 @@ class FakeServerList extends AccountListApiService {
     _check();
     final result = [...items];
     await downloadGate?.future;
+    afterNextDownload?.call();
+    afterNextDownload = null;
     return result;
   }
 
@@ -246,7 +249,7 @@ void main() {
     });
 
     test('a move interrupted by the network is finished later', () async {
-      server.offlineAfter = 1;
+      server.offlineAfter = 2;
       await register();
       expect(onServer(), ['paine']);
       expect(onPhone(), ['lapte']);
@@ -480,6 +483,53 @@ void main() {
       expect(provider.movableGuestProducts, 0);
     });
 
+    test('does not add a product again when only the space before the unit differs', () async {
+      await provider.addProduct('Ulei 1L');
+      server.items.clear();
+      server.put('ulei 1 l');
+      await login();
+      expect(provider.movableGuestProducts, 2);
+
+      await provider.moveGuestProducts();
+
+      expect(shown(), ['ulei 1 l', 'paine', 'lapte']);
+      expect(onPhone(), isEmpty);
+    });
+
+    test('a product deleted on another phone during the move is not lost', () async {
+      server.items.clear();
+      server.put('Pâine');
+      await login();
+      server.afterNextDownload = server.items.clear;
+
+      await provider.moveGuestProducts();
+
+      expect(shown(), ['Pâine', 'lapte']);
+      expect(onPhone(), isEmpty);
+    });
+
+    test('a product stays on the phone until the server confirms it', () async {
+      await login();
+      server.offlineAfter = 1;
+
+      await expectLater(provider.moveGuestProducts(), throwsA(isA<SocketException>()));
+
+      expect(onPhone(), ['paine', 'lapte']);
+    });
+
+    test('a product that did not fit stays on the phone next to the ones already saved', () async {
+      await provider.addProduct('Ulei 1L');
+      server.items.clear();
+      server.put('ulei 1 l');
+      server.limit = 1;
+      await login();
+
+      final refusals = await provider.moveGuestProducts();
+
+      expect(refusals, hasLength(2));
+      expect(onPhone(), ['paine', 'lapte']);
+    });
+
     test('reports the products that did not fit', () async {
       server.limit = 1;
       await login();
@@ -493,7 +543,7 @@ void main() {
     test('an interrupted move shows what was moved and keeps the rest', () async {
       server.items.clear();
       await login();
-      server.offlineAfter = 1;
+      server.offlineAfter = 2;
 
       await expectLater(provider.moveGuestProducts(), throwsA(isA<SocketException>()));
       server.offlineAfter = null;
