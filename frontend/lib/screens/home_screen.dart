@@ -12,6 +12,7 @@ import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
+import 'package:buy_beacon/screens/settings_screen.dart';
 import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
@@ -27,6 +28,7 @@ import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
+import 'package:buy_beacon/widgets/shop_preference_prompt.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -159,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       key: _scaffoldMessengerKey,
       child: Scaffold(
         appBar: AppBar(
+          titleSpacing: isSelecting ? null : 8,
           leading: isSelecting
               ? IconButton(
                   icon: const Icon(Icons.close),
@@ -187,6 +190,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                   ),
                   const AccountButton(),
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined),
+                    tooltip: 'Setări',
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                      );
+                    },
+                  ),
                   const StopAppButton(),
                 ],
           //progress indicator
@@ -204,6 +217,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         body: Column(
           children: [
+            const ShopPreferencePrompt(),
             const GuestListPrompt(),
             const SessionExpiredBanner(),
             if (_locationService?.needsPowerManagerPrompt == true && !_powerManagerBannerDismissed)

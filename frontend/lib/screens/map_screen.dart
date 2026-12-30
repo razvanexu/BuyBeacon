@@ -3,9 +3,11 @@ import 'dart:core';
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
@@ -56,6 +58,7 @@ class _MapScreenState extends State<MapScreen> {
     List<ShopLocation> allLocations,
     Map<String, ProductCategory> productCategories,
     AppLocation? userLocation,
+    ShopPreference shopPreference,
   ) {
     final Set<Marker> markers = {};
     if (userLocation == null || allLocations.isEmpty) {
@@ -91,6 +94,7 @@ class _MapScreenState extends State<MapScreen> {
       shops: shopsWithDistance.map((entry) => entry.shop),
       productCategories: productCategories,
       userPosition: userLatLng,
+      preferStockWithin: shopPreference == ShopPreference.inStock ? _nearRadiusMeters : 0,
     );
 
     for (final entry in shopsWithDistance) {
@@ -125,6 +129,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shopPreference = context.watch<SettingsService>().shopPreference;
     // The top-level consumer listens for user location changes.
     return Consumer2<LocationService, ShoppingOrchestrator>(
       builder: (context, locationService, orchestrator, child) {
@@ -158,6 +163,7 @@ class _MapScreenState extends State<MapScreen> {
               allShopLocations,
               snapshot.data?.productCategories ?? const {},
               userLocation,
+              shopPreference,
             );
 
             return Scaffold(

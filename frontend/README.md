@@ -47,11 +47,13 @@ lib/
 │   ├── geofence_service.dart              # geofence register/clear via Tracelet
 │   ├── notification_decision_service.dart # each product announced for its closest shop nearby
 │   ├── notification_service.dart          # push notification display
-│   └── notification_channel_service.dart  # Android notification channel setup
+│   ├── notification_channel_service.dart  # Android notification channel setup
+│   └── settings_service.dart              # which shop to show: the closest or one with stock
 ├── screens/
 │   ├── home_screen.dart   # product list
 │   ├── category_picker_screen.dart  # category suggestions for a product
 │   ├── target_shop_screen.dart      # the only shop wanted for a product
+│   ├── settings_screen.dart         # the user's settings, kept on the phone
 │   └── map_screen.dart    # GoogleMap with user location + color-coded shop pins
 └── utils/
     └── debug_file_logger.dart  # temporary remote debug-log pipeline

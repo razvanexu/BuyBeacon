@@ -7,6 +7,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/session.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/models/stock_refresh.dart';
 import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
@@ -25,6 +26,7 @@ import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/session_store.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +48,7 @@ void main() {
   late MockLocationService mockLocationService;
   late GuestService guestService;
   late SessionService sessionService;
+  late SettingsService settingsService;
   late StreamController<ShoppingState> orchestratorStreamController;
 
   setUp(() {
@@ -55,6 +58,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'guest_max_products': '3'});
     guestService = GuestService();
     sessionService = SessionService();
+    settingsService = SettingsService();
     orchestratorStreamController = StreamController<ShoppingState>.broadcast();
 
     // Set up default behaviors for the mocks.
@@ -83,6 +87,7 @@ void main() {
         ChangeNotifierProvider<LocationService>.value(value: mockLocationService),
         ChangeNotifierProvider<SessionService>.value(value: sessionService),
         ChangeNotifierProvider<GuestService>.value(value: guestService),
+        ChangeNotifierProvider<SettingsService>.value(value: settingsService),
       ],
       child: const MaterialApp(home: HomeScreen()),
     );
@@ -227,6 +232,27 @@ void main() {
     expect(subtitleOf('lapte')?.data, 'În stoc la Prima · 200 m');
     expect(subtitleOf('unt')?.data, 'Stoc vechi');
     expect(subtitleOf('cafea'), isNull);
+  });
+
+  testWidgets('asks which shop to show, and the answer can be changed later', (tester) async {
+    await settingsService.initialize();
+    await tester.pumpWidget(createHomeScreen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cu produsul în stoc'));
+    await tester.pumpAndSettle();
+    expect(settingsService.shopPreference, ShopPreference.inStock);
+
+    await tester.tap(find.byTooltip('Setări'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce magazin îți arătăm?'), findsOneWidget);
+    await tester.tap(find.text('Cel mai apropiat'));
+    await tester.pumpAndSettle();
+
+    expect(settingsService.shopPreference, ShopPreference.closest);
+    final radio = tester.widget<RadioGroup<ShopPreference>>(
+      find.byType(RadioGroup<ShopPreference>),
+    );
+    expect(radio.groupValue, ShopPreference.closest);
   });
 
   testWidgets('coming back to the app reads the list, then the stock', (tester) async {

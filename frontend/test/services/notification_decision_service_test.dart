@@ -10,6 +10,7 @@ import 'package:buy_beacon/models/notification_state.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/target_shop.dart';
@@ -20,7 +21,9 @@ import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
 import 'package:buy_beacon/services/notification_state_store.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
@@ -102,6 +105,7 @@ void main() {
   late MockLocationService locationService;
   late MockProductRepository productRepository;
   late MockProductProvider productProvider;
+  late SettingsService settingsService;
   late StreamController<AppGeofenceEvent> events;
   late StreamController<void> updates;
   late InMemoryNotificationStateStore stateStore;
@@ -120,6 +124,7 @@ void main() {
       locationService: locationService,
       productRepository: productRepository,
       productProvider: productProvider,
+      settingsService: settingsService,
       stateStore: stateStore,
       clock: () => now,
     );
@@ -163,6 +168,8 @@ void main() {
     locationService = MockLocationService();
     productRepository = MockProductRepository();
     productProvider = MockProductProvider();
+    FlutterSecureStorage.setMockInitialValues({});
+    settingsService = SettingsService();
     events = StreamController<AppGeofenceEvent>.broadcast();
     updates = StreamController<void>.broadcast();
     stateStore = InMemoryNotificationStateStore();
@@ -1075,6 +1082,95 @@ void main() {
     });
   });
 
+  group('when the user prefers a shop with the product in stock', () {
+    void addStocked(String name, double offset) {
+      addShop(name, offset, ['lapte']);
+      geofences[name] = geofences[name]!.copyWith(
+        availability: const {'lapte': StockState.inStock},
+      );
+    }
+
+    test('it is announced even if another shop is closer', () {
+      fakeAsync((async) {
+        settingsService.chooseShopPreference(ShopPreference.inStock);
+        service.initialize();
+        addShop('Close', 0.002, ['lapte']);
+        nearby = ['Close'];
+        enter(async, ['Close']);
+        now = now.add(const Duration(minutes: 30));
+        addStocked('Stocked', 0.004);
+        nearby = ['Close', 'Stocked'];
+        enter(async, ['Stocked']);
+        addShop('Closer', 0.001, ['lapte']);
+        nearby = ['Close', 'Stocked', 'Closer'];
+        enter(async, ['Closer']);
+
+        verifyShown(CategoryStyle.food, 'Close', 'lapte', silent: false);
+        verifyShown(
+          CategoryStyle.food,
+          'Stocked',
+          'lapte',
+          silent: false,
+          body: 'Lapte în stoc',
+        );
+        expectNothingElse();
+        expect(notifications.screen, ['Stocked: Lapte în stoc']);
+      });
+    });
+
+    test('the products of a chosen chain can be at two branches', () {
+      fakeAsync((async) {
+        settingsService.chooseShopPreference(ShopPreference.inStock);
+        service.initialize();
+        for (final (name, latitude, milk) in [
+          ('Mega Nord', 44.451, StockState.soldHere),
+          ('Mega Sud', 44.453, StockState.inStock),
+        ]) {
+          geofences[name] = ShopLocation(
+            shopId: name,
+            name: name,
+            latitude: latitude,
+            longitude: 26.07,
+            products: ['lapte', 'paine'],
+            chainProducts: ['lapte', 'paine'],
+            chainId: 'mega',
+            availability: {'lapte': milk, 'paine': StockState.soldHere},
+          );
+        }
+        nearby = ['Mega Nord', 'Mega Sud'];
+
+        enter(async, ['Mega Nord', 'Mega Sud']);
+
+        expect(notifications.shown.where((notification) => !notification.silent), hasLength(1));
+        expect(
+          notifications.screen,
+          unorderedEquals([
+            'Mega Sud · ales de tine: Lapte în stoc',
+            'Mega Nord · ales de tine: Paine vândut aici',
+          ]),
+        );
+      });
+    });
+
+    test('changing the setting moves the open notification, without sound', () {
+      fakeAsync((async) {
+        service.initialize();
+        addShop('Close', 0.002, ['lapte']);
+        addStocked('Stocked', 0.004);
+        nearby = ['Close', 'Stocked'];
+        enter(async, ['Close', 'Stocked']);
+        expect(notifications.screen, ['Close: Posibil: lapte']);
+        now = now.add(const Duration(minutes: 30));
+
+        settingsService.chooseShopPreference(ShopPreference.inStock);
+        async.elapse(const Duration(seconds: 6));
+
+        expect(notifications.shown.last.silent, isTrue);
+        expect(notifications.screen, ['Stocked: Lapte în stoc']);
+      });
+    });
+  });
+
   group('between two shops with the same product', () {
     test('a farther shop just entered changes nothing', () {
       fakeAsync((async) {
@@ -1255,7 +1351,7 @@ void main() {
         'Lidl Sud',
         'lapte, paine',
         silent: false,
-        key: 'chain:lidl',
+        key: 'chain:lidl|${geofences['Lidl Sud']!.key}',
         title: 'Lidl Sud · ales de tine',
       );
       expectNothingElse();

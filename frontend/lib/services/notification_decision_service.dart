@@ -6,10 +6,12 @@ import 'package:buy_beacon/models/notification_state.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/reminder.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/notification_state_store.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../utils/closest_shops.dart';
@@ -23,6 +25,7 @@ class NotificationDecisionService {
   final LocationService _locationService;
   final ProductRepository _productRepository;
   final ProductProvider _productProvider;
+  final SettingsService _settingsService;
   final NotificationStateStore _stateStore;
   final DateTime Function() _clock;
 
@@ -47,6 +50,7 @@ class NotificationDecisionService {
     required LocationService locationService,
     required ProductRepository productRepository,
     required ProductProvider productProvider,
+    required SettingsService settingsService,
     NotificationStateStore? stateStore,
     DateTime Function() clock = DateTime.now,
   }) : _geofenceService = geofenceService,
@@ -54,6 +58,7 @@ class NotificationDecisionService {
        _locationService = locationService,
        _productRepository = productRepository,
        _productProvider = productProvider,
+       _settingsService = settingsService,
        _stateStore = stateStore ?? NotificationStateStore(),
        _clock = clock;
 
@@ -67,6 +72,7 @@ class NotificationDecisionService {
     );
     _shopsSubscription = _geofenceService.onShopsUpdated.listen((_) => _startTimer());
     _productProvider.addListener(_startTimer);
+    _settingsService.addListener(_startTimer);
   }
 
   void dispose() {
@@ -77,6 +83,7 @@ class NotificationDecisionService {
     _geofenceSubscription?.cancel();
     _shopsSubscription?.cancel();
     _productProvider.removeListener(_startTimer);
+    _settingsService.removeListener(_startTimer);
     _notificationDebouncetimer?.cancel();
   }
 
@@ -256,6 +263,9 @@ class NotificationDecisionService {
       shops: shops,
       productCategories: productCategories,
       userPosition: userPosition,
+      preferStockWithin: _settingsService.shopPreference == ShopPreference.inStock
+          ? double.infinity
+          : 0,
     );
   }
 

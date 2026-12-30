@@ -1,6 +1,7 @@
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/utils/closest_shops.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -191,9 +192,100 @@ void main() {
     );
 
     expect(result.map((h) => (h.shop.name, h.isTarget)), [('Grocery', false), ('Near Lidl', true)]);
-    expect(result.last.key, 'chain:lidl');
+    expect(result.last.shopGroups, ['chain:lidl']);
     expect(result.last.products, ['lapte', 'iaurt']);
     expect(result.last.style, CategoryStyle.food);
+  });
+
+  group('when shops with the product in stock are preferred', () {
+    ShopLocation withStock(
+      String name,
+      double offset,
+      Map<String, StockState?> products, {
+      String? chainId,
+    }) => ShopLocation(
+      name: name,
+      latitude: user.latitude + offset,
+      longitude: user.longitude,
+      products: products.keys.toList(),
+      chainProducts: chainId == null ? const [] : products.keys.toList(),
+      chainId: chainId,
+      availability: {
+        for (final MapEntry(key: product, value: state) in products.entries) product: ?state,
+      },
+    );
+
+    Map<String, List<String>> chosen(List<ShopLocation> shops) => {
+      for (final highlight in closestShopHighlights(
+        shops: shops,
+        productCategories: categories,
+        userPosition: user,
+        preferStockWithin: 500,
+      ))
+        highlight.shop.name: highlight.products,
+    };
+
+    test('each product goes to the closest one that has it in stock', () {
+      expect(
+        chosen([
+          withStock('Far', 0.004, {'lapte': StockState.inStock}),
+          withStock('Stocked', 0.003, {'lapte': StockState.inStock, 'iaurt': StockState.soldHere}),
+          withStock('Close', 0.001, {'lapte': null, 'iaurt': null}),
+        ]),
+        {
+          'Stocked': ['lapte'],
+          'Close': ['iaurt'],
+        },
+      );
+    });
+
+    test('without stock nearby the closest shop is used', () {
+      expect(
+        chosen([
+          withStock('Too far', 0.005, {'lapte': StockState.inStock}),
+          withStock('Old', 0.002, {'lapte': StockState.oldStock}),
+          withStock('Close', 0.001, {'lapte': null}),
+        ]),
+        {
+          'Close': ['lapte'],
+        },
+      );
+    });
+
+    test('a chosen chain is shown at its closest branch with stock', () {
+      expect(
+        chosen([
+          withStock('Close branch', 0.001, {'lapte': StockState.soldHere}, chainId: 'mega'),
+          withStock('Stocked branch', 0.002, {'lapte': StockState.inStock}, chainId: 'mega'),
+        ]),
+        {
+          'Stocked branch': ['lapte'],
+        },
+      );
+    });
+
+    test('each product of a chosen chain goes to its own branch', () {
+      expect(
+        chosen([
+          withStock(
+            'Close branch',
+            0.001,
+            {'lapte': StockState.soldHere, 'iaurt': StockState.soldHere},
+            chainId: 'mega',
+          ),
+          withStock(
+            'Stocked branch',
+            0.002,
+            {'lapte': StockState.inStock, 'iaurt': StockState.notSold},
+            chainId: 'mega',
+          ),
+        ]),
+        {
+          'Stocked branch': ['lapte'],
+          'Close branch': ['iaurt'],
+        },
+      );
+    });
   });
 
   group('highlightedShops', () {
