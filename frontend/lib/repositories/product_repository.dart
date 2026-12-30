@@ -4,6 +4,7 @@ import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/services/account_list_api_service.dart';
@@ -15,12 +16,16 @@ import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 
+typedef _SearchRequest<T> =
+    Future<T> Function(List<Product> products, {String? token, String? guestId});
+
 class ProductRepository {
   final DatabaseService _databaseService;
   final ApiService _apiService;
   final AccountListApiService _accountListApiService;
   final SessionService? _sessionService;
   final GuestService? _guestService;
+  final DateTime Function() _clock;
   final Map<String, (ProductCategory, DateTime)> _categoryCache = {};
   String? _categoryCacheToken;
   int _categoryCacheVersion = 0;
@@ -36,11 +41,13 @@ class ProductRepository {
     AccountListApiService? accountListApiService,
     SessionService? sessionService,
     GuestService? guestService,
+    DateTime Function() clock = DateTime.now,
   }) : _databaseService = databaseService ?? DatabaseService(),
       _apiService = apiService ?? ApiService(),
       _accountListApiService = accountListApiService ?? AccountListApiService(),
       _sessionService = sessionService,
-      _guestService = guestService;
+      _guestService = guestService,
+      _clock = clock;
 
   Future<List<Product>> getAllProducts() {
     final owner = _sessionService?.listOwner;
@@ -55,8 +62,8 @@ class ProductRepository {
   }) async {
     if (_sessionService?.listOwner == null) {
       final products = await _databaseService.getProducts();
-      final name = _nameKey(product.name);
-      if (products.any((saved) => _nameKey(saved.name) == name)) {
+      final name = Product.nameKey(product.name);
+      if (products.any((saved) => Product.nameKey(saved.name) == name)) {
         throw ApiException('Duplicate product', code: ApiException.productAlreadyInList);
       }
       await _requireGuestSpace();
@@ -158,10 +165,18 @@ class ProductRepository {
   Future<List<ApiException>> moveGuestListToAccount() async {
     final refusals = <ApiException>[];
     await _withAccount((token, owner) async {
-      for (final product in await _databaseService.getProducts()) {
+      final guestProducts = await _databaseService.getProducts();
+      if (guestProducts.isEmpty) return;
+      final accountNames = {
+        for (final product in await _accountListApiService.getProducts(token))
+          Product.nameKey(product.name): product.name,
+      };
+      for (final product in guestProducts) {
         if (!_isOwner(owner)) return;
+        final key = Product.nameKey(product.name);
+        final name = accountNames[key] ?? product.name;
         try {
-          await _accountListApiService.addProduct(token, product.name);
+          await _accountListApiService.addProduct(token, name);
         } on ApiException catch (e) {
           final status = e.statusCode ?? 500;
           if (status == 401 || status == 429 || status >= 500) rethrow;
@@ -170,6 +185,7 @@ class ProductRepository {
             continue;
           }
         }
+        accountNames[key] = name;
         await _databaseService.deleteProduct(product.id!);
       }
     });
@@ -209,39 +225,68 @@ class ProductRepository {
     List<Product> products, {
     double? latitude,
     double? longitude,
-  }) async {
-    if (products.isEmpty) return [];
-
-    final token = _sessionService?.token;
-    if (token == null) return _findShopsAsGuest(products, latitude, longitude);
-    try {
-      return await _apiService.findShops(
-        products,
+  }) {
+    return _search(
+      products,
+      nothing: const [],
+      request: (searched, {token, guestId}) => _apiService.findShops(
+        searched,
         latitude: latitude,
         longitude: longitude,
         token: token,
-      );
+        guestId: guestId,
+      ),
+    );
+  }
+
+  Future<StockAnswer> findStock(
+    List<Product> products, {
+    double? latitude,
+    double? longitude,
+  }) {
+    return _search(
+      products,
+      nothing: const StockAnswer(),
+      request: (searched, {token, guestId}) => _apiService.findStock(
+        searched,
+        latitude: latitude,
+        longitude: longitude,
+        token: token,
+        guestId: guestId,
+      ),
+    );
+  }
+
+  Future<T> _search<T>(
+    List<Product> products, {
+    required T nothing,
+    required _SearchRequest<T> request,
+  }) async {
+    if (products.isEmpty) return nothing;
+
+    final token = _sessionService?.token;
+    if (token == null) return _searchAsGuest(products, nothing: nothing, request: request);
+    try {
+      return await request(products, token: token);
     } on ApiException catch (e) {
       if (e.statusCode != 401) rethrow;
       await _sessionService?.expire(token);
-      return _findShopsAsGuest(products, latitude, longitude);
+      return _searchAsGuest(products, nothing: nothing, request: request);
     }
   }
 
-  Future<List<ShopLocation>> _findShopsAsGuest(
-    List<Product> allProducts,
-    double? latitude,
-    double? longitude,
-  ) async {
+  Future<T> _searchAsGuest<T>(
+    List<Product> allProducts, {
+    required T nothing,
+    required _SearchRequest<T> request,
+  }) async {
     final products = allProducts.where((product) => product.targetChain == null).toList();
-    if (products.isEmpty) return [];
+    if (products.isEmpty) return nothing;
     final guest = _guestService;
     final guestId = await guest?.id;
-    Future<List<ShopLocation>> search() {
-      return _apiService.findShops(
+    Future<T> search() {
+      return request(
         guest == null ? products : products.take(guest.maxProducts).toList(),
-        latitude: latitude,
-        longitude: longitude,
         guestId: guestId,
       );
     }
@@ -282,16 +327,16 @@ class ProductRepository {
       _categoryCacheVersion++;
     }
     final version = _categoryCacheVersion;
-    final key = _nameKey(product);
+    final key = Product.nameKey(product);
     final cached = _categoryCache[key];
-    if (cached != null && DateTime.now().difference(cached.$2) < _categoryCacheLifetime) {
+    if (cached != null && _clock().difference(cached.$2) < _categoryCacheLifetime) {
       return cached.$1;
     }
 
     try {
       final category = await getProductCategory(product).timeout(_categoryLookupTimeout);
       if (token != _sessionService?.token || version != _categoryCacheVersion) return null;
-      if (category.isChosen) _categoryCache[key] = (category, DateTime.now());
+      if (category.isChosen) _categoryCache[key] = (category, _clock());
       return category;
     } catch (e, s) {
       log(
@@ -300,7 +345,8 @@ class ProductRepository {
         error: e,
         stackTrace: s,
       );
-      return null;
+      final isSameAccount = token == _sessionService?.token && version == _categoryCacheVersion;
+      return isSameAccount ? cached?.$1 : null;
     }
   }
 
@@ -317,10 +363,8 @@ class ProductRepository {
       rethrow;
     }
     _categoryCacheVersion++;
-    _categoryCache.remove(_nameKey(product));
+    _categoryCache.remove(Product.nameKey(product));
   }
-
-  String _nameKey(String product) => Product.normalizeName(product).toLowerCase();
 
   Future<List<CategoryOption>> searchCategories(String query) {
     return _apiService.searchCategories(query);

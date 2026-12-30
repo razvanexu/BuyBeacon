@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
+import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/session.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
+import 'package:buy_beacon/models/stock_refresh.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/models/store_chain.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/models/target_shop.dart';
@@ -22,8 +26,10 @@ import 'package:buy_beacon/services/guest_service.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/session_store.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +49,7 @@ void main() {
   late MockLocationService mockLocationService;
   late GuestService guestService;
   late SessionService sessionService;
+  late SettingsService settingsService;
   late StreamController<ShoppingState> orchestratorStreamController;
 
   setUp(() {
@@ -52,6 +59,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'guest_max_products': '3'});
     guestService = GuestService();
     sessionService = SessionService();
+    settingsService = SettingsService();
     orchestratorStreamController = StreamController<ShoppingState>.broadcast();
 
     // Set up default behaviors for the mocks.
@@ -64,6 +72,7 @@ void main() {
 
     when(mockShoppingOrchestrator.currentState).thenReturn(ShoppingState());
     when(mockLocationService.needsPowerManagerPrompt).thenReturn(false);
+    when(mockLocationService.userLocation).thenReturn(null);
   });
 
   tearDown(() {
@@ -79,6 +88,7 @@ void main() {
         ChangeNotifierProvider<LocationService>.value(value: mockLocationService),
         ChangeNotifierProvider<SessionService>.value(value: sessionService),
         ChangeNotifierProvider<GuestService>.value(value: guestService),
+        ChangeNotifierProvider<SettingsService>.value(value: settingsService),
       ],
       child: const MaterialApp(home: HomeScreen()),
     );
@@ -179,6 +189,151 @@ void main() {
     // ASSERT
     verify(mockProductProvider.addProductWithCategory(productName, 'ha')).called(1);
     verifyNever(mockProductProvider.addProduct(any));
+  });
+
+  testWidgets('the stock is shown under the product, with the distance', (tester) async {
+    const corner = TargetShop(shopId: 'store:7', name: 'Colț', latitude: 44.6, longitude: 26.07);
+    when(mockLocationService.userLocation).thenReturn(
+      const AppLocation(latitude: 44.45, longitude: 26.07, accuracy: 5, isMoving: false),
+    );
+    when(mockProductProvider.products).thenReturn(
+      UnmodifiableListView([
+        Product(id: 1, name: 'lapte'),
+        Product(id: 2, name: 'unt', targetShop: corner),
+        Product(id: 3, name: 'cafea'),
+      ]),
+    );
+    when(mockShoppingOrchestrator.currentState).thenReturn(
+      ShoppingState(
+        productCategories: const {'lapte': food, 'unt': food, 'cafea': food},
+        shopLocations: [
+          ShopLocation(
+            name: 'Prima',
+            latitude: 44.4518,
+            longitude: 26.07,
+            products: ['lapte', 'cafea'],
+            availability: const {'lapte': StockState.inStock},
+          ),
+          ShopLocation(
+            shopId: 'store:7',
+            name: 'Colț',
+            latitude: 44.6,
+            longitude: 26.07,
+            products: ['unt'],
+            targetProducts: ['unt'],
+            availability: const {'unt': StockState.oldStock},
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(createHomeScreen());
+
+    Text? subtitleOf(String product) =>
+        tester.widget<ListTile>(find.widgetWithText(ListTile, product)).subtitle as Text?;
+    expect(subtitleOf('lapte')?.data, 'În stoc la Prima · 200 m');
+    expect(subtitleOf('unt')?.data, 'Stoc vechi');
+    expect(subtitleOf('cafea'), isNull);
+  });
+
+  testWidgets('asks which shop to show, and the answer can be changed later', (tester) async {
+    await settingsService.initialize();
+    await tester.pumpWidget(createHomeScreen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cu produsul în stoc'));
+    await tester.pumpAndSettle();
+    expect(settingsService.shopPreference, ShopPreference.inStock);
+
+    await tester.tap(find.byTooltip('Setări'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce magazin îți arătăm?'), findsOneWidget);
+    await tester.tap(find.text('Cel mai apropiat'));
+    await tester.pumpAndSettle();
+
+    expect(settingsService.shopPreference, ShopPreference.closest);
+    final radio = tester.widget<RadioGroup<ShopPreference>>(
+      find.byType(RadioGroup<ShopPreference>),
+    );
+    expect(radio.groupValue, ShopPreference.closest);
+  });
+
+  testWidgets('the name of the app is whole on a narrow screen', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(createHomeScreen());
+
+    final title = tester.renderObject<RenderParagraph>(find.text('BuyBeacon'));
+    expect(
+      title.size.width,
+      greaterThanOrEqualTo(title.getMaxIntrinsicWidth(double.infinity)),
+    );
+  });
+
+  testWidgets('coming back to the app reads the list, then the stock', (tester) async {
+    when(mockProductProvider.refresh()).thenAnswer((_) async {});
+    when(
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ).thenAnswer((_) async => StockRefresh.failed);
+    await tester.pumpWidget(createHomeScreen());
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    verifyInOrder([
+      mockProductProvider.refresh(),
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ]);
+    expect(find.textContaining('Stocul nu a putut fi actualizat.'), findsOneWidget);
+    expect(find.byTooltip('Actualizează stocul'), findsOneWidget);
+  });
+
+  testWidgets('an error that came while another screen was open is not shown later', (
+    tester,
+  ) async {
+    await tester.pumpWidget(createHomeScreen());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
+    );
+    await tester.pumpAndSettle();
+    orchestratorStreamController.add(ShoppingState(hasConnectionError: true));
+    await tester.pumpAndSettle();
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining('Magazinele nu au putut fi actualizate.');
+    expect(message, findsNothing);
+    orchestratorStreamController.add(ShoppingState(hasConnectionError: true));
+    await tester.pumpAndSettle();
+    expect(message, findsOneWidget);
+  });
+
+  testWidgets('a failed refresh at resume is shown on the screen in front', (tester) async {
+    when(mockProductProvider.refresh()).thenAnswer((_) async {});
+    when(
+      mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
+    ).thenAnswer((_) async => StockRefresh.failed);
+    await tester.pumpWidget(createHomeScreen());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
+    );
+    await tester.pumpAndSettle();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    final message = find.textContaining('Stocul nu a putut fi actualizat.');
+    expect(message.hitTestable(), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
   });
 
   testWidgets('a product without a category asks for one, the others do not', (tester) async {

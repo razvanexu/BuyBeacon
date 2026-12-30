@@ -10,9 +10,11 @@ This is the `frontend/` half of the BuyBeacon monorepo. See the root
 [`README.md`](../README.md) for the full project overview, backend included.
 This file covers frontend setup and structure only.
 
-Each shop from the backend carries a `source` (`google_places` or
-`openstreetmap`) and a `matchConfidence` (currently always `CATEGORY_MATCH`),
-parsed into `ShopLocation`. The map pin snippet shows the evidence level. An
+Each shop from the backend carries a `source` (`google_places`,
+`openstreetmap` or `company`) and the stock uploaded by its company
+(`availability`), parsed into `ShopLocation`. The product list and the map pins
+show the stock first; without it, a pin only says what the shop may have. The
+stock of the shops chosen by the user is read from `/api/shops/stock`. An
 "© OpenStreetMap contributors" attribution appears on the map whenever an OSM
 shop is shown. Map markers are keyed by name + coordinates, so separate
 branches of the same chain each get their own pin.
@@ -43,13 +45,15 @@ lib/
 │   ├── api_service.dart                   # HTTP client to the Spring Boot backend
 │   ├── location_service.dart              # live location via Tracelet
 │   ├── geofence_service.dart              # geofence register/clear via Tracelet
-│   ├── notification_decision_service.dart # debounce + one notification per shop group
+│   ├── notification_decision_service.dart # each product announced for its closest shop nearby
 │   ├── notification_service.dart          # push notification display
-│   └── notification_channel_service.dart  # Android notification channel setup
+│   ├── notification_channel_service.dart  # Android notification channel setup
+│   └── settings_service.dart              # which shop to show: the closest or one with stock
 ├── screens/
 │   ├── home_screen.dart   # product list
 │   ├── category_picker_screen.dart  # category suggestions for a product
 │   ├── target_shop_screen.dart      # the only shop wanted for a product
+│   ├── settings_screen.dart         # the user's settings, kept on the phone
 │   └── map_screen.dart    # GoogleMap with user location + color-coded shop pins
 └── utils/
     └── debug_file_logger.dart  # temporary remote debug-log pipeline

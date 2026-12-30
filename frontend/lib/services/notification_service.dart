@@ -90,6 +90,20 @@ class NotificationService {
     }
   }
 
+  Future<Set<int>?> activeReminderIds() async {
+    try {
+      final active = await _localNotificationsPlugin.getActiveNotifications();
+      return {
+        for (final notification in active)
+          if (notification.channelId == androidChannel.id && notification.tag == null)
+            ?notification.id,
+      };
+    } catch (e) {
+      log('Could not read the notifications on screen.', name: 'NotificationService', error: e);
+      return null;
+    }
+  }
+
   Future<void> showNotification({
     required int id,
     required String title,

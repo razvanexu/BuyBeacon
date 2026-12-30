@@ -2,13 +2,20 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:buy_beacon/models/app_geofence_event.dart';
+import 'package:buy_beacon/models/notification_state.dart';
+import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/reminder.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
+import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/repositories/product_repository.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/notification_state_store.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../utils/closest_shops.dart';
+import '../utils/stock_texts.dart';
 import 'location_service.dart';
 import 'notification_service.dart';
 
@@ -17,32 +24,41 @@ class NotificationDecisionService {
   final NotificationService _notificationService;
   final LocationService _locationService;
   final ProductRepository _productRepository;
+  final ProductProvider _productProvider;
+  final SettingsService _settingsService;
   final NotificationStateStore _stateStore;
   final DateTime Function() _clock;
 
   StreamSubscription? _geofenceSubscription;
   StreamSubscription? _shopsSubscription;
   Timer? _notificationDebouncetimer;
+  Future<void>? _running;
   final Set<String> _pendingNotificationGeofences = {};
-  bool _checkNearbyShops = false;
   final duration = Duration(seconds: 5);
 
   static const Duration _alertPause = Duration(minutes: 20);
   final Map<String, DateTime> _lastAlertAt = {};
-  Set<String> _announced = {};
-  late final Future<Set<String>> _announcedBeforeRestart = _stateStore.load();
+  final Map<String, ShopLocation> _announcedAt = {};
+  final Map<String, String> _reminderKeys = {};
+  final Map<String, Reminder> _reminders = {};
+  Set<String> _knownAnnouncements = {};
+  late final Future<void> _restored = _restore();
 
   NotificationDecisionService({
     required GeofenceService geofenceService,
     required NotificationService notificationService,
     required LocationService locationService,
     required ProductRepository productRepository,
+    required ProductProvider productProvider,
+    required SettingsService settingsService,
     NotificationStateStore? stateStore,
     DateTime Function() clock = DateTime.now,
   }) : _geofenceService = geofenceService,
        _notificationService = notificationService,
        _locationService = locationService,
        _productRepository = productRepository,
+       _productProvider = productProvider,
+       _settingsService = settingsService,
        _stateStore = stateStore ?? NotificationStateStore(),
        _clock = clock;
 
@@ -54,10 +70,9 @@ class NotificationDecisionService {
     _geofenceSubscription = _geofenceService.onGeofenceEvent.listen(
       _onGeofenceEvent,
     );
-    _shopsSubscription = _geofenceService.onShopsUpdated.listen((_) {
-      _checkNearbyShops = true;
-      _startTimer();
-    });
+    _shopsSubscription = _geofenceService.onShopsUpdated.listen((_) => _startTimer());
+    _productProvider.addListener(_startTimer);
+    _settingsService.addListener(_startTimer);
   }
 
   void dispose() {
@@ -67,11 +82,13 @@ class NotificationDecisionService {
     );
     _geofenceSubscription?.cancel();
     _shopsSubscription?.cancel();
+    _productProvider.removeListener(_startTimer);
+    _settingsService.removeListener(_startTimer);
     _notificationDebouncetimer?.cancel();
   }
 
   void _startTimer() {
-    _notificationDebouncetimer?.cancel();
+    if (_notificationDebouncetimer?.isActive ?? false) return;
     _notificationDebouncetimer = Timer(duration, _processPendingNotifications);
   }
 
@@ -79,69 +96,163 @@ class NotificationDecisionService {
     if (event.action == GeofenceAction.enter) {
       _pendingNotificationGeofences.add(event.identifier);
       _startTimer();
-      log(
-        '[NotificationDecisionService] Added ${event.identifier} to pending and started 15s timer.',
-        name: 'NotificationDecisionService',
-      );
     } else if (event.action == GeofenceAction.exit) {
       _pendingNotificationGeofences.remove(event.identifier);
+      _startTimer();
     }
   }
 
   Future<void> _processPendingNotifications() async {
-    log(
-      '[NotificationDecisionService] Debounce timer fired. Processing ${_pendingNotificationGeofences.length} pending geofences.',
-      name: 'NotificationDecisionService',
-    );
-    if (_pendingNotificationGeofences.isEmpty && !_checkNearbyShops) return;
+    final previous = _running;
+    final done = Completer<void>();
+    _running = done.future;
+    try {
+      if (previous != null) await previous;
+      await _updateReminders();
+    } finally {
+      done.complete();
+    }
+  }
 
-    final identifiers = _pendingNotificationGeofences.toSet();
-    _pendingNotificationGeofences.clear();
-    final checkNearbyShops = _checkNearbyShops;
-    _checkNearbyShops = false;
+  Future<void> _restore() async {
+    final state = await _stateStore.load();
+    _knownAnnouncements = {...state.knownAnnouncements};
+    _lastAlertAt.addAll(state.lastAlerts);
+    for (final reminder in state.reminders) {
+      _reminders[reminder.key] = reminder;
+    }
+  }
 
-    final currentLocation = await _locationService.getCurrentLocation();
-    if (currentLocation == null) {
-      log(
-        '[NotificationDecisionService] Could not get current location. Aborting notification.',
-        name: 'NotificationDecisionService',
+  Future<void> _updateReminders() async {
+    final location =
+        await _locationService.getCurrentLocation() ?? _locationService.userLocation;
+    await _restored;
+    if (!_productProvider.isInitialized || _geofenceService.isUpdating) return;
+
+    final products = _productProvider.products.toList();
+    final followed = _geofenceService.geofenceData;
+    final leftShops = _announcedAt.values.toSet()..removeWhere(_geofenceService.isInside);
+    var entered = <ShopLocation>{};
+    var highlights = <ShopHighlight>[];
+    if (location != null) {
+      entered = {
+        for (final identifier in _pendingNotificationGeofences)
+          if (_geofenceService.activeGeofenceIdentifiers.contains(identifier))
+            ?followed[identifier],
+      };
+      _pendingNotificationGeofences.clear();
+      highlights = await _highlights(
+        {...entered, ..._geofenceService.nearbyShops},
+        LatLng(location.latitude, location.longitude),
       );
-      return;
     }
+    final onScreen =
+        await _notificationService.activeReminderIds() ??
+        _reminders.keys.map(notificationIdFor).toSet();
+    bool isOpen(String key) => onScreen.contains(notificationIdFor(key));
+    final open = {
+      for (final MapEntry(:key, value: reminder) in _reminders.entries)
+        if (isOpen(key)) ...reminder.announcements,
+    };
 
-    final userPosition = LatLng(currentLocation.latitude, currentLocation.longitude);
-    final announcedBeforeRestart = await _announcedBeforeRestart;
-
-    final enteredShops = identifiers
-        .map((identifier) => _geofenceService.geofenceData[identifier])
-        .whereType<ShopLocation>()
-        .toList();
-    final highlights = await _highlights(enteredShops, userPosition);
-
-    log(
-      '[NotificationDecisionService] Sending ${highlights.length} notifications.',
-      name: 'NotificationDecisionService',
-    );
+    final updates = <String, Reminder>{};
+    final alertedGroups = <String>{};
+    final alertingKeys = <String>{};
     for (final highlight in highlights) {
-      _notify(highlight, silent: _isPaused(highlight));
-      _announced.addAll(_announcementsOf(highlight));
+      final isEntered = entered.contains(highlight.shop);
+      final offer = _reminderFor(highlight, products);
+      final news = offer.products
+          .where((product) => isEntered || _isNews(product.announcement, leftShops))
+          .toList();
+      final reminder = offer.withProducts([
+        for (final product in offer.products)
+          if (news.contains(product) || open.contains(product.announcement)) product,
+      ]);
+      if (reminder.products.isEmpty) continue;
+      final shown = isOpen(reminder.key) ? _reminders[reminder.key] : null;
+      if (news.isEmpty && (shown?.isSameAs(reminder) ?? false)) continue;
+      updates[highlight.key] = reminder;
+      final groupsToAlert = {
+        for (final product in news)
+          if (_deservesSound(
+            product.announcement,
+            group: highlight.groupByProduct[product.name]!,
+            isEntered: isEntered,
+          ))
+            highlight.groupByProduct[product.name]!,
+      };
+      for (final announcement in reminder.announcements) {
+        _announcedAt[announcement] = highlight.shop;
+        _reminderKeys[announcement] = reminder.key;
+      }
+      if (alertedGroups.containsAll(groupsToAlert)) continue;
+      alertedGroups.addAll(
+        reminder.products.map((product) => highlight.groupByProduct[product.name]!),
+      );
+      alertingKeys.add(highlight.key);
+    }
+    final wanted = products.map(_announcementOf).toSet();
+    for (final reminder in _reminders.values.toList()) {
+      if (updates.containsKey(reminder.key)) continue;
+      final current = _currentReminder(reminder, wanted, followed.values);
+      if (current.products.isEmpty) {
+        _reminders.remove(reminder.key);
+      } else if (isOpen(reminder.key) && !current.isSameAs(reminder)) {
+        updates[reminder.key] = current;
+      }
     }
 
-    if (checkNearbyShops) {
-      final nearby = await _highlights(_geofenceService.nearbyShops, userPosition);
-      for (final highlight in nearby) {
-        final missing = _announcementsOf(highlight).difference(_announced);
-        if (missing.isEmpty) continue;
-        _notify(highlight, silent: announcedBeforeRestart.containsAll(missing));
-      }
-      _announced = nearby.expand(_announcementsOf).toSet();
+    _reminders.addAll(updates);
+    for (final group in alertedGroups) {
+      _lastAlertAt[group] = _clock();
     }
-    announcedBeforeRestart.removeAll(_announced);
-    await _stateStore.save(_announced);
+    _announcedAt.removeWhere((announcement, _) => !wanted.contains(announcement));
+    _reminderKeys.removeWhere((announcement, _) => !wanted.contains(announcement));
+    _knownAnnouncements = {
+      ..._knownAnnouncements.where(wanted.contains),
+      for (final product in products)
+        if (followed.values.any((shop) => _isOffered(product, shop))) _announcementOf(product),
+    };
+
+    for (final id in onScreen.difference(_reminders.keys.map(notificationIdFor).toSet())) {
+      await _notificationService.cancelNotification(id);
+    }
+    for (final MapEntry(:key, value: reminder) in updates.entries) {
+      await _show(reminder, silent: !alertingKeys.contains(key));
+    }
+    await _stateStore.save(
+      NotificationState(
+        knownAnnouncements: _knownAnnouncements,
+        lastAlerts: {
+          for (final MapEntry(key: group, value: time) in _lastAlertAt.entries)
+            if (_isRecent(time)) group: time,
+        },
+        reminders: _reminders.values.toList(),
+      ),
+    );
+  }
+
+  Reminder _currentReminder(
+    Reminder reminder,
+    Set<String> wanted,
+    Iterable<ShopLocation> followed,
+  ) {
+    final shop = followed.where((shop) => shop.key == reminder.shopKey).firstOrNull;
+    return reminder.withProducts([
+      for (final product in reminder.products)
+        if (wanted.contains(product.announcement) &&
+            (_reminderKeys[product.announcement] ?? reminder.key) == reminder.key &&
+            (shop == null || shop.products.contains(product.name)))
+          (
+            announcement: product.announcement,
+            name: product.name,
+            stock: shop == null ? product.stock : shop.availability[product.name],
+          ),
+    ]);
   }
 
   Future<List<ShopHighlight>> _highlights(
-    List<ShopLocation> shops,
+    Set<ShopLocation> shops,
     LatLng userPosition,
   ) async {
     if (shops.isEmpty) return [];
@@ -152,54 +263,80 @@ class NotificationDecisionService {
       shops: shops,
       productCategories: productCategories,
       userPosition: userPosition,
+      preferStockWithin: _settingsService.shopPreference == ShopPreference.inStock
+          ? double.infinity
+          : 0,
     );
   }
 
-  Set<String> _announcementsOf(ShopHighlight highlight) {
-    final prefix = highlight.isTarget ? '${highlight.shopGroups.first}|' : '';
-    return highlight.products.map((product) => '$prefix$product').toSet();
+  Reminder _reminderFor(ShopHighlight highlight, List<Product> products) {
+    final shop = highlight.shop;
+    return Reminder(
+      key: highlight.key,
+      shopKey: shop.key,
+      shopName: shop.name,
+      isChosen: highlight.isTarget,
+      style: highlight.style,
+      products: [
+        for (final name in highlight.products)
+          for (final product in products)
+            if (product.name == name && _isOffered(product, shop))
+              (
+                announcement: _announcementOf(product),
+                name: name,
+                stock: shop.availability[name],
+              ),
+      ],
+    );
   }
 
-  bool _isPaused(ShopHighlight highlight) {
-    final now = _clock();
-    return highlight.shopGroups.every((group) {
-      final lastAlert = _lastAlertAt[group];
-      return lastAlert != null && now.difference(lastAlert) < _alertPause;
-    });
+  String _announcementOf(Product product) {
+    final targetShop = product.targetShop;
+    final targetChain = product.targetChain;
+    if (targetShop != null) return 'target:${targetShop.shopId}|${product.name}';
+    if (targetChain != null) return 'chain:${targetChain.id}|${product.name}';
+    return product.name;
   }
 
-  void _notify(ShopHighlight highlight, {required bool silent}) {
-    if (!silent) {
-      final now = _clock();
-      for (final group in highlight.shopGroups) {
-        _lastAlertAt[group] = now;
-      }
+  bool _isOffered(Product product, ShopLocation shop) {
+    final targetShop = product.targetShop;
+    final targetChain = product.targetChain;
+    if (targetShop != null) {
+      return shop.targetProducts.contains(product.name) && shop.hasId(targetShop.shopId);
     }
+    if (targetChain != null) {
+      return shop.chainProducts.contains(product.name) && shop.chainId == targetChain.id;
+    }
+    return shop.products.contains(product.name) && !shop.isChosenFor(product.name);
+  }
 
-    for (final group in highlight.shopGroups.skip(1)) {
-      _notificationService.cancelNotification(notificationIdFor(group));
-    }
-    _notificationService.showNotification(
-      id: notificationIdFor(highlight.shopGroups.first),
-      title: 'BuyBeacon',
-      body: _body(highlight),
-      color: highlight.style.notificationColor,
-      icon: highlight.style.notificationIcon,
+  bool _isNews(String announcement, Set<ShopLocation> leftShops) {
+    final announcedAt = _announcedAt[announcement];
+    return announcedAt == null || leftShops.contains(announcedAt);
+  }
+
+  bool _deservesSound(String announcement, {required String group, required bool isEntered}) {
+    if (!_knownAnnouncements.contains(announcement)) return true;
+    if (!isEntered && !_announcedAt.containsKey(announcement)) return false;
+    final lastAlert = _lastAlertAt[group];
+    return lastAlert == null || !_isRecent(lastAlert);
+  }
+
+  bool _isRecent(DateTime alert) => _clock().difference(alert) < _alertPause;
+
+  Future<void> _show(Reminder reminder, {required bool silent}) {
+    return _notificationService.showNotification(
+      id: notificationIdFor(reminder.key),
+      title: reminder.isChosen ? chosenShopTitle(reminder.shopName) : reminder.shopName,
+      body: stockText({for (final product in reminder.products) product.name: product.stock}),
+      color: reminder.style.notificationColor,
+      icon: reminder.style.notificationIcon,
       silent: silent,
-      payload: highlight.shop.name,
+      payload: reminder.shopName,
     );
   }
 
-  String _body(ShopHighlight highlight) {
-    final shop = highlight.shop.name;
-    final products = highlight.products.join(', ');
-    if (highlight.isChain) return 'Ești lângă $shop, lanțul ales pentru: $products';
-    return highlight.isTarget
-        ? 'Ești lângă $shop, magazinul ales pentru: $products'
-        : 'Ești lângă $shop. S-ar putea să găsești: $products';
-  }
-
-  static int notificationIdFor(String shopGroup) {
-    return shopGroup.codeUnits.fold(7, (id, unit) => (id * 31 + unit) & 0x7fffffff);
+  static int notificationIdFor(String key) {
+    return key.codeUnits.fold(7, (id, unit) => (id * 31 + unit) & 0x7fffffff);
   }
 }

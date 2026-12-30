@@ -5,6 +5,7 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
 import 'package:buy_beacon/models/product_category.dart';
+import 'package:buy_beacon/models/stock_answer.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -40,24 +41,63 @@ class ApiService {
       log('findShops called with no products. Returning empty list.', name: 'ApiService');
       return [];
     }
-    //endpoint
-    final url = Uri.parse('$baseUrl/api/shops/find');
-
     final productNames = [
       for (final product in products)
         if (product.targetChain == null) product.name,
     ];
     final chainIds = {for (final product in products) ?product.targetChain?.id}.toList();
 
-    //create and encode request body to json
-    final body = jsonEncode({
-      'products': productNames,
-      if (chainIds.isNotEmpty) 'chains': chainIds,
-      'latitude': ?latitude,
-      'longitude': ?longitude,
-    });
+    return _requestShops(
+      'findShops',
+      '/api/shops/find',
+      {
+        'products': productNames,
+        if (chainIds.isNotEmpty) 'chains': chainIds,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+      },
+      timeout: const Duration(seconds: 30),
+      token: token,
+      guestId: guestId,
+    );
+  }
 
-    log('Sending POST ${url.path} with ${productNames.length} product(s) and ${chainIds.length} chain(s).', name: 'ApiService');
+  Future<StockAnswer> findStock(
+    List<Product> products, {
+    double? latitude,
+    double? longitude,
+    String? token,
+    String? guestId,
+  }) async {
+    final names = {for (final product in products) product.name};
+    final shops = await _requestShops(
+      'findStock',
+      '/api/shops/stock',
+      {
+        'products': names.toList(),
+        'shopIds': {for (final product in products) ?product.targetShop?.shopId}.toList(),
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+      },
+      timeout: const Duration(seconds: 10),
+      token: token,
+      guestId: guestId,
+    );
+    return StockAnswer(products: names, shops: shops);
+  }
+
+  Future<List<ShopLocation>> _requestShops(
+    String operation,
+    String path,
+    Map<String, Object> request, {
+    required Duration timeout,
+    String? token,
+    String? guestId,
+  }) async {
+    final url = Uri.parse('$baseUrl$path');
+    final body = jsonEncode(request);
+
+    log('Sending POST ${url.path}.', name: 'ApiService');
     if (kDebugMode) {
       log('  Body: $body', name: 'ApiService');
     }
@@ -73,7 +113,7 @@ class ApiService {
             },
             body: body,
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(timeout);
 
       log(
         'Received HTTP Response: ${response.statusCode}',
@@ -127,7 +167,7 @@ class ApiService {
           name: 'ApiService',
           error: 'Response body: ${response.body}',
         );
-        throw ApiException.fromResponse('findShops', response);
+        throw ApiException.fromResponse(operation, response);
       }
     } on TimeoutException catch (e, stackTrace) {
       log(
@@ -139,7 +179,7 @@ class ApiService {
       rethrow;
     } catch (e, stackTrace) {
       log(
-        'An exception occurred calling findShops API.',
+        'An exception occurred calling $operation API.',
         error: e,
         stackTrace: stackTrace,
       );

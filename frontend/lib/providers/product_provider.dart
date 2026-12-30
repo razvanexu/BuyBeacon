@@ -186,13 +186,13 @@ class ProductProvider extends ChangeNotifier {
     if (normalizedName.isEmpty) {
       throw ApiException('Empty product name', code: ApiException.productNameRequired);
     }
-    if (_products.any((product) => _nameKey(product) == normalizedName.toLowerCase())) {
+    if (_products.any((product) => _nameKey(product) == Product.nameKey(name))) {
       throw ApiException('Duplicate product', code: ApiException.productAlreadyInList);
     }
     return normalizedName;
   }
 
-  String _nameKey(Product product) => Product.normalizeName(product.name).toLowerCase();
+  String _nameKey(Product product) => Product.nameKey(product.name);
 
   Future<void> _changeList(Future<void> Function() change) async {
     final version = _listVersion;
@@ -230,9 +230,9 @@ class ProductProvider extends ChangeNotifier {
   /// yet, the caller should let the user pick one and then call
   /// [addProductWithCategory].
   Future<ProductCategory> lookupCategory(String name) async {
-    _validName(name);
+    final validName = _validName(name);
     await _productRepository.checkGuestLimit();
-    return _productRepository.getProductCategory(name);
+    return _productRepository.getProductCategory(validName);
   }
 
   Future<List<CategoryOption>> searchCategories(String query) {
@@ -250,7 +250,7 @@ class ProductProvider extends ChangeNotifier {
     String categoryId, {
     StoreChoice store = const StoreChoice.anywhere(),
   }) async {
-    await _productRepository.saveProductCategory(name, categoryId);
+    await _productRepository.saveProductCategory(_validName(name), categoryId);
     await addProduct(name, store: store);
   }
 

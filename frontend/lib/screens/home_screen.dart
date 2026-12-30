@@ -3,6 +3,8 @@ import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/product.dart';
+import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_refresh.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
@@ -10,6 +12,7 @@ import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
+import 'package:buy_beacon/screens/settings_screen.dart';
 import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
@@ -17,14 +20,18 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/utils/stock_texts.dart';
 import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
 import 'package:buy_beacon/widgets/add_product_dialog.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
+import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
+import 'package:buy_beacon/widgets/shop_preference_prompt.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:provider/provider.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -84,7 +91,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _locationService?.startIfPermitted();
       _locationService?.refreshSettingsHealth();
-      Provider.of<ProductProvider>(context, listen: false).refresh();
+      _refreshAfterResume();
+    }
+  }
+
+  bool get _isInFront => ModalRoute.of(context)?.isCurrent ?? true;
+
+  Future<void> _refreshAfterResume() async {
+    final orchestrator = context.read<ShoppingOrchestrator>();
+    await context.read<ProductProvider>().refresh();
+    final refreshed = await orchestrator.refreshStock(onlyIfOld: true);
+    if (refreshed != StockRefresh.failed || !mounted) return;
+    if (_isInFront) {
+      _showMessage(stockNotRefreshedMessage);
+    } else {
+      showMessage(context, stockNotRefreshedMessage);
     }
   }
 
@@ -98,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _handleStateChange(ShoppingState state) {
     log('--- _handleStateChange ---');
     log('Received state: hasConnectionError = ${state.hasConnectionError}');
-    if (state.hasConnectionError) {
+    if (state.hasConnectionError && _isInFront) {
       log('Condition state.hasConnectionError is TRUE. Calling _showConnectionErrorSnackbar...');
       _showConnectionErrorSnackbar();
       log('Condition state.hasConnectionError is FALSE.');
@@ -140,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       key: _scaffoldMessengerKey,
       child: Scaffold(
         appBar: AppBar(
+          titleSpacing: isSelecting ? null : 8,
           leading: isSelecting
               ? IconButton(
                   icon: const Icon(Icons.close),
@@ -147,7 +169,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onPressed: _clearSelection,
                 )
               : null,
-          title: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+          ),
           actions: isSelecting
               ? [
                   IconButton(
@@ -157,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ]
               : [
+                  const RefreshStockButton(),
                   IconButton(
                     icon: const Icon(Icons.map),
                     onPressed: () {
@@ -167,6 +193,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     },
                   ),
                   const AccountButton(),
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined),
+                    tooltip: 'Setări',
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                      );
+                    },
+                  ),
                   const StopAppButton(),
                 ],
           //progress indicator
@@ -184,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         body: Column(
           children: [
+            const ShopPreferencePrompt(),
             const GuestListPrompt(),
             const SessionExpiredBanner(),
             if (_locationService?.needsPowerManagerPrompt == true && !_powerManagerBannerDismissed)
@@ -290,6 +327,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             stream: orchestrator.onStateChanged,
             initialData: orchestrator.currentState,
             builder: (context, snapshot) {
+              final shops = snapshot.data?.shopLocations ?? const <ShopLocation>[];
+              final location = _locationService?.userLocation;
+              final position = location == null
+                  ? null
+                  : LatLng(location.latitude, location.longitude);
               final groups = groupByStore(provider.products);
               final isSelecting = provider.products.any(
                 (product) => _selectedIds.contains(product.id),
@@ -304,6 +346,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         product,
                         isSelecting: isSelecting,
                         categoryId: snapshot.data?.productCategories[product.name]?.id,
+                        stock: stockInList(product, shops, position),
                         needsCategory:
                             store.isAnywhere &&
                             (snapshot.data?.needsCategory(product.name) ?? false),
@@ -340,6 +383,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required bool isSelecting,
     required bool needsCategory,
     required String? categoryId,
+    required String? stock,
   }) {
     final isSelected = _selectedIds.contains(product.id);
     return ListTile(
@@ -353,7 +397,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               'Alege categoria ca să căutăm magazine',
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             )
-          : null,
+          : stock == null
+          ? null
+          : Text(stock),
       onTap: isSelecting
           ? () => _toggleSelection(product)
           : needsCategory

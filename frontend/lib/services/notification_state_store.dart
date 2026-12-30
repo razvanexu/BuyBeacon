@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:buy_beacon/models/notification_state.dart';
 import 'package:buy_beacon/utils/debug_file_logger.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -13,19 +14,19 @@ class NotificationStateStore {
   NotificationStateStore({Future<Directory> Function()? directory})
     : _directory = directory ?? getApplicationSupportDirectory;
 
-  Future<Set<String>> load() async {
+  Future<NotificationState> load() async {
     try {
       final file = await _file();
-      if (!await file.exists()) return {};
-      return (jsonDecode(await file.readAsString()) as List<dynamic>).cast<String>().toSet();
+      if (!await file.exists()) return const NotificationState();
+      return NotificationState.fromJson(jsonDecode(await file.readAsString()));
     } catch (e) {
       DebugFileLogger().log('NotificationStateStore.load failed: $e');
-      return {};
+      return const NotificationState();
     }
   }
 
-  Future<void> save(Set<String> announced) {
-    final content = jsonEncode(announced.toList());
+  Future<void> save(NotificationState state) {
+    final content = jsonEncode(state.toJson());
     _pendingSave = _pendingSave.then((_) => _write(content));
     return _pendingSave;
   }

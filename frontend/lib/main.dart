@@ -13,6 +13,7 @@ import 'package:buy_beacon/services/notification_channel_service.dart';
 import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/utils/startup_step.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -45,6 +46,9 @@ void main() async {
   final guestService = GuestService();
   final guestReady = guestService.initialize();
 
+  final settingsService = SettingsService();
+  unawaited(settingsService.initialize());
+
   final productRepository = ProductRepository(
     sessionService: sessionService,
     guestService: guestService,
@@ -62,6 +66,8 @@ void main() async {
     notificationService: notificationService,
     locationService: locationService,
     productRepository: productRepository,
+    productProvider: productProvider,
+    settingsService: settingsService,
   );
 
   final shoppingOrchestrator = ShoppingOrchestrator(
@@ -82,6 +88,7 @@ void main() async {
         ChangeNotifierProvider.value(value: geofenceService),
         ChangeNotifierProvider.value(value: sessionService),
         ChangeNotifierProvider.value(value: guestService),
+        ChangeNotifierProvider.value(value: settingsService),
       ],
       child: const BuyBeaconApp(),
     ),

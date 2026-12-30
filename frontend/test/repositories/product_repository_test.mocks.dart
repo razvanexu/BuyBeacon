@@ -3,16 +3,17 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i5;
-import 'dart:ui' as _i11;
+import 'dart:async' as _i6;
+import 'dart:ui' as _i12;
 
-import 'package:buy_beacon/models/category_option.dart' as _i9;
-import 'package:buy_beacon/models/product.dart' as _i6;
-import 'package:buy_beacon/models/product_category.dart' as _i3;
-import 'package:buy_beacon/models/shop_location.dart' as _i8;
-import 'package:buy_beacon/services/api_service.dart' as _i7;
-import 'package:buy_beacon/services/database_service.dart' as _i4;
-import 'package:buy_beacon/services/session_service.dart' as _i10;
+import 'package:buy_beacon/models/category_option.dart' as _i10;
+import 'package:buy_beacon/models/product.dart' as _i7;
+import 'package:buy_beacon/models/product_category.dart' as _i4;
+import 'package:buy_beacon/models/shop_location.dart' as _i9;
+import 'package:buy_beacon/models/stock_answer.dart' as _i3;
+import 'package:buy_beacon/services/api_service.dart' as _i8;
+import 'package:buy_beacon/services/database_service.dart' as _i5;
+import 'package:buy_beacon/services/session_service.dart' as _i11;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:sqflite/sqflite.dart' as _i2;
 
@@ -37,122 +38,127 @@ class _FakeDatabase_0 extends _i1.SmartFake implements _i2.Database {
     : super(parent, parentInvocation);
 }
 
-class _FakeProductCategory_1 extends _i1.SmartFake
-    implements _i3.ProductCategory {
-  _FakeProductCategory_1(Object parent, Invocation parentInvocation)
+class _FakeStockAnswer_1 extends _i1.SmartFake implements _i3.StockAnswer {
+  _FakeStockAnswer_1(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeProductCategory_2 extends _i1.SmartFake
+    implements _i4.ProductCategory {
+  _FakeProductCategory_2(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
 /// A class which mocks [DatabaseService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockDatabaseService extends _i1.Mock implements _i4.DatabaseService {
+class MockDatabaseService extends _i1.Mock implements _i5.DatabaseService {
   MockDatabaseService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i5.Future<_i2.Database> get database =>
+  _i6.Future<_i2.Database> get database =>
       (super.noSuchMethod(
             Invocation.getter(#database),
-            returnValue: _i5.Future<_i2.Database>.value(
+            returnValue: _i6.Future<_i2.Database>.value(
               _FakeDatabase_0(this, Invocation.getter(#database)),
             ),
           )
-          as _i5.Future<_i2.Database>);
+          as _i6.Future<_i2.Database>);
 
   @override
-  _i5.Future<void> close() =>
+  _i6.Future<void> close() =>
       (super.noSuchMethod(
             Invocation.method(#close, []),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<int> addProduct(_i6.Product? product) =>
+  _i6.Future<int> addProduct(_i7.Product? product) =>
       (super.noSuchMethod(
             Invocation.method(#addProduct, [product]),
-            returnValue: _i5.Future<int>.value(0),
+            returnValue: _i6.Future<int>.value(0),
           )
-          as _i5.Future<int>);
+          as _i6.Future<int>);
 
   @override
-  _i5.Future<List<_i6.Product>> getProducts() =>
+  _i6.Future<List<_i7.Product>> getProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getProducts, []),
-            returnValue: _i5.Future<List<_i6.Product>>.value(<_i6.Product>[]),
+            returnValue: _i6.Future<List<_i7.Product>>.value(<_i7.Product>[]),
           )
-          as _i5.Future<List<_i6.Product>>);
+          as _i6.Future<List<_i7.Product>>);
 
   @override
-  _i5.Future<int> deleteProduct(int? id) =>
+  _i6.Future<int> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),
-            returnValue: _i5.Future<int>.value(0),
+            returnValue: _i6.Future<int>.value(0),
           )
-          as _i5.Future<int>);
+          as _i6.Future<int>);
 
   @override
-  _i5.Future<List<_i6.Product>> getAccountProducts(String? owner) =>
+  _i6.Future<List<_i7.Product>> getAccountProducts(String? owner) =>
       (super.noSuchMethod(
             Invocation.method(#getAccountProducts, [owner]),
-            returnValue: _i5.Future<List<_i6.Product>>.value(<_i6.Product>[]),
+            returnValue: _i6.Future<List<_i7.Product>>.value(<_i7.Product>[]),
           )
-          as _i5.Future<List<_i6.Product>>);
+          as _i6.Future<List<_i7.Product>>);
 
   @override
-  _i5.Future<void> replaceAccountProducts(
+  _i6.Future<void> replaceAccountProducts(
     String? owner,
-    List<_i6.Product>? products,
+    List<_i7.Product>? products,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#replaceAccountProducts, [owner, products]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> addAccountProduct(String? owner, _i6.Product? product) =>
+  _i6.Future<void> addAccountProduct(String? owner, _i7.Product? product) =>
       (super.noSuchMethod(
             Invocation.method(#addAccountProduct, [owner, product]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> deleteAccountProduct(int? id) =>
+  _i6.Future<void> deleteAccountProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteAccountProduct, [id]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> clearAccountProducts() =>
+  _i6.Future<void> clearAccountProducts() =>
       (super.noSuchMethod(
             Invocation.method(#clearAccountProducts, []),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 }
 
 /// A class which mocks [ApiService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockApiService extends _i1.Mock implements _i7.ApiService {
+class MockApiService extends _i1.Mock implements _i8.ApiService {
   MockApiService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i5.Future<List<_i8.ShopLocation>> findShops(
-    List<_i6.Product>? products, {
+  _i6.Future<List<_i9.ShopLocation>> findShops(
+    List<_i7.Product>? products, {
     double? latitude,
     double? longitude,
     String? token,
@@ -169,29 +175,66 @@ class MockApiService extends _i1.Mock implements _i7.ApiService {
                 #guestId: guestId,
               },
             ),
-            returnValue: _i5.Future<List<_i8.ShopLocation>>.value(
-              <_i8.ShopLocation>[],
+            returnValue: _i6.Future<List<_i9.ShopLocation>>.value(
+              <_i9.ShopLocation>[],
             ),
           )
-          as _i5.Future<List<_i8.ShopLocation>>);
+          as _i6.Future<List<_i9.ShopLocation>>);
 
   @override
-  _i5.Future<int> getMaxGuestProducts() =>
+  _i6.Future<_i3.StockAnswer> findStock(
+    List<_i7.Product>? products, {
+    double? latitude,
+    double? longitude,
+    String? token,
+    String? guestId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #findStock,
+              [products],
+              {
+                #latitude: latitude,
+                #longitude: longitude,
+                #token: token,
+                #guestId: guestId,
+              },
+            ),
+            returnValue: _i6.Future<_i3.StockAnswer>.value(
+              _FakeStockAnswer_1(
+                this,
+                Invocation.method(
+                  #findStock,
+                  [products],
+                  {
+                    #latitude: latitude,
+                    #longitude: longitude,
+                    #token: token,
+                    #guestId: guestId,
+                  },
+                ),
+              ),
+            ),
+          )
+          as _i6.Future<_i3.StockAnswer>);
+
+  @override
+  _i6.Future<int> getMaxGuestProducts() =>
       (super.noSuchMethod(
             Invocation.method(#getMaxGuestProducts, []),
-            returnValue: _i5.Future<int>.value(0),
+            returnValue: _i6.Future<int>.value(0),
           )
-          as _i5.Future<int>);
+          as _i6.Future<int>);
 
   @override
-  _i5.Future<_i3.ProductCategory> getProductCategory(
+  _i6.Future<_i4.ProductCategory> getProductCategory(
     String? product, {
     String? token,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#getProductCategory, [product], {#token: token}),
-            returnValue: _i5.Future<_i3.ProductCategory>.value(
-              _FakeProductCategory_1(
+            returnValue: _i6.Future<_i4.ProductCategory>.value(
+              _FakeProductCategory_2(
                 this,
                 Invocation.method(
                   #getProductCategory,
@@ -201,10 +244,10 @@ class MockApiService extends _i1.Mock implements _i7.ApiService {
               ),
             ),
           )
-          as _i5.Future<_i3.ProductCategory>);
+          as _i6.Future<_i4.ProductCategory>);
 
   @override
-  _i5.Future<void> saveProductCategory(
+  _i6.Future<void> saveProductCategory(
     String? product,
     String? categoryId, {
     String? token,
@@ -215,36 +258,36 @@ class MockApiService extends _i1.Mock implements _i7.ApiService {
               [product, categoryId],
               {#token: token},
             ),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<List<_i9.CategoryOption>> searchCategories(String? query) =>
+  _i6.Future<List<_i10.CategoryOption>> searchCategories(String? query) =>
       (super.noSuchMethod(
             Invocation.method(#searchCategories, [query]),
-            returnValue: _i5.Future<List<_i9.CategoryOption>>.value(
-              <_i9.CategoryOption>[],
+            returnValue: _i6.Future<List<_i10.CategoryOption>>.value(
+              <_i10.CategoryOption>[],
             ),
           )
-          as _i5.Future<List<_i9.CategoryOption>>);
+          as _i6.Future<List<_i10.CategoryOption>>);
 
   @override
-  _i5.Future<List<_i9.CategoryOption>> getMainCategories() =>
+  _i6.Future<List<_i10.CategoryOption>> getMainCategories() =>
       (super.noSuchMethod(
             Invocation.method(#getMainCategories, []),
-            returnValue: _i5.Future<List<_i9.CategoryOption>>.value(
-              <_i9.CategoryOption>[],
+            returnValue: _i6.Future<List<_i10.CategoryOption>>.value(
+              <_i10.CategoryOption>[],
             ),
           )
-          as _i5.Future<List<_i9.CategoryOption>>);
+          as _i6.Future<List<_i10.CategoryOption>>);
 }
 
 /// A class which mocks [SessionService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockSessionService extends _i1.Mock implements _i10.SessionService {
+class MockSessionService extends _i1.Mock implements _i11.SessionService {
   MockSessionService() {
     _i1.throwOnMissingStub(this);
   }
@@ -270,59 +313,59 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
           as bool);
 
   @override
-  _i5.Future<void> initialize() =>
+  _i6.Future<void> initialize() =>
       (super.noSuchMethod(
             Invocation.method(#initialize, []),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<bool> register(String? email, String? password) =>
+  _i6.Future<bool> register(String? email, String? password) =>
       (super.noSuchMethod(
             Invocation.method(#register, [email, password]),
-            returnValue: _i5.Future<bool>.value(false),
+            returnValue: _i6.Future<bool>.value(false),
           )
-          as _i5.Future<bool>);
+          as _i6.Future<bool>);
 
   @override
-  _i5.Future<bool> accountEmailsEnabled() =>
+  _i6.Future<bool> accountEmailsEnabled() =>
       (super.noSuchMethod(
             Invocation.method(#accountEmailsEnabled, []),
-            returnValue: _i5.Future<bool>.value(false),
+            returnValue: _i6.Future<bool>.value(false),
           )
-          as _i5.Future<bool>);
+          as _i6.Future<bool>);
 
   @override
-  _i5.Future<void> confirmRegistration(String? email, String? code) =>
+  _i6.Future<void> confirmRegistration(String? email, String? code) =>
       (super.noSuchMethod(
             Invocation.method(#confirmRegistration, [email, code]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> resendRegistration(String? email) =>
+  _i6.Future<void> resendRegistration(String? email) =>
       (super.noSuchMethod(
             Invocation.method(#resendRegistration, [email]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> requestPasswordReset(String? email) =>
+  _i6.Future<void> requestPasswordReset(String? email) =>
       (super.noSuchMethod(
             Invocation.method(#requestPasswordReset, [email]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> confirmPasswordReset(
+  _i6.Future<void> confirmPasswordReset(
     String? email,
     String? code,
     String? newPassword,
@@ -333,34 +376,34 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
               code,
               newPassword,
             ]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> login(String? email, String? password) =>
+  _i6.Future<void> login(String? email, String? password) =>
       (super.noSuchMethod(
             Invocation.method(#login, [email, password]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> changePassword(
+  _i6.Future<void> changePassword(
     String? currentPassword,
     String? newPassword,
   ) =>
       (super.noSuchMethod(
             Invocation.method(#changePassword, [currentPassword, newPassword]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<bool> beginPasswordChange(
+  _i6.Future<bool> beginPasswordChange(
     String? currentPassword,
     String? newPassword,
   ) =>
@@ -369,12 +412,12 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
               currentPassword,
               newPassword,
             ]),
-            returnValue: _i5.Future<bool>.value(false),
+            returnValue: _i6.Future<bool>.value(false),
           )
-          as _i5.Future<bool>);
+          as _i6.Future<bool>);
 
   @override
-  _i5.Future<void> requestPasswordChangeCode(
+  _i6.Future<void> requestPasswordChangeCode(
     String? currentPassword,
     String? newPassword,
   ) =>
@@ -383,55 +426,55 @@ class MockSessionService extends _i1.Mock implements _i10.SessionService {
               currentPassword,
               newPassword,
             ]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> confirmPasswordChange(String? code) =>
+  _i6.Future<void> confirmPasswordChange(String? code) =>
       (super.noSuchMethod(
             Invocation.method(#confirmPasswordChange, [code]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> logout() =>
+  _i6.Future<void> logout() =>
       (super.noSuchMethod(
             Invocation.method(#logout, []),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> expire(String? rejectedToken) =>
+  _i6.Future<void> expire(String? rejectedToken) =>
       (super.noSuchMethod(
             Invocation.method(#expire, [rejectedToken]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  _i5.Future<void> acknowledgeExpired() =>
+  _i6.Future<void> acknowledgeExpired() =>
       (super.noSuchMethod(
             Invocation.method(#acknowledgeExpired, []),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
           )
-          as _i5.Future<void>);
+          as _i6.Future<void>);
 
   @override
-  void addListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i11.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i12.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );

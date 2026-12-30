@@ -45,7 +45,7 @@ This monorepo has two halves:
    (`google_places` or `openstreetmap`) and `matchConfidence` (currently
    always `CATEGORY_MATCH`).
 5. The app registers proximity checks around those shops, re-fetches after
-   moving ≥300 m, and sends a notification for the closest newly entered shop.
+   moving ≥300 m, and notifies the closest shop nearby for each product.
 
 ## API
 

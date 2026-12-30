@@ -3,9 +3,12 @@ import 'dart:core';
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/product_category.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/services/settings_service.dart';
+import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:buy_beacon/widgets/stop_app_button.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +17,7 @@ import 'package:provider/provider.dart';
 
 import '../utils/closest_shops.dart';
 import '../utils/location_utils.dart';
+import '../utils/stock_texts.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -54,6 +58,7 @@ class _MapScreenState extends State<MapScreen> {
     List<ShopLocation> allLocations,
     Map<String, ProductCategory> productCategories,
     AppLocation? userLocation,
+    ShopPreference shopPreference,
   ) {
     final Set<Marker> markers = {};
     if (userLocation == null || allLocations.isEmpty) {
@@ -73,7 +78,12 @@ class _MapScreenState extends State<MapScreen> {
             distance: calculateDistance(userLatLng, LatLng(shop.latitude, shop.longitude)),
           ),
         )
-        .where((entry) => entry.distance <= _visibleRadiusMeters || entry.shop.isChosen)
+        .where(
+          (entry) =>
+              entry.distance <= _visibleRadiusMeters ||
+              entry.shop.isChosen ||
+              entry.shop.hasKnownStock,
+        )
         .toList();
 
     if (shopsWithDistance.isEmpty) {
@@ -84,21 +94,17 @@ class _MapScreenState extends State<MapScreen> {
       shops: shopsWithDistance.map((entry) => entry.shop),
       productCategories: productCategories,
       userPosition: userLatLng,
+      preferStockWithin: shopPreference == ShopPreference.inStock ? _nearRadiusMeters : 0,
     );
 
     for (final entry in shopsWithDistance) {
       final shop = entry.shop;
       final distance = entry.distance;
-      final distanceSnippet = 'La ${(distance / 1000).toStringAsFixed(2).replaceAll('.', ',')} km';
 
-      String productsDisplayString = shop.products.join(', ');
-      if (productsDisplayString.length > 200) {
-        productsDisplayString = '${productsDisplayString.substring(0, 200)}...';
+      String stockSnippet = stockAtShop(shop, shop.products);
+      if (stockSnippet.length > 200) {
+        stockSnippet = '${stockSnippet.substring(0, 200)}...';
       }
-      final String productSnippet = shop.products.isNotEmpty
-          ? productsDisplayString
-          : 'Niciun produs';
-      final evidenceSnippet = shop.evidenceLabel;
 
       final double hue =
           highlighted[shop]?.markerHue ??
@@ -108,11 +114,11 @@ class _MapScreenState extends State<MapScreen> {
         Marker(
           // Chain branches often share the exact same display name. Coordinates
           // keep every physical branch as a separate marker.
-          markerId: MarkerId(shop.shopId ?? '${shop.name}_${shop.latitude}_${shop.longitude}'),
+          markerId: MarkerId(shop.key),
           position: LatLng(shop.latitude, shop.longitude),
           infoWindow: InfoWindow(
-            title: shop.name,
-            snippet: '$distanceSnippet - $productSnippet - $evidenceSnippet',
+            title: shop.targetProducts.isEmpty ? shop.name : chosenShopTitle(shop.name),
+            snippet: '$stockSnippet · ${shortDistance(distance)}',
           ),
           icon: BitmapDescriptor.defaultMarkerWithHue(hue),
         ),
@@ -123,6 +129,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shopPreference = context.watch<SettingsService>().shopPreference;
     // The top-level consumer listens for user location changes.
     return Consumer2<LocationService, ShoppingOrchestrator>(
       builder: (context, locationService, orchestrator, child) {
@@ -156,12 +163,13 @@ class _MapScreenState extends State<MapScreen> {
               allShopLocations,
               snapshot.data?.productCategories ?? const {},
               userLocation,
+              shopPreference,
             );
 
             return Scaffold(
               appBar: AppBar(
                 title: const Text('Magazine apropiate'),
-                actions: const [StopAppButton()],
+                actions: const [RefreshStockButton(), StopAppButton()],
                 bottom: PreferredSize(
                   preferredSize: const Size.fromHeight(4.0),
                   child: isLoading ? const LinearProgressIndicator() : const SizedBox.shrink(),

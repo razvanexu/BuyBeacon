@@ -212,6 +212,24 @@ void main() {
       expect(await productRepository.resolveCategories(['baterie']), {'baterie': electronics});
     });
 
+    test('keeps the last known category when a later lookup fails', () async {
+      var now = DateTime(2026, 12, 30, 10);
+      final repository = ProductRepository(
+        databaseService: mockDatabaseService,
+        apiService: mockApiService,
+        clock: () => now,
+      );
+      when(mockApiService.getProductCategory('paine')).thenAnswer((_) async => food);
+      await repository.resolveCategories(['paine']);
+      when(
+        mockApiService.getProductCategory('paine'),
+      ).thenAnswer((_) async => throw ApiException('down'));
+      now = now.add(const Duration(minutes: 10));
+
+      expect(await repository.resolveCategories(['paine']), {'paine': food});
+      verify(mockApiService.getProductCategory('paine')).called(2);
+    });
+
     test('leaves the product out when the lookup takes longer than 5 seconds', () {
       fakeAsync((async) {
         when(mockApiService.getProductCategory('paine')).thenAnswer((_) => Completer<ProductCategory>().future);

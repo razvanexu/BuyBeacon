@@ -1,6 +1,7 @@
 import 'package:buy_beacon/models/app_geofence_event.dart';
 import 'package:buy_beacon/models/app_location.dart';
 import 'package:buy_beacon/models/shop_location.dart';
+import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/services/geofence_service.dart';
 import 'package:buy_beacon/services/geofence_state_store.dart';
 import 'package:buy_beacon/services/location_service.dart';
@@ -300,6 +301,56 @@ void main() {
 
         expect(events.single.action, GeofenceAction.enter);
         expect(geofenceService.nearbyShops.single.name, 'Shop 1');
+      });
+
+      test('stays the shop where the user is when a search misses it', () async {
+        moveTo(1.0);
+        moveTo(1.00001);
+        moveTo(1.00001);
+        await add();
+        final shop = geofenceService.geofenceData.values.single;
+        expect(geofenceService.isInside(shop), isTrue);
+
+        final refresh = geofenceService.addGeofences([
+          ShopLocation(name: 'Shop 2', latitude: 3.0, longitude: 1.0, products: ['lapte']),
+        ]);
+        expect(geofenceService.isUpdating, isTrue);
+        await refresh;
+
+        expect(geofenceService.isUpdating, isFalse);
+        expect(geofenceService.isInside(shop), isTrue);
+        expect(geofenceService.isInside(geofenceService.geofenceData.values.single), isFalse);
+        moveTo(1.01);
+        expect(geofenceService.isInside(shop), isFalse);
+      });
+
+      test('gets its new stock without another position or a new event', () async {
+        moveTo(1.0);
+        moveTo(1.00001);
+        moveTo(1.00001);
+        await add();
+        var updates = 0;
+        geofenceService.onShopsUpdated.listen((_) => updates++);
+        clearInteractions(mockLocationService);
+        ShopLocation withStock(String name, double latitude) => ShopLocation(
+          name: name,
+          latitude: latitude,
+          longitude: 1.0,
+          products: ['lapte'],
+          availability: const {'lapte': StockState.inStock},
+        );
+
+        geofenceService.updateShops([withStock('Shop 1', 1.0), withStock('Unknown', 3.0)]);
+        await Future<void>.delayed(Duration.zero);
+        geofenceService.updateShops([withStock('Shop 1', 1.0)]);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(geofenceService.geofenceData.values.single.availability, {
+          'lapte': StockState.inStock,
+        });
+        expect(events, hasLength(1));
+        expect(updates, 1);
+        verifyNever(mockLocationService.getCurrentLocation());
       });
 
       test('waits for another position when only the last one is near it', () async {
