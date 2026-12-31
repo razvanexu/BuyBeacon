@@ -35,12 +35,12 @@ public class AddressFinder {
         this.googleLimiter = googleLimiter;
     }
 
-    public AddressPlaceDto find(long accountId, String text) {
+    public AddressPlaceDto find(long companyId, String text) {
         String address = TextInput.singleLine(text, MAX_LENGTH)
                 .orElseThrow(() -> new ApiException(ErrorCode.MALFORMED_REQUEST));
         Optional<AddressPlaceDto> onOpenStreetMap = findOnOpenStreetMap(address);
         return onOpenStreetMap.filter(AddressPlaceDto::exact)
-                .or(() -> findOnGoogle(accountId, address))
+                .or(() -> findOnGoogle(companyId, address))
                 .or(() -> onOpenStreetMap)
                 .orElseThrow(() -> new ApiException(ErrorCode.ADDRESS_NOT_FOUND));
     }
@@ -76,8 +76,8 @@ public class AddressFinder {
                 .orElse(null);
     }
 
-    private Optional<AddressPlaceDto> findOnGoogle(long accountId, String address) {
-        if (!googleLimiter.tryUse(accountId)) {
+    private Optional<AddressPlaceDto> findOnGoogle(long companyId, String address) {
+        if (!googleLimiter.tryUse(companyId)) {
             return Optional.empty();
         }
         try {

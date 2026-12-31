@@ -21,13 +21,21 @@ import java.util.Optional;
 
 public interface StoreRepository extends JpaRepository<Store, Long> {
 
-    @EntityGraph(attributePaths = "company")
+    @EntityGraph(attributePaths = {"company", "manager"})
     List<Store> findAllByOrderById();
 
-    @EntityGraph(attributePaths = "company")
+    @EntityGraph(attributePaths = {"company", "manager"})
     List<Store> findByStatusOrderById(StoreStatus status);
 
+    @EntityGraph(attributePaths = "manager")
     List<Store> findByCompanyIdOrderById(long companyId);
+
+    @EntityGraph(attributePaths = "manager")
+    List<Store> findByManagerIdOrderById(long managerId);
+
+    boolean existsByIdAndCompanyId(long id, long companyId);
+
+    boolean existsByIdAndManagerId(long id, long managerId);
 
     @Query("""
             SELECT new com.buybeacon.backend.model.ProductsVersion(s.locationVersion, s.productsUploadedAt)

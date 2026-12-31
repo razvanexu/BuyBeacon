@@ -28,7 +28,7 @@ public class CompanyAuthenticationConverter implements Converter<Jwt, AbstractAu
             throw new InvalidBearerTokenException("The token does not belong to a company account");
         }
         CompanyAccount account = accountRepository.findById(accountId(jwt))
-                .filter(found -> found.getCompany().isEnabled())
+                .filter(found -> found.isEnabled() && found.getCompany().isEnabled())
                 .filter(found -> JwtTokenService.hasVersion(jwt, found.getTokenVersion()))
                 .orElseThrow(() -> new InvalidBearerTokenException(
                         "Company account is missing or disabled, or the token was revoked"));

@@ -20,8 +20,12 @@ public class AccountEmailDelivery {
         this.events = events;
     }
 
+    public boolean isConfigured() {
+        return sender.isConfigured();
+    }
+
     public void send(String recipient, AccountEmails message) {
-        if (!sender.isConfigured()) {
+        if (!isConfigured()) {
             throw new ApiException(ErrorCode.EMAIL_UNAVAILABLE);
         }
         sender.send(recipient, message.subject(), message.text(), message.html());

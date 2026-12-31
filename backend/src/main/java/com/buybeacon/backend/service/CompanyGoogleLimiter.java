@@ -24,16 +24,16 @@ public class CompanyGoogleLimiter {
         this.clock = clock;
     }
 
-    public synchronized boolean tryUse(long accountId) {
+    public synchronized boolean tryUse(long companyId) {
         LocalDate now = LocalDate.ofInstant(clock.instant(), ZONE);
         if (!now.equals(today)) {
             searchesToday.clear();
             today = now;
         }
-        if (searchesToday.getOrDefault(accountId, 0) >= MAX_PER_DAY || !usage.tryUse()) {
+        if (searchesToday.getOrDefault(companyId, 0) >= MAX_PER_DAY || !usage.tryUse()) {
             return false;
         }
-        searchesToday.merge(accountId, 1, Integer::sum);
+        searchesToday.merge(companyId, 1, Integer::sum);
         return true;
     }
 }

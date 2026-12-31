@@ -401,7 +401,7 @@ class StoreProductIntegrationTest {
         upload(first, source, "nume\nLapte").andExpect(status().isOk());
         upload(first, target, "nume\nLapte").andExpect(status().isOk());
         StoreDto moved = storeService.updateStore(session(first), target.id(),
-                new SaveStoreRequestDto("Colț", "Str. Mare 2", 44.45, 26.07, SHOP_ID, target.version()));
+                new SaveStoreRequestDto("Colț", "Str. Mare 2", 44.45, 26.07, SHOP_ID, null, target.version()));
         assertThat(moved.productsOutdated()).isTrue();
 
         send(HttpMethod.POST, path(target) + "/copy?locationVersion=" + target.locationVersion() + "&from=" + source.id(),
@@ -1038,14 +1038,14 @@ class StoreProductIntegrationTest {
 
     private StoreDto add(CompanyDto company, String shopId) {
         return storeService.addStore(session(company),
-                new SaveStoreRequestDto("Colț", "Str. Mare 1", 44.45, 26.07, shopId, null));
+                new SaveStoreRequestDto("Colț", "Str. Mare 1", 44.45, 26.07, shopId, null, null));
     }
 
     private StoreDto change(StoreDto store, String name, String address, double latitude, String shopId) {
         CompanySession session = session(first);
         int version = storeService.getStores(session).getFirst().version();
         return storeService.updateStore(session, store.id(),
-                new SaveStoreRequestDto(name, address, latitude, 26.07, shopId, version));
+                new SaveStoreRequestDto(name, address, latitude, 26.07, shopId, null, version));
     }
 
     private void remove(StoreDto store, String change) {
@@ -1103,12 +1103,12 @@ class StoreProductIntegrationTest {
     }
 
     private CompanySession session(CompanyDto company) {
-        CompanyAccount account = companyAccountRepository.findByCompanyId(company.id()).orElseThrow();
+        CompanyAccount account = companyAccountRepository.findAdmin(company.id()).orElseThrow();
         return new CompanySession(account.getId(), account.getTokenVersion());
     }
 
     private String token(CompanyDto company) {
-        return jwtTokenService.issueToken(companyAccountRepository.findByCompanyId(company.id()).orElseThrow()).token();
+        return jwtTokenService.issueToken(companyAccountRepository.findAdmin(company.id()).orElseThrow()).token();
     }
 
     private ResultActions send(HttpMethod method, String path, String token, MediaType type, String body)

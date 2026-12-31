@@ -100,7 +100,7 @@ class CompanyShopSnapshotIntegrationTest {
     void createCompany() {
         when(mapShopFinder.isNear(anyString(), anyDouble(), anyDouble())).thenReturn(true);
         company = companyAdminService.createCompany(1, "Prima", UUID.randomUUID() + "@example.com", "parola-buna");
-        CompanyAccount account = accountRepository.findByCompanyId(company.id()).orElseThrow();
+        CompanyAccount account = accountRepository.findAdmin(company.id()).orElseThrow();
         session = new CompanySession(account.getId(), account.getTokenVersion());
     }
 
@@ -209,6 +209,6 @@ class CompanyShopSnapshotIntegrationTest {
     }
 
     private SaveStoreRequestDto request(double latitude, String shopId, Integer version) {
-        return new SaveStoreRequestDto("Colț", "Str. Mare 1", latitude, 26.07, shopId, version);
+        return new SaveStoreRequestDto("Colț", "Str. Mare 1", latitude, 26.07, shopId, null, version);
     }
 }

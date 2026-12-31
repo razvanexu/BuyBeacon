@@ -1,7 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.AuthResponseDto;
-import com.buybeacon.backend.dto.CompanyDto;
+import com.buybeacon.backend.dto.CompanyProfileDto;
 import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
@@ -41,21 +41,22 @@ public class CompanyAuthService {
         CompanyAccount account = findByCredentials(email, password)
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS));
         loginAttemptLimiter.reset(PasswordCheck.COMPANY_LOGIN, email, clientIp);
-        if (!account.getCompany().isEnabled()) {
+        if (!account.isEnabled() || !account.getCompany().isEnabled()) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         }
         return jwtTokenService.issueToken(account);
     }
 
-    public CompanyDto getCompany(long accountId) {
+    public CompanyProfileDto getProfile(long accountId) {
         return accountRepository.findById(accountId)
-                .map(CompanyDto::from)
+                .map(CompanyProfileDto::from)
                 .orElseThrow(() -> new ApiException(ErrorCode.LOGIN_REQUIRED));
     }
 
     private Optional<CompanyAccount> findByCredentials(String email, String password) {
         Optional<CompanyAccount> account = credentialRules.normalizeEmail(email)
-                .flatMap(accountRepository::findByEmail);
+                .flatMap(accountRepository::findByEmail)
+                .filter(CompanyAccount::hasPassword);
         String hash = account.map(CompanyAccount::getPasswordHash).orElse(credentialRules.unknownAccountHash());
         boolean passwordMatches = credentialRules.matches(password, hash);
         return account.filter(found -> passwordMatches);

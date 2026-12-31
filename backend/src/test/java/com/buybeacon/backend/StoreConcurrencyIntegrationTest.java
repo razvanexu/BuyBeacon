@@ -7,6 +7,7 @@ import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.ShoppingListItemDto;
 import com.buybeacon.backend.dto.StoreDto;
 import com.buybeacon.backend.dto.StoreProductDto;
+import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.entity.ShoppingListItem;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.exception.ApiException;
@@ -16,12 +17,15 @@ import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.model.UserRole;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
+import com.buybeacon.backend.repository.CompanyPasswordLinkRepository;
 import com.buybeacon.backend.repository.CompanyRepository;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.AccountService;
+import com.buybeacon.backend.service.CompanyAccountService;
 import com.buybeacon.backend.service.CompanyAdminService;
+import com.buybeacon.backend.service.EmailSender;
 import com.buybeacon.backend.service.MapShopFinder;
 import com.buybeacon.backend.service.ShoppingListService;
 import com.buybeacon.backend.service.StoreAdminService;
@@ -36,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -44,7 +49,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,6 +70,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -79,6 +90,10 @@ class StoreConcurrencyIntegrationTest {
     private CompanyAccountRepository companyAccountRepository;
     @Autowired
     private CompanyAdminService companyAdminService;
+    @Autowired
+    private CompanyAccountService companyAccountService;
+    @Autowired
+    private CompanyPasswordLinkRepository linkRepository;
     @Autowired
     private StoreService storeService;
     @Autowired
@@ -106,6 +121,10 @@ class StoreConcurrencyIntegrationTest {
     private GooglePlacesClient googlePlacesClient;
     @MockitoBean
     private MapShopFinder mapShopFinder;
+    @MockitoBean
+    private EmailSender emailSender;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private final String testId = UUID.randomUUID().toString();
     private final List<Long> companyIds = new ArrayList<>();
@@ -172,7 +191,7 @@ class StoreConcurrencyIntegrationTest {
                 if (!moved) {
                     moved = true;
                     storeService.updateStore(session, store.id(), new SaveStoreRequestDto(
-                            "Colț", "Alt loc 2", 44.5, 26.1, null, store.version()));
+                            "Colț", "Alt loc 2", 44.5, 26.1, null, null, store.version()));
                 }
                 return super.read(target, offset, length);
             }
@@ -193,7 +212,7 @@ class StoreConcurrencyIntegrationTest {
 
         Future<ShoppingListItemDto> choice = chooseDuring(itemId, "store:" + store.id(),
                 () -> storeService.updateStore(session, store.id(), new SaveStoreRequestDto(store.name(),
-                        store.address(), store.latitude(), store.longitude(), shopId, store.version())));
+                        store.address(), store.latitude(), store.longitude(), shopId, null, store.version())));
 
         assertThat(choice.get().targetShop().shopId()).isEqualTo(shopId);
         assertThat(shoppingListService.getItems(admin.getId()).getFirst().targetShop().shopId()).isEqualTo(shopId);
@@ -213,7 +232,7 @@ class StoreConcurrencyIntegrationTest {
 
         Future<ShoppingListItemDto> choice = chooseDuring(second, oldShopId,
                 () -> storeService.updateStore(session, store.id(), new SaveStoreRequestDto(store.name(),
-                        store.address(), store.latitude(), store.longitude(), newShopId, store.version())));
+                        store.address(), store.latitude(), store.longitude(), newShopId, null, store.version())));
 
         assertThat(choice.get().targetShop().name()).isEqualTo("Harta");
         assertThat(shoppingListService.getItems(admin.getId()))
@@ -229,7 +248,7 @@ class StoreConcurrencyIntegrationTest {
         long second = shoppingListService.addItem(admin.getId(), "paine").id();
         shoppingListService.setTargetShop(admin.getId(), first, shopId);
         storeService.updateStore(session, store.id(), new SaveStoreRequestDto("Alt nume",
-                store.address(), store.latitude(), store.longitude(), shopId, currentVersion(session)));
+                store.address(), store.latitude(), store.longitude(), shopId, null, currentVersion(session)));
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<ShoppingListItemDto> choice = transactionTemplate.execute(status -> {
@@ -326,7 +345,7 @@ class StoreConcurrencyIntegrationTest {
         shoppingListService.setTargetShop(admin.getId(), first, shopId);
         disable(lower);
         storeService.updateStore(session, lower.id(), new SaveStoreRequestDto(lower.name(), lower.address(),
-                lower.latitude(), lower.longitude(), "place:new-" + testId, currentVersion(session)));
+                lower.latitude(), lower.longitude(), "place:new-" + testId, null, currentVersion(session)));
         StoreDto higher = storeService.addStore(session, storeRequest(shopId));
         disable(higher);
 
@@ -387,7 +406,7 @@ class StoreConcurrencyIntegrationTest {
                 ShoppingListItem item = itemRepository.findById(itemId).orElseThrow();
                 assertThat(resultOf(executor.submit(() -> storeService.updateStore(session, store.id(),
                         new SaveStoreRequestDto(store.name(), store.address(), store.latitude(), store.longitude(),
-                                shopId, store.version())))).shopId()).isEqualTo(shopId);
+                                shopId, null, store.version())))).shopId()).isEqualTo(shopId);
                 item.setResolved(true);
             });
         }
@@ -441,6 +460,78 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
+    void anUploadWaitingWhileTheStoreGetsAnotherManagerIsRejected() throws Exception {
+        CompanySession owner = session(createAccount("prima"));
+        CompanyAccount manager = companyAccountRepository.save(CompanyAccount.manager(
+                companyRepository.findById(companyIds.getFirst()).orElseThrow(), "Ana", "ana-" + testId + "@example.com",
+                null, Instant.now()));
+        CompanySession session = new CompanySession(manager.getId(), 0);
+        StoreDto store = storeService.addStore(owner, storeRequestFor(manager.getId()));
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> upload = transactionTemplate.execute(status -> {
+                storeService.updateStore(owner, store.id(), storeRequestFor(null));
+                Future<?> started = executor.submit(() -> storeProductService.replaceProducts(
+                        session, store.id(), seen(store), false,
+                        new ByteArrayInputStream("nume\nLapte".getBytes(StandardCharsets.UTF_8))));
+                assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+            assertThatThrownBy(() -> upload.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.STORE_NOT_FOUND));
+        }
+        assertThat(storeProductService.getProducts(owner, store.id()).products()).isEmpty();
+    }
+
+    @Test
+    void aLinkAskedForWhileTheEmailIsChangedIsNotSentToTheOldAddress() throws Exception {
+        when(emailSender.isConfigured()).thenReturn(true);
+        setEmails(true);
+        long accountId = createAccount("prima");
+        String oldEmail = "prima-" + testId + "@example.com";
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> request = transactionTemplate.execute(status -> {
+                companyAdminService.changeEmail(admin.getId(), companyIds.getFirst(), "noua-" + testId + "@example.com");
+                Future<?> started = executor.submit(() -> companyAccountService.requestLink(oldEmail, testId));
+                assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+            request.get(10, TimeUnit.SECONDS);
+        } finally {
+            setEmails(false);
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM company_password_links WHERE account_id = ?",
+                Integer.class, accountId)).isEqualTo(1);
+        verify(emailSender, after(300).never()).send(eq(oldEmail), anyString(), anyString(), anyString());
+    }
+
+    private void setEmails(boolean enabled) {
+        jdbcTemplate.update("UPDATE app_settings SET setting_value = ? WHERE setting_key = 'account.emails-enabled'",
+                String.valueOf(enabled));
+    }
+
+    @Test
+    void aLinkUsedTwiceAtTheSameTimeWorksOnce() throws Exception {
+        long accountId = createAccount("prima");
+        String tokenHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(testId.getBytes(StandardCharsets.UTF_8)));
+        linkRepository.save(tokenHash, accountId, Instant.now().plusSeconds(60));
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> second = transactionTemplate.execute(status -> {
+                companyAccountService.setPassword(testId, "prima-parola");
+                Future<?> started = executor.submit(() -> companyAccountService.setPassword(testId, "a-doua-parola"));
+                assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+            assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_LINK));
+        }
+        assertThat(session(accountId).tokenVersion()).isEqualTo(1);
+    }
+
+    @Test
     void changesWaitingForACompanyBeingDisabledAreRejected() throws Exception {
         assertWaitingChangesAreRejected(() -> updateCompany(false, null));
     }
@@ -486,18 +577,22 @@ class StoreConcurrencyIntegrationTest {
         CompanyDto company = companyAdminService.createCompany(
                 admin.getId(), name, name + "-" + testId + "@example.com", PASSWORD);
         companyIds.add(company.id());
-        return companyAccountRepository.findByCompanyId(company.id()).orElseThrow().getId();
+        return companyAccountRepository.findAdmin(company.id()).orElseThrow().getId();
     }
 
     private CompanySession session(long accountId) {
-        return new CompanySession(accountId, companyAccountRepository.findTokenVersion(accountId).orElseThrow());
+        return new CompanySession(accountId, companyAccountRepository.findState(accountId).orElseThrow().tokenVersion());
     }
 
     private void updateCompany(Boolean enabled, String password) {
         companyAdminService.updateCompany(admin.getId(), companyIds.getFirst(), null, enabled, password, null);
     }
 
+    private SaveStoreRequestDto storeRequestFor(Long managerId) {
+        return new SaveStoreRequestDto("Colț", "Str. Mare 1", 44.45, 26.07, null, managerId, 0);
+    }
+
     private SaveStoreRequestDto storeRequest(String shopId) {
-        return new SaveStoreRequestDto("Colț", "Str. Mare 1", 44.45, 26.07, shopId, 0);
+        return new SaveStoreRequestDto("Colț", "Str. Mare 1", 44.45, 26.07, shopId, null, 0);
     }
 }
