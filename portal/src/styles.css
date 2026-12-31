@@ -180,6 +180,31 @@ legend {
   list-style: none;
 }
 
+.notice {
+  position: sticky;
+  z-index: 1;
+  top: 0.5rem;
+}
+
+.notice > .message {
+  box-shadow: 0 2px 10px rgb(0 0 0 / 30%);
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.choices > li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.choices .button {
+  flex: none;
+}
+
 .badge {
   padding: 0.1rem 0.6rem;
   border: 1px solid currentcolor;

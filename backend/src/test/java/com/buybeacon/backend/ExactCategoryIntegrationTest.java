@@ -5,6 +5,7 @@ import com.buybeacon.backend.dto.CategorySuggestionDto;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.model.MainCategory;
 import com.buybeacon.backend.model.UserRole;
+import com.buybeacon.backend.repository.ProductCategoryVoteRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.CategorySearchService;
 import com.buybeacon.backend.service.JwtTokenService;
@@ -31,6 +32,8 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -62,6 +65,8 @@ class ExactCategoryIntegrationTest {
     private UserRepository users;
     @Autowired
     private JwtTokenService tokens;
+    @Autowired
+    private ProductCategoryVoteRepository votes;
 
     @MockitoBean
     private WebSearchService webSearchService;
@@ -96,7 +101,12 @@ class ExactCategoryIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/admin/product-categories/disputes").header("Authorization", bearer(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].product").value("bb67 test"))
-                .andExpect(jsonPath("$[0].votes").value(2));
+                .andExpect(jsonPath("$[0].fixed").value(false))
+                .andExpect(jsonPath("$[0].category.id").value("ha-6-14-2"))
+                .andExpect(jsonPath("$[0].category.name").value("Cuie"))
+                .andExpect(jsonPath("$[0].category.parentName").isNotEmpty())
+                .andExpect(jsonPath("$[0].choices[*].category.id").value(containsInAnyOrder("ha-6-14-2", "fb-2-1-3")))
+                .andExpect(jsonPath("$[0].choices[*].votes").value(contains(1, 1)));
         mockMvc.perform(put("/api/admin/product-categories/override").header("Authorization", bearer(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"product\":\"BB67 test\",\"categoryId\":\"fb-2-1-3\"}"))
@@ -116,6 +126,50 @@ class ExactCategoryIntegrationTest {
         mockMvc.perform(get("/api/admin/product-categories/votes").header("Authorization", bearer(admin))
                         .param("product", "BB67 test"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void unsettledDisputesComeFirstAndSettledOnesStayVisible() throws Exception {
+        User admin = createVoter("admin-order", UserRole.ADMIN);
+        List<User> voters = List.of(createVoter("ana-order", UserRole.USER), createVoter("dan-order", UserRole.USER),
+                createVoter("eva-order", UserRole.USER));
+        voteAll("bb75 mic", voters, "fb-1-3", "fb-2-1-3");
+        voteAll("bb75 mare", voters, "fb-1-3", "fb-2-1-3", "fb-1-3");
+        voteAll("bb75 fixat", voters, "fb-1-3", "fb-2-1-3", "fb");
+        voteAll("bb75 la fel", voters, "fb-1-3", "fb-1-3", "fb-1-3");
+        fix(admin, "bb75 fixat", "fb-2-1-3");
+        fix(admin, "bb75 fara voturi", "fb");
+
+        disputes(admin, 0, 50)
+                .andExpect(jsonPath("$[*].product").value(
+                        contains("bb75 mare", "bb75 mic", "bb75 fixat", "bb75 fara voturi")))
+                .andExpect(jsonPath("$[*].fixed").value(contains(false, false, true, true)))
+                .andExpect(jsonPath("$[*].category.id").value(contains("fb-1-3", "fb-1-3", "fb-2-1-3", "fb")))
+                .andExpect(jsonPath("$[0].choices[*].votes").value(contains(2, 1)))
+                .andExpect(jsonPath("$[2].choices.length()").value(3))
+                .andExpect(jsonPath("$[3].category.parentName").value(nullValue()))
+                .andExpect(jsonPath("$[3].choices").isEmpty());
+        disputes(admin, 1, 2).andExpect(jsonPath("$[*].product").value(contains("bb75 mic", "bb75 fixat")));
+        disputes(admin, 4, 2).andExpect(jsonPath("$").isEmpty());
+    }
+
+    private void voteAll(String product, List<User> voters, String... categoryIds) {
+        for (int i = 0; i < categoryIds.length; i++) {
+            votes.saveVote(product, voters.get(i).getId(), categoryIds[i]);
+        }
+    }
+
+    private void fix(User admin, String product, String categoryId) throws Exception {
+        mockMvc.perform(put("/api/admin/product-categories/override").header("Authorization", bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"product\":\"" + product + "\",\"categoryId\":\"" + categoryId + "\"}"))
+                .andExpect(status().isNoContent());
+    }
+
+    private ResultActions disputes(User admin, int offset, int limit) throws Exception {
+        return mockMvc.perform(get("/api/admin/product-categories/disputes").header("Authorization", bearer(admin))
+                        .param("offset", String.valueOf(offset)).param("limit", String.valueOf(limit)))
+                .andExpect(status().isOk());
     }
 
     private User createVoter(String name, UserRole role) {

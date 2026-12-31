@@ -1,10 +1,14 @@
 package com.buybeacon.backend.repository;
 
+import com.buybeacon.backend.dto.CategorySuggestionDto;
 import com.buybeacon.backend.dto.ProductCategoryDisputeDto;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -66,17 +70,55 @@ public class ProductCategoryVoteRepository {
     }
 
     public List<ProductCategoryDisputeDto> findDisputes(int offset, int limit) {
-        return jdbc.sql("""
-                SELECT v.normalized_product, COUNT(DISTINCT v.category_id) AS category_count,
-                       COUNT(*) AS vote_count, o.category_id AS fixed_category
+        Map<String, List<ProductCategoryDisputeDto.Choice>> choices = new HashMap<>();
+        List<ProductCategoryDisputeDto> disputes = jdbc.sql("""
+                SELECT d.product, o.category_id IS NOT NULL AS is_fixed,
+                       c.id AS category_id, c.name_ro AS category_name, parent.name_ro AS parent_name
+                FROM (
+                    SELECT normalized_product AS product FROM product_category_vote
+                    GROUP BY normalized_product HAVING COUNT(DISTINCT category_id) > 1
+                    UNION
+                    SELECT normalized_product FROM product_category_override
+                ) d
+                LEFT JOIN product_category_override o ON o.normalized_product = d.product
+                LEFT JOIN product_category_consensus s ON s.normalized_product = d.product
+                JOIN taxonomy_categories c ON c.id = COALESCE(o.category_id, s.category_id)
+                LEFT JOIN taxonomy_categories parent ON parent.id = c.parent_id
+                LEFT JOIN (
+                    SELECT normalized_product, COUNT(*) AS votes FROM product_category_vote
+                    GROUP BY normalized_product
+                ) v ON v.normalized_product = d.product
+                ORDER BY is_fixed, COALESCE(v.votes, 0) DESC, d.product LIMIT ? OFFSET ?
+                """).params(limit, offset).query((rs, row) -> {
+            String product = rs.getString("product");
+            return new ProductCategoryDisputeDto(product, toCategory(rs), rs.getBoolean("is_fixed"),
+                    choices.computeIfAbsent(product, any -> new ArrayList<>()));
+        }).list();
+        if (!disputes.isEmpty()) {
+            readChoices(choices);
+        }
+        return disputes;
+    }
+
+    private void readChoices(Map<String, List<ProductCategoryDisputeDto.Choice>> choices) {
+        jdbc.sql("""
+                SELECT v.normalized_product, COUNT(*) AS votes,
+                       c.id AS category_id, c.name_ro AS category_name, parent.name_ro AS parent_name
                 FROM product_category_vote v
-                LEFT JOIN product_category_override o ON o.normalized_product = v.normalized_product
-                GROUP BY v.normalized_product, o.category_id
-                HAVING COUNT(DISTINCT v.category_id) > 1
-                ORDER BY v.normalized_product LIMIT ? OFFSET ?
-                """).params(limit, offset).query((rs, row) -> new ProductCategoryDisputeDto(
-                rs.getString("normalized_product"), rs.getInt("category_count"),
-                rs.getLong("vote_count"), rs.getString("fixed_category"))).list();
+                JOIN taxonomy_categories c ON c.id = v.category_id
+                LEFT JOIN taxonomy_categories parent ON parent.id = c.parent_id
+                WHERE v.normalized_product IN (:products)
+                GROUP BY v.normalized_product, c.id, c.name_ro, parent.name_ro
+                ORDER BY COUNT(*) DESC, MIN(v.submitted_at), c.id
+                """).param("products", List.copyOf(choices.keySet())).query(rs -> {
+            choices.get(rs.getString("normalized_product"))
+                    .add(new ProductCategoryDisputeDto.Choice(toCategory(rs), rs.getLong("votes")));
+        });
+    }
+
+    private static CategorySuggestionDto toCategory(ResultSet row) throws SQLException {
+        return new CategorySuggestionDto(
+                row.getString("category_id"), row.getString("category_name"), row.getString("parent_name"));
     }
 
     public List<ProductCategoryDisputeDto.Vote> findVotes(String product) {

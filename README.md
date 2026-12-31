@@ -99,6 +99,11 @@ This monorepo has three parts:
 | PUT    | `/api/company/stores/{id}/products` | Replace them with a CSV file        |
 | GET    | `/api/company/stores/{id}/products/file` | Download them as a CSV file    |
 | POST   | `/api/company/stores/{id}/products/copy` | Copy them from another store, without stock |
+| GET    | `/api/admin/product-categories/disputes` | Products voted in different categories, admins |
+| PUT    | `/api/admin/product-categories/override` | Choose the category of a product, admins |
+| DELETE | `/api/admin/product-categories/override?product=` | Let the votes decide again, admins |
+| GET    | `/api/admin/product-categories/votes?product=` | The votes for a product, admins |
+| DELETE | `/api/admin/product-categories/votes?product=&userId=` | Delete a vote, admins |
 | GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |
 | PATCH  | `/api/admin/settings`         | Change some of the settings, admins       |
 | GET    | `/api/admin/category-mappings` | Shops that sell each category, admins    |
