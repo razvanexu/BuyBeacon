@@ -3,14 +3,20 @@ import { Layout } from '../../components/Layout'
 import { SessionGate } from '../../session/SessionGate'
 import { COMPANY } from '../../session/sections'
 import { NotFoundPage } from '../NotFoundPage'
-import { CompanyHomePage } from './CompanyHomePage'
+import { EditStorePage } from './EditStorePage'
+import { NewStorePage } from './NewStorePage'
+import { StoresPage } from './StoresPage'
+
+const LINKS = [{ to: '/firma', label: 'Magazinele mele' }]
 
 export function CompanySection() {
   return (
     <SessionGate section={COMPANY}>
-      <Layout section={COMPANY} links={[]}>
+      <Layout section={COMPANY} links={LINKS}>
         <Routes>
-          <Route index element={<CompanyHomePage />} />
+          <Route index element={<StoresPage />} />
+          <Route path="magazin-nou" element={<NewStorePage />} />
+          <Route path="magazine/:id" element={<EditStorePage />} />
           <Route path="*" element={<NotFoundPage home={COMPANY.path} />} />
         </Routes>
       </Layout>

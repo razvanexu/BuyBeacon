@@ -1,6 +1,8 @@
 package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
+import com.buybeacon.backend.client.NominatimClient;
+import com.buybeacon.backend.client.OpenStreetMapOverpassClient;
 import com.buybeacon.backend.dto.AppSettingsDto;
 import com.buybeacon.backend.dto.CompanyDto;
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
@@ -35,10 +37,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.ObjectMapper;
+
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -76,6 +82,10 @@ class StoreIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private OpenStreetMapOverpassClient openStreetMap;
+    @MockitoBean
+    private NominatimClient nominatim;
 
     private User admin;
     private CompanyDto first;
@@ -88,6 +98,60 @@ class StoreIntegrationTest {
         admin = accountService.create("admin@example.com", PASSWORD, UserRole.ADMIN);
         first = companyAdminService.createCompany(admin.getId(), "Prima", "prima@example.com", PASSWORD);
         second = companyAdminService.createCompany(admin.getId(), "A doua", "adoua@example.com", PASSWORD);
+    }
+
+    @Test
+    void companyFindsTheMapShopsAroundAPlace() throws Exception {
+        when(openStreetMap.execute(anyString())).thenReturn(new ObjectMapper().readTree("""
+                {"elements":[{"type":"node","id":5,"lat":44.45,"lon":26.07,
+                 "tags":{"name":"Mega Image","shop":"supermarket"}}]}"""));
+        String path = "/api/company/map/shops?latitude=44.45&longitude=26.07";
+
+        send(HttpMethod.GET, path, token(first), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].shopId").value("osm:node:5"))
+                .andExpect(jsonPath("$[0].name").value("Mega Image"))
+                .andExpect(jsonPath("$[0].distanceMeters").value(0));
+
+        send(HttpMethod.GET, "/api/company/map/shops?latitude=44.45", token(first), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        send(HttpMethod.GET, path, null, null).andExpect(status().isUnauthorized());
+        send(HttpMethod.GET, path, adminToken(), null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void companyFindsAnAddress() throws Exception {
+        when(nominatim.findAddress("Strada Lungă 4 Arad")).thenReturn(new ObjectMapper().readTree("""
+                [{"lat":"46.17","lon":"21.31","address":{"house_number":"4","city":"Arad"}}]"""));
+        String path = "/api/company/map/address?text=Strada Lungă 4 Arad";
+
+        send(HttpMethod.GET, path, token(first), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(46.17))
+                .andExpect(jsonPath("$.exact").value(true))
+                .andExpect(jsonPath("$.locality").value("Arad"));
+
+        send(HttpMethod.GET, "/api/company/map/address", token(first), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        send(HttpMethod.GET, path, null, null).andExpect(status().isUnauthorized());
+        send(HttpMethod.GET, path, adminToken(), null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void companyComparesTheAddressWithThePlaceOnTheMap() throws Exception {
+        when(nominatim.addressAt(46.17, 21.31)).thenReturn(new ObjectMapper().readTree("""
+                {"boundingbox":["46.16","46.18","21.30","21.32"],
+                 "address":{"house_number":"12","road":"Strada Lungă","city":"Arad"}}"""));
+        String path = "/api/company/map/address-check?latitude=46.17&longitude=21.31&text=Strada Lungă 8 Arad";
+
+        send(HttpMethod.GET, path, token(first), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.difference").value("NUMBER"))
+                .andExpect(jsonPath("$.onMap").value("12"))
+                .andExpect(jsonPath("$.corrected").value("Strada Lungă 12 Arad"));
+        send(HttpMethod.GET, path, null, null).andExpect(status().isUnauthorized());
     }
 
     @Test

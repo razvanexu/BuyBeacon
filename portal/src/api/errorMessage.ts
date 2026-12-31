@@ -27,6 +27,8 @@ const MESSAGES: Record<string, string> = {
   STORE_CHANGED: 'Magazinul s-a schimbat între timp. Verifică-l din nou.',
   STORE_ALREADY_CLAIMED: 'Locul de pe hartă e deja aprobat pentru alt magazin.',
   INVALID_STORE: 'Datele magazinului nu sunt valide.',
+  STORE_ALREADY_ADDED: 'Ai deja un magazin legat de acest loc de pe hartă.',
+  STORE_LIMIT_EXCEEDED: 'Ai atins numărul maxim de magazine.',
 }
 
 export function errorMessage(error: unknown): string {

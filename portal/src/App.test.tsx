@@ -35,6 +35,7 @@ describe('the company section', () => {
     const calls = serve({
       'POST /api/company/auth/login': () => json({ token: 'abc' }),
       'GET /api/company/me': () => json(company),
+      'GET /api/company/stores': () => json([]),
     })
     open('/')
     expect(screen.getByText('Portal pentru firme')).toBeInTheDocument()
@@ -49,7 +50,10 @@ describe('the company section', () => {
 
   test('stays open after a reload, until logout', async () => {
     sessionStorage.setItem('session:firma', 'abc')
-    serve({ 'GET /api/company/me': () => json(company) })
+    serve({
+      'GET /api/company/me': () => json(company),
+      'GET /api/company/stores': () => json([]),
+    })
     open('/firma')
     await screen.findByRole('heading', { name: 'Lactate SRL' })
 
@@ -61,7 +65,10 @@ describe('the company section', () => {
 
   test('asks for the login again when the session ends', async () => {
     sessionStorage.setItem('session:firma', 'old')
-    serve({ 'GET /api/company/me': () => failure(401, 'LOGIN_REQUIRED') })
+    serve({
+      'GET /api/company/me': () => failure(401, 'LOGIN_REQUIRED'),
+      'GET /api/company/stores': () => failure(401, 'LOGIN_REQUIRED'),
+    })
 
     open('/firma')
 
@@ -76,6 +83,7 @@ describe('the company section', () => {
     let isOnline = false
     serve({
       'GET /api/company/me': () => (isOnline ? json(company) : new TypeError('Failed to fetch')),
+      'GET /api/company/stores': () => json([]),
     })
     open('/firma')
     expect(await screen.findByRole('alert')).toHaveTextContent('Verifică internetul.')

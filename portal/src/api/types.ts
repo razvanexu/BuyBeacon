@@ -35,3 +35,24 @@ export interface CompanyStore {
 export interface AppSettings {
   highStockHours: number
 }
+
+export interface MapShop {
+  shopId: string
+  name: string
+  latitude: number
+  longitude: number
+  distanceMeters: number
+}
+
+export interface AddressPlace {
+  latitude: number
+  longitude: number
+  exact: boolean
+  locality: string | null
+}
+
+export interface AddressCheck {
+  difference: 'NONE' | 'NUMBER' | 'STREET' | 'LOCALITY'
+  onMap: string | null
+  corrected: string | null
+}

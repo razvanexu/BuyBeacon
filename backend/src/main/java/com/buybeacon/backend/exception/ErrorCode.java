@@ -36,6 +36,7 @@ public enum ErrorCode {
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "The product is not in the list."),
     CITY_AMBIGUOUS(HttpStatus.BAD_REQUEST, "More than one city matches."),
     CITY_NOT_FOUND(HttpStatus.NOT_FOUND, "City not found."),
+    ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "Address not found."),
     SHOP_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no shop with this ID."),
     CHAIN_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no store chain with this ID."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "There is no account with this ID."),
