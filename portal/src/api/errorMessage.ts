@@ -21,6 +21,7 @@ const MESSAGES: Record<string, string> = {
   EMAIL_ALREADY_USED: 'Emailul este deja folosit.',
   INVALID_COMPANY: 'Numele firmei nu este valid.',
   INVALID_STOCK_DAYS: 'Termenul trebuie să fie între 1 și 365 de zile.',
+  UNKNOWN_CATEGORY: 'Categoria nu poate fi folosită. Alege alta.',
   INVALID_SETTING: 'Valoarea nu este permisă.',
   COMPANY_NOT_FOUND: 'Firma nu mai există.',
   INVALID_LINK: 'Linkul nu mai e valabil. Cere altul.',

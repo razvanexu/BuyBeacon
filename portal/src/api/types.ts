@@ -122,3 +122,21 @@ export interface AddressCheck {
   onMap: string | null
   corrected: string | null
 }
+
+export interface Category {
+  id: string
+  name: string
+  parentName: string | null
+}
+
+export interface CategoryDispute {
+  product: string
+  category: Category
+  fixed: boolean
+  choices: { category: Category; votes: number }[]
+}
+
+export interface CategoryVote {
+  userId: number
+  categoryId: string
+}

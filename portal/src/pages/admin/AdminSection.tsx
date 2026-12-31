@@ -3,6 +3,7 @@ import { Layout } from '../../components/Layout'
 import { SessionGate } from '../../session/SessionGate'
 import { ADMIN } from '../../session/sections'
 import { NotFoundPage } from '../NotFoundPage'
+import { CategoriesPage } from './CategoriesPage'
 import { CompaniesPage } from './CompaniesPage'
 import { CompanyPage } from './CompanyPage'
 import { StoresPage } from './StoresPage'
@@ -10,6 +11,7 @@ import { StoresPage } from './StoresPage'
 const LINKS = [
   { to: '/admin/firme', label: 'Firme' },
   { to: '/admin/magazine', label: 'Magazine' },
+  { to: '/admin/categorii', label: 'Categorii' },
 ]
 
 export function AdminSection() {
@@ -21,6 +23,7 @@ export function AdminSection() {
           <Route path="firme" element={<CompaniesPage />} />
           <Route path="firme/:id" element={<CompanyPage />} />
           <Route path="magazine" element={<StoresPage />} />
+          <Route path="categorii" element={<CategoriesPage />} />
           <Route path="*" element={<NotFoundPage home={ADMIN.path} />} />
         </Routes>
       </Layout>
