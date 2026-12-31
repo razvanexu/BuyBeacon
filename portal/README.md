@@ -3,7 +3,10 @@
 One web app with two sections:
 
 - `/firma`: the company admin manages the stores, their product lists and the
-  store managers; a manager handles only the products of their stores.
+  store managers; a manager handles only the products of their stores. Many
+  stores can be added from a CSV file
+  (`magazin;adresa;cod postal;responsabil;email;telefon`, the first three are
+  required): the portal adds them one by one and must stay open until it ends.
 - `/admin`: an admin manages companies, can disable a store and settles disputed
   product categories.
 

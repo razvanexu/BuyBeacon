@@ -35,6 +35,7 @@ const MESSAGES: Record<string, string> = {
   MAP_SHOP_NOT_NEARBY: 'Magazinul ales pe hartă nu e aproape de locul tău. Alege altul.',
   SHOP_DETAILS_UNAVAILABLE:
     'Magazinul de pe hartă nu poate fi verificat acum. Încearcă mai târziu sau alege „Niciunul dintre ele”.',
+  MAP_UNAVAILABLE: 'Harta nu răspunde acum. Încearcă mai târziu.',
   STORE_ALREADY_CLAIMED: 'Magazinul ales pe hartă e deja al altei firme. Alege altul.',
   INVALID_STORE: 'Datele magazinului nu sunt valide.',
   STORE_ALREADY_ADDED: 'Ai deja un magazin legat de acest loc de pe hartă.',

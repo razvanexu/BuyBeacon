@@ -96,6 +96,16 @@ h2 {
   font-size: 1.15rem;
 }
 
+h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--ink);
+}
+
 section:not(.card) > h2 {
   margin-bottom: 0.75rem;
 }

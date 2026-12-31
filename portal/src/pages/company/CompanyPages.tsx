@@ -8,9 +8,7 @@ import { useSession } from '../../session/SessionContext'
 import { COMPANY } from '../../session/sections'
 import { NotFoundPage } from '../NotFoundPage'
 import { AccountContext } from './AccountContext'
-import { EditStorePage } from './EditStorePage'
-import { ManagersPage } from './ManagersPage'
-import { NewStorePage } from './NewStorePage'
+import { AdminRoutes } from './AdminRoutes'
 import { ProductsPage } from './ProductsPage'
 import { StoresPage } from './StoresPage'
 
@@ -27,18 +25,15 @@ export function CompanyPages() {
       <Loaded state={state} onRetry={reload}>
         {(account) => (
           <AccountContext value={account}>
-            <Routes>
-              <Route index element={<StoresPage />} />
-              <Route path="magazine/:id/produse" element={<ProductsPage />} />
-              {isAdmin && (
-                <>
-                  <Route path="magazin-nou" element={<NewStorePage />} />
-                  <Route path="magazine/:id" element={<EditStorePage />} />
-                  <Route path="responsabili" element={<ManagersPage />} />
-                </>
-              )}
-              <Route path="*" element={<NotFoundPage home={COMPANY.path} />} />
-            </Routes>
+            {isAdmin ? (
+              <AdminRoutes />
+            ) : (
+              <Routes>
+                <Route index element={<StoresPage />} />
+                <Route path="magazine/:id/produse" element={<ProductsPage />} />
+                <Route path="*" element={<NotFoundPage home={COMPANY.path} />} />
+              </Routes>
+            )}
           </AccountContext>
         )}
       </Loaded>

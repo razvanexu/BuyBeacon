@@ -63,6 +63,7 @@ export function AdminStoreCard({ entry, stores, onChanged }: AdminStoreCardProps
       </div>
       <p>{companyName}</p>
       <p>{store.address}</p>
+      {store.manager && <p>Responsabil: {store.manager.name}</p>}
       <MapLinks store={store} />
       {store.disabledReason && <p>Motiv: {store.disabledReason}</p>}
       {error && <Message kind="error">{error}</Message>}

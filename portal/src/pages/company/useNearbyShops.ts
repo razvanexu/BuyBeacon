@@ -9,10 +9,16 @@ export type NearbyShops =
   | { status: 'failed' }
   | { status: 'ready'; shops: MapShop[] }
 
-export function useNearbyShops(position: Position | null): NearbyShops {
+export function useNearbyShops(position: Position | null, name?: string): NearbyShops {
   const { call } = useSession()
   const [answer, setAnswer] = useState<{ place: string; shops: MapShop[] | null } | null>(null)
-  const place = position && `latitude=${position.latitude}&longitude=${position.longitude}`
+  const place =
+    position &&
+    new URLSearchParams({
+      latitude: String(position.latitude),
+      longitude: String(position.longitude),
+      ...(name && { name }),
+    }).toString()
 
   useEffect(() => {
     if (!place) return

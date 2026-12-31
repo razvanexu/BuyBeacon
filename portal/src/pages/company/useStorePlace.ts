@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { MapShop, Store } from '../../api/types'
+import type { MapShop, Store, StorePlace } from '../../api/types'
 import { metersBetween, type Position, roundPosition } from './position'
 
 const SHOP_RADIUS_METERS = 150
@@ -17,11 +17,12 @@ interface ShopAnswer {
   at: Position
 }
 
-export function useStorePlace(store?: Store) {
-  const [position, setPosition] = useState<Position | null>(
-    store ? { latitude: store.latitude, longitude: store.longitude } : null,
-  )
-  const [center, setCenter] = useState<Position | null>(null)
+export function useStorePlace(store?: Store, found?: StorePlace | null) {
+  const [position, setPosition] = useState<Position | null>(() => {
+    if (store) return { latitude: store.latitude, longitude: store.longitude }
+    return found?.exact ? roundPosition(found) : null
+  })
+  const [center, setCenter] = useState<Position | null>(found ?? null)
   const [answer, setAnswer] = useState<ShopAnswer | null>(
     store ? { shopId: store.shopId ?? '', at: store } : null,
   )

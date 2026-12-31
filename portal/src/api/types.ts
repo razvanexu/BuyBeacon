@@ -102,6 +102,14 @@ export interface MapShop {
   distanceMeters: number
 }
 
+export interface StorePlace {
+  latitude: number
+  longitude: number
+  exact: boolean
+  shopId: string | null
+  shopUnclear: boolean
+}
+
 export interface AddressPlace {
   latitude: number
   longitude: number
