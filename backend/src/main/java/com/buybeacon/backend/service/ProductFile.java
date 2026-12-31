@@ -4,10 +4,12 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -44,6 +46,19 @@ final class ProductFile {
         } catch (IOException | UncheckedIOException e) {
             throw invalid("A quoted value is not closed or is followed by other characters.");
         }
+    }
+
+    static String write(List<Row> rows) {
+        CSVFormat format = CSVFormat.DEFAULT.builder().setDelimiter(';').setHeader(NAME, CATEGORY, STOCK).get();
+        StringWriter text = new StringWriter().append(BYTE_ORDER_MARK);
+        try (CSVPrinter printer = new CSVPrinter(text, format)) {
+            for (Row row : rows) {
+                printer.printRecord(row.name(), row.category(), row.stock());
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return text.toString();
     }
 
     private static String decode(InputStream file) {

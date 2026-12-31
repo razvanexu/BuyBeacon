@@ -45,6 +45,20 @@ class ProductFileTest {
         assertThat(read("nume\nLapte")).containsExactly(new Row(2, "Lapte", "", "", false));
     }
 
+    @Test
+    void whatIsWrittenIsReadBack() {
+        List<Row> rows = List.of(
+                new Row(2, "Lapte Zuzu 3,5% 1L", "Lapte", "12", false),
+                new Row(3, "Suc \"Santal\"; 1L", "", "", false),
+                new Row(4, "-20% la unt", "Unt", "0", false));
+
+        String content = ProductFile.write(rows);
+
+        assertThat(content).startsWith("\uFEFFnume;categorie;stoc\r\nLapte Zuzu 3,5% 1L;Lapte;12\r\n");
+        assertThat(read(content)).isEqualTo(rows);
+        assertThat(ProductFile.write(List.of())).isEqualTo("\uFEFFnume;categorie;stoc\r\n");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"nume;categorie;stoc", "nume;stoc\r\n", "nume;stoc\n;\n\n"})
     void aFileWithOnlyTheHeaderHasNoProducts(String content) {

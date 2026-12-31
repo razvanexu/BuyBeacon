@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 interface BadgeProps {
-  kind: 'good' | 'waiting' | 'bad'
+  kind: 'good' | 'waiting' | 'bad' | 'plain'
   children: ReactNode
 }
 

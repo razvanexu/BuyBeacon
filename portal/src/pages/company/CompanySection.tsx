@@ -5,6 +5,7 @@ import { COMPANY } from '../../session/sections'
 import { NotFoundPage } from '../NotFoundPage'
 import { EditStorePage } from './EditStorePage'
 import { NewStorePage } from './NewStorePage'
+import { ProductsPage } from './ProductsPage'
 import { StoresPage } from './StoresPage'
 
 const LINKS = [{ to: '/firma', label: 'Magazinele mele' }]
@@ -17,6 +18,7 @@ export function CompanySection() {
           <Route index element={<StoresPage />} />
           <Route path="magazin-nou" element={<NewStorePage />} />
           <Route path="magazine/:id" element={<EditStorePage />} />
+          <Route path="magazine/:id/produse" element={<ProductsPage />} />
           <Route path="*" element={<NotFoundPage home={COMPANY.path} />} />
         </Routes>
       </Layout>

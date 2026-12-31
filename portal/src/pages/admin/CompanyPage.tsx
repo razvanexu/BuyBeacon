@@ -38,7 +38,7 @@ export function CompanyPage() {
 
 interface CompanyDetailsProps {
   company: Company
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }
 
 function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
@@ -52,7 +52,7 @@ function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
     return run(async () => {
       await call(`/admin/companies/${company.id}`, { method: 'PATCH', json })
       setSaved(message)
-      onChanged()
+      await onChanged()
     })
   }
 

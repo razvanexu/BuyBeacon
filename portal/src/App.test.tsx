@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { failure, json, serve } from './test/server'
 
@@ -29,6 +29,20 @@ async function logIn(email = 'firma@example.com') {
   await user.click(screen.getByRole('button', { name: 'Conectează-te' }))
   return user
 }
+
+test('a page that cannot be shown says so instead of staying blank', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  sessionStorage.setItem('session:firma', 'abc')
+  serve({
+    'GET /api/company/me': () => json(company),
+    'GET /api/company/stores': () => json([{ id: 4 }, { id: 5 }]),
+  })
+  open('/firma')
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Pagina nu a putut fi afișată')
+  expect(screen.getByRole('button', { name: 'Reîncarcă pagina' })).toBeInTheDocument()
+  log.mockRestore()
+})
 
 describe('the company section', () => {
   test('is the first page and opens after login', async () => {

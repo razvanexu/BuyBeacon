@@ -82,8 +82,13 @@ This monorepo has three parts:
 | POST   | `/api/company/stores`         | Add a store, waits for approval           |
 | PUT    | `/api/company/stores/{id}`    | Change a store, needs approval again      |
 | DELETE | `/api/company/stores/{id}`    | Delete a store, `?version=` required      |
+| GET    | `/api/company/map/address`    | Find an address on the map                |
+| GET    | `/api/company/map/address-check` | Compare an address with a place on the map |
+| GET    | `/api/company/map/shops`      | OpenStreetMap shops around a place        |
 | GET    | `/api/company/stores/{id}/products` | The products of a store, with stock |
 | PUT    | `/api/company/stores/{id}/products` | Replace them with a CSV file        |
+| GET    | `/api/company/stores/{id}/products/file` | Download them as a CSV file    |
+| POST   | `/api/company/stores/{id}/products/copy` | Copy them from another store, without stock |
 | GET    | `/api/admin/settings`         | Limits and shop search settings, admins   |
 | PATCH  | `/api/admin/settings`         | Change some of the settings, admins       |
 | GET    | `/api/admin/category-mappings` | Shops that sell each category, admins    |
@@ -105,10 +110,12 @@ Whiskas pui 1,4kg;Hrană pentru pisici;
 
 - Only `nume` is required. `categorie` is a taxonomy id or an exact name; without it,
   the server chooses one from the product name.
-- Every upload replaces the whole list, and a file with only the column names empties
-  it. If a row is not valid, nothing is saved and the response lists the invalid rows.
-- The upload needs `?locationVersion=`, as returned with the store. If the store moved or
-  a newer file was uploaded meanwhile, the answer is 409.
+- Every upload replaces the whole list. A file with only the column names empties it, but
+  only with `?removeAll=true`. If a row is not valid, nothing is saved and the response
+  lists the invalid rows.
+- The upload needs `?locationVersion=` and `?productsUploadedAt=` (left out if it is null),
+  as returned with the products. If the store moved or other products were saved meanwhile,
+  the answer is 409. Copying from another store needs the same.
 - If the store moves (address, coordinates or another map shop), its products are hidden
   until the next upload.
 - `POST /api/shops/find` returns `availability` for the products found in such a list:

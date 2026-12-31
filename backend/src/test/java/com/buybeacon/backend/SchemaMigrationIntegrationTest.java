@@ -46,7 +46,7 @@ class SchemaMigrationIntegrationTest {
     void allMigrationsAreApplied() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .contains("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17",
-                        "18");
+                        "18", "19");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -62,8 +62,10 @@ class SchemaMigrationIntegrationTest {
     }
 
     @Test
-    void companiesMayAddTenStoresByDefault() {
-        assertThat(setting("company.max-stores")).isEqualTo("10");
+    void theNumberOfStoresOfACompanyIsNotASetting() {
+        assertThat(jdbcTemplate.queryForList("SELECT setting_key FROM app_settings", String.class))
+                .contains("stock.low-hours")
+                .doesNotContain("company.max-stores");
     }
 
     @Test

@@ -7,7 +7,6 @@ import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
-import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.model.StoreDetails;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
@@ -26,18 +25,15 @@ public class StoreService {
     private final StoreRepository storeRepository;
     private final ShoppingListItemRepository itemRepository;
     private final CompanyAccess companyAccess;
-    private final AppSettingsService appSettingsService;
     private final Clock clock;
 
     public StoreService(StoreRepository storeRepository,
                         ShoppingListItemRepository itemRepository,
                         CompanyAccess companyAccess,
-                        AppSettingsService appSettingsService,
                         Clock clock) {
         this.storeRepository = storeRepository;
         this.itemRepository = itemRepository;
         this.companyAccess = companyAccess;
-        this.appSettingsService = appSettingsService;
         this.clock = clock;
     }
 
@@ -52,12 +48,7 @@ public class StoreService {
     public StoreDto addStore(CompanySession session, SaveStoreRequestDto request) {
         StoreDetails details = validDetails(request);
         Company company = companyAccess.lockActiveCompany(session);
-        long companyId = company.getId();
-        checkNotAdded(companyId, details.shopId(), null);
-        int maxStores = appSettingsService.number(NumberSetting.COMPANY_MAX_STORES);
-        if (storeRepository.countByCompanyId(companyId) >= maxStores) {
-            throw new ApiException(ErrorCode.STORE_LIMIT_EXCEEDED, "At most " + maxStores + " stores are allowed.");
-        }
+        checkNotAdded(company.getId(), details.shopId(), null);
         return save(new Store(company, details, clock.instant()));
     }
 

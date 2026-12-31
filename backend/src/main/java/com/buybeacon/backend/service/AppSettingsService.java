@@ -59,7 +59,6 @@ public class AppSettingsService {
                 number(NumberSetting.PLACES_MIN_OSM_SHOPS),
                 number(NumberSetting.PLACES_DAILY_CAP),
                 accountEmailsEnabled(),
-                number(NumberSetting.COMPANY_MAX_STORES),
                 number(NumberSetting.LOW_STOCK_HOURS),
                 number(NumberSetting.HIGH_STOCK_HOURS));
     }
@@ -72,7 +71,6 @@ public class AppSettingsService {
         addNumber(changed, NumberSetting.OSM_CACHE_DAYS, changes.osmCacheDays());
         addNumber(changed, NumberSetting.PLACES_MIN_OSM_SHOPS, changes.placesMinOsmShops());
         addNumber(changed, NumberSetting.PLACES_DAILY_CAP, changes.placesDailyCap());
-        addNumber(changed, NumberSetting.COMPANY_MAX_STORES, changes.companyMaxStores());
         addNumber(changed, NumberSetting.LOW_STOCK_HOURS, changes.lowStockHours());
         addNumber(changed, NumberSetting.HIGH_STOCK_HOURS, changes.highStockHours());
         if (changes.placesEnabled() != null) {

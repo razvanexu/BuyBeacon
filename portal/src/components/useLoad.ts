@@ -1,25 +1,42 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type SetStateAction, useCallback, useEffect, useRef, useState } from 'react'
 
 export type Loading<T> =
   | { status: 'loading' }
-  | { status: 'ready'; data: T }
+  | { status: 'ready'; data: T; reloadError: unknown }
   | { status: 'failed'; error: unknown }
 
 export function useLoad<T>(load: () => Promise<T>) {
   const [state, setState] = useState<Loading<T>>({ status: 'loading' })
-  const [version, setVersion] = useState(0)
+  const lastRead = useRef<symbol | null>(null)
+
+  const read = useCallback(
+    async (isReload: boolean) => {
+      const id = Symbol()
+      lastRead.current = id
+      const show = (next: SetStateAction<Loading<T>>) => {
+        if (id === lastRead.current) setState(next)
+      }
+      try {
+        const data = await load()
+        show({ status: 'ready', data, reloadError: null })
+      } catch (error) {
+        show((current) =>
+          isReload && current.status === 'ready'
+            ? { ...current, reloadError: error }
+            : { status: 'failed', error },
+        )
+      }
+    },
+    [load],
+  )
 
   useEffect(() => {
-    let isCurrent = true
-    load().then(
-      (data) => isCurrent && setState({ status: 'ready', data }),
-      (error: unknown) => isCurrent && setState({ status: 'failed', error }),
-    )
+    void read(false)
     return () => {
-      isCurrent = false
+      lastRead.current = null
     }
-  }, [load, version])
+  }, [read])
 
-  const reload = useCallback(() => setVersion((current) => current + 1), [])
+  const reload = useCallback(() => read(true), [read])
   return { state, reload }
 }

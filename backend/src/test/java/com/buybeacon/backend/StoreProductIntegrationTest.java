@@ -5,6 +5,7 @@ import com.buybeacon.backend.client.Place;
 import com.buybeacon.backend.dto.CompanyDto;
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.StoreDto;
+import com.buybeacon.backend.dto.StoreProductsDto;
 import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.model.CompanySession;
@@ -22,6 +23,7 @@ import com.buybeacon.backend.service.PhysicalStoreDiscoveryService;
 import com.buybeacon.backend.service.ProductCategoryService;
 import com.buybeacon.backend.service.ShopAreaCacheService;
 import com.buybeacon.backend.service.StoreAdminService;
+import com.buybeacon.backend.service.StoreProductService;
 import com.buybeacon.backend.service.StoreService;
 import com.buybeacon.backend.service.WebSearchService;
 import jakarta.persistence.EntityManager;
@@ -45,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,6 +64,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +90,8 @@ class StoreProductIntegrationTest {
     private CompanyAdminService companyAdminService;
     @Autowired
     private StoreService storeService;
+    @Autowired
+    private StoreProductService storeProductService;
     @Autowired
     private StoreAdminService storeAdminService;
     @Autowired
@@ -131,14 +138,14 @@ class StoreProductIntegrationTest {
                 .andExpect(jsonPath("$.withoutCategory", contains("Xyzq")));
 
         send(HttpMethod.GET, path(store), token(first), null, null).andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].name", contains("Lapte Zuzu 1L", "Whiskas pui", "Xyzq")))
-                .andExpect(jsonPath("$[0].categoryName").value("Lapte"))
-                .andExpect(jsonPath("$[0].stock").value(12))
-                .andExpect(jsonPath("$[0].categoryChosen").value(false))
-                .andExpect(jsonPath("$[1].categoryChosen").value(true))
-                .andExpect(jsonPath("$[1].categoryId").value("ap-2-2-1"))
-                .andExpect(jsonPath("$[1].stock").isEmpty())
-                .andExpect(jsonPath("$[2].categoryId").isEmpty());
+                .andExpect(jsonPath("$.products[*].name", contains("Lapte Zuzu 1L", "Whiskas pui", "Xyzq")))
+                .andExpect(jsonPath("$.products[0].categoryName").value("Lapte"))
+                .andExpect(jsonPath("$.products[0].stock").value(12))
+                .andExpect(jsonPath("$.products[0].categoryChosen").value(false))
+                .andExpect(jsonPath("$.products[1].categoryChosen").value(true))
+                .andExpect(jsonPath("$.products[1].categoryId").value("ap-2-2-1"))
+                .andExpect(jsonPath("$.products[1].stock").isEmpty())
+                .andExpect(jsonPath("$.products[2].categoryId").isEmpty());
     }
 
     @Test
@@ -152,22 +159,27 @@ class StoreProductIntegrationTest {
                 Ceas de perete Jysk;aa-6-11""").andExpect(status().isOk());
 
         send(HttpMethod.GET, path(store), token(first), null, null)
-                .andExpect(jsonPath("$[*].categoryId", contains("hg-3-17", "aa-6-11", "aa-6-11", "aa-6-11")));
+                .andExpect(jsonPath("$.products[*].categoryId", contains("hg-3-17", "aa-6-11", "aa-6-11", "aa-6-11")));
     }
 
     @Test
-    void aFileWithOnlyTheHeaderRemovesAllProducts() throws Exception {
+    void aFileWithOnlyTheHeaderRemovesAllProductsOnlyWhenAsked() throws Exception {
         StoreDto store = approve(add(first, null));
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
         upload(first, store, "").andExpect(status().isBadRequest());
         findShops("lapte").andExpect(jsonPath("$.length()").value(1));
 
-        upload(first, store, "nume;categorie;stoc\n").andExpect(status().isOk())
+        upload(first, store, "nume;categorie;stoc\n;;\n\u001a").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EMPTY_PRODUCT_FILE"));
+        findShops("lapte").andExpect(jsonPath("$.length()").value(1));
+
+        send(HttpMethod.PUT, uploadPath(store) + "&removeAll=true", token(first), CSV, "nume;categorie;stoc\n")
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.products").value(0))
                 .andExpect(jsonPath("$.withoutCategory.length()").value(0));
         findShops("lapte").andExpect(jsonPath("$.length()").value(0));
-        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.length()").value(0));
+        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.products.length()").value(0));
     }
 
     @Test
@@ -206,7 +218,7 @@ class StoreProductIntegrationTest {
                         "INVALID_STOCK", "INVALID_NAME", "INVALID_NAME", "INVALID_STOCK", "TOO_MANY_VALUES")));
 
         send(HttpMethod.GET, path(store), token(first), null, null)
-                .andExpect(jsonPath("$[*].name", contains("Lapte")));
+                .andExpect(jsonPath("$.products[*].name", contains("Lapte")));
     }
 
     @Test
@@ -245,6 +257,179 @@ class StoreProductIntegrationTest {
                 .andExpect(jsonPath("$[0].source").value("company"))
                 .andExpect(jsonPath("$[0].products", contains("lapte")))
                 .andExpect(jsonPath("$[0].availability.lapte").value(availability));
+    }
+
+    @Test
+    void theCompanySeesTheStockAsTheAppShowsIt() throws Exception {
+        StoreDto store = add(first, null);
+        upload(first, store, "nume;stoc\nLapte;9\nPâine;3\nUnt;0\nOuă;").andExpect(status().isOk());
+
+        send(HttpMethod.GET, path(store), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].availability", contains("IN_STOCK", "IN_STOCK", "SOLD_HERE", "SOLD_HERE")));
+        setAge(8);
+        send(HttpMethod.GET, path(store), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].availability", contains("OLD_STOCK", "SOLD_HERE", "SOLD_HERE", "SOLD_HERE")));
+        setStockDays(30);
+        send(HttpMethod.GET, path(store), token(first), null, null)
+                .andExpect(jsonPath("$.products[0].availability").value("IN_STOCK"));
+    }
+
+    @Test
+    void theDownloadedFileCanBeUploadedBackWithoutChanges() throws Exception {
+        StoreDto store = add(first, null);
+        upload(first, store, """
+                nume;categorie;stoc
+                Lapte Zuzu 1L;;12
+                Lapte praf Nan;Lapte;3
+                Xyzq;fb-2-6-9;5
+                Ceas de perete Jysk;aa-6-11;
+                "Suc ""Santal""; 1L";;0""").andExpect(status().isOk());
+        String before = send(HttpMethod.GET, path(store), token(first), null, null)
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        String file = download(first, store).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(file).startsWith("\uFEFFnume;categorie;stoc\r\nLapte Zuzu 1L;;12\r\nLapte praf Nan;Lapte;3\r\n")
+                .contains("Xyzq;fb-2-6-9;5", "Ceas de perete Jysk;aa-6-11;");
+
+        upload(first, store, file).andExpect(status().isOk());
+        String after = send(HttpMethod.GET, path(store), token(first), null, null)
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(withoutTimes(after)).isEqualTo(withoutTimes(before));
+    }
+
+    @Test
+    void aCategoryThatIsNoLongerAcceptedIsLeftOutOfTheFile() throws Exception {
+        StoreDto store = add(first, null);
+        upload(first, store, "nume;categorie;stoc\nXyzq;fb-2-6-9;5").andExpect(status().isOk());
+        send(HttpMethod.PUT, "/api/admin/category-mappings/fb-2-6-9", jwtTokenService.issueToken(admin).token(),
+                MediaType.APPLICATION_JSON, "{\"searchable\":false}").andExpect(status().isOk());
+
+        String file = download(first, store).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(file).isEqualTo("\uFEFFnume;categorie;stoc\r\nXyzq;;5\r\n");
+        upload(first, store, file).andExpect(status().isOk());
+    }
+
+    @Test
+    void aListSavedAfterThePageWasOpenedIsNotReplaced() throws Exception {
+        StoreDto source = add(first, null);
+        StoreDto store = add(first, SHOP_ID);
+        upload(first, source, "nume\nUnt").andExpect(status().isOk());
+        String oldPage = uploadPath(store);
+        upload(first, store, "nume;stoc\nLapte;9").andExpect(status().isOk());
+        String currentPage = uploadPath(store);
+
+        send(HttpMethod.PUT, oldPage, token(first), CSV, "nume\nPâine").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NEWER_PRODUCTS_UPLOADED"));
+        send(HttpMethod.POST, oldPage.replace("?", "/copy?") + "&from=" + source.id(), token(first), null, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NEWER_PRODUCTS_UPLOADED"));
+        send(HttpMethod.PUT, oldPage + "&productsUploadedAt=ieri", token(first), CSV, "nume\nPâine")
+                .andExpect(status().isBadRequest());
+        send(HttpMethod.GET, path(store), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].name", contains("Lapte")));
+
+        StoreProductsDto shown = storeProductService.getProducts(session(first), store.id());
+        assertThat(currentPage).endsWith("?locationVersion=" + shown.locationVersion()
+                + "&productsUploadedAt=" + shown.productsUploadedAt());
+        send(HttpMethod.PUT, currentPage, token(first), CSV, "nume\nPâine").andExpect(status().isOk());
+    }
+
+    @Test
+    void aStoreWithoutProductsHasAFileWithOnlyTheColumns() throws Exception {
+        StoreDto store = add(first, null);
+
+        download(first, store).andExpect(content().string("\uFEFFnume;categorie;stoc\r\n"));
+        download(second, store).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("STORE_NOT_FOUND"));
+        send(HttpMethod.GET, path(store) + "/file", null, null, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aStoreShowsWhenItsProductsWereUploaded() throws Exception {
+        StoreDto store = add(first, null);
+        assertThat(store.productsUploadedAt()).isNull();
+        assertThat(store.hasProducts()).isFalse();
+
+        Instant before = Instant.now().minusSeconds(1);
+        upload(first, store, "nume\nLapte").andExpect(status().isOk());
+        entityManager.clear();
+        assertThat(storeService.getStores(session(first)).getFirst().productsUploadedAt())
+                .isBetween(before, Instant.now().plusSeconds(1));
+        assertThat(storeService.getStores(session(first)).getFirst().hasProducts()).isTrue();
+
+        send(HttpMethod.PUT, uploadPath(store) + "&removeAll=true", token(first), CSV, "nume").andExpect(status().isOk());
+        entityManager.clear();
+        assertThat(storeService.getStores(session(first)).getFirst().hasProducts()).isFalse();
+    }
+
+    @Test
+    void theProductsOfAnotherStoreAreCopiedWithoutItsStock() throws Exception {
+        StoreDto source = add(first, null);
+        StoreDto target = approve(add(first, SHOP_ID));
+        upload(first, source, "nume;categorie;stoc\nWhiskas pui;Hrană pentru pisici;7\nLapte Zuzu 1L;;12\nXyzq;;3")
+                .andExpect(status().isOk());
+        upload(first, target, "nume;stoc\nPâine veche;4").andExpect(status().isOk());
+
+        copy(first, target, source).andExpect(status().isOk())
+                .andExpect(jsonPath("$.products").value(3))
+                .andExpect(jsonPath("$.withoutCategory", contains("Xyzq")));
+
+        send(HttpMethod.GET, path(target), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].name", contains("Whiskas pui", "Lapte Zuzu 1L", "Xyzq")))
+                .andExpect(jsonPath("$.products[*].categoryChosen", contains(true, false, false)))
+                .andExpect(jsonPath("$.products[0].categoryId").value("ap-2-2-1"))
+                .andExpect(jsonPath("$.products[0].stock").isEmpty())
+                .andExpect(jsonPath("$.products[1].stock").isEmpty());
+        send(HttpMethod.GET, path(source), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].stock", contains(7, 12, 3)));
+        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("SOLD_HERE"));
+    }
+
+    @Test
+    void copiedProductsMakeAMovedStoreVisibleAgain() throws Exception {
+        StoreDto source = add(first, null);
+        StoreDto target = add(first, SHOP_ID);
+        upload(first, source, "nume\nLapte").andExpect(status().isOk());
+        upload(first, target, "nume\nLapte").andExpect(status().isOk());
+        StoreDto moved = storeService.updateStore(session(first), target.id(),
+                new SaveStoreRequestDto("Colț", "Str. Mare 2", 44.45, 26.07, SHOP_ID, target.version()));
+        assertThat(moved.productsOutdated()).isTrue();
+
+        send(HttpMethod.POST, path(target) + "/copy?locationVersion=" + target.locationVersion() + "&from=" + source.id(),
+                token(first), null, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STORE_CHANGED"));
+        copy(first, target, source).andExpect(status().isOk());
+        entityManager.clear();
+        assertThat(storeService.getStores(session(first)).get(1).productsOutdated()).isFalse();
+    }
+
+    @Test
+    void onlyProductsOfTheSameCompanyAreCopied() throws Exception {
+        StoreDto store = add(first, null);
+        StoreDto empty = add(first, SHOP_ID);
+        StoreDto other = add(second, null);
+        upload(first, store, "nume;stoc\nLapte;9").andExpect(status().isOk());
+        upload(second, other, "nume\nPâine").andExpect(status().isOk());
+
+        copy(first, store, other).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("STORE_NOT_FOUND"));
+        copy(first, other, store).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("STORE_NOT_FOUND"));
+        copy(first, store, empty).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_PRODUCTS_TO_COPY"));
+        copy(first, store, store).andExpect(status().isBadRequest());
+        send(HttpMethod.POST, path(store) + "/copy?from=" + empty.id(), token(first), null, null)
+                .andExpect(status().isBadRequest());
+        send(HttpMethod.POST, path(store) + "/copy?locationVersion=0", token(first), null, null)
+                .andExpect(status().isBadRequest());
+        send(HttpMethod.POST, path(store) + "/copy?locationVersion=0&from=" + empty.id(), null, null, null)
+                .andExpect(status().isUnauthorized());
+
+        send(HttpMethod.GET, path(store), token(first), null, null)
+                .andExpect(jsonPath("$.products[*].name", contains("Lapte")))
+                .andExpect(jsonPath("$.products[0].stock").value(9));
     }
 
     @Test
@@ -339,7 +524,8 @@ class StoreProductIntegrationTest {
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
         findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$[0].products", contains("lapte")));
 
-        upload(first, store, "nume;stoc\n").andExpect(status().isOk());
+        send(HttpMethod.PUT, uploadPath(store) + "&removeAll=true", token(first), CSV, "nume;stoc\n")
+                .andExpect(status().isOk());
 
         findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].shopId").value(SHOP_ID))
@@ -515,7 +701,7 @@ class StoreProductIntegrationTest {
         send(HttpMethod.GET, "/api/company/stores", token(first), null, null)
                 .andExpect(jsonPath("$[0].status").value("APPROVED"))
                 .andExpect(jsonPath("$[0].productsOutdated").value(true));
-        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.length()").value(1));
+        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.products.length()").value(1));
 
         upload(first, store, "nume;stoc\nLapte Napolact;9").andExpect(status().isOk());
         findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
@@ -544,7 +730,7 @@ class StoreProductIntegrationTest {
                 "nume\nLapte").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STORE_CHANGED"));
         send(HttpMethod.PUT, path(store), token(first), CSV, "nume\nLapte").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
-        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.length()").value(0));
+        send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.products.length()").value(0));
         upload(first, store, "nume\nLapte").andExpect(status().isOk());
     }
 
@@ -799,10 +985,10 @@ class StoreProductIntegrationTest {
         upload(first, store, "\u00a0nume ;categorie; stoc\u00a0\n\u00a0Whiskas\u00a0pui ;\u00a0Hrană pentru pisici\u00a0;\u00a012\u00a0\n\u00a0;;\u202f")
                 .andExpect(status().isOk());
         send(HttpMethod.GET, path(store), token(first), null, null)
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].name").value("Whiskas pui"))
-                .andExpect(jsonPath("$[0].categoryId").value("ap-2-2-1"))
-                .andExpect(jsonPath("$[0].stock").value(12));
+                .andExpect(jsonPath("$.products.length()").value(1))
+                .andExpect(jsonPath("$.products[0].name").value("Whiskas pui"))
+                .andExpect(jsonPath("$.products[0].categoryId").value("ap-2-2-1"))
+                .andExpect(jsonPath("$.products[0].stock").value(12));
     }
 
     @Test
@@ -874,6 +1060,19 @@ class StoreProductIntegrationTest {
         return send(HttpMethod.PUT, uploadPath(store), token(company), CSV, file);
     }
 
+    private ResultActions download(CompanyDto company, StoreDto store) throws Exception {
+        return send(HttpMethod.GET, path(store) + "/file", token(company), null, null);
+    }
+
+    private String withoutTimes(String products) {
+        return products.replaceAll("\"(updatedAt|productsUploadedAt)\":\"[^\"]*\"", "");
+    }
+
+    private ResultActions copy(CompanyDto company, StoreDto target, StoreDto source) throws Exception {
+        return send(HttpMethod.POST, uploadPath(target).replace("?", "/copy?") + "&from=" + source.id(),
+                token(company), null, null);
+    }
+
     private ResultActions findShops(String product) throws Exception {
         return send(HttpMethod.POST, "/api/shops/find", null, MediaType.APPLICATION_JSON,
                 "{\"products\":[\"" + product + "\"],\"latitude\":44.4501,\"longitude\":26.0701}")
@@ -885,8 +1084,12 @@ class StoreProductIntegrationTest {
     }
 
     private String uploadPath(StoreDto store) {
-        return path(store) + "?locationVersion=" + jdbcTemplate.queryForObject(
-                "SELECT location_version FROM stores WHERE id = ?", Integer.class, store.id());
+        return jdbcTemplate.queryForObject("SELECT location_version, products_uploaded_at FROM stores WHERE id = ?",
+                (row, number) -> {
+                    OffsetDateTime uploadedAt = row.getObject("products_uploaded_at", OffsetDateTime.class);
+                    return path(store) + "?locationVersion=" + row.getInt("location_version")
+                            + (uploadedAt == null ? "" : "&productsUploadedAt=" + uploadedAt.toInstant());
+                }, store.id());
     }
 
     private CompanySession session(CompanyDto company) {

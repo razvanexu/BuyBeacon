@@ -1,6 +1,7 @@
 package com.buybeacon.backend.repository;
 
 import com.buybeacon.backend.entity.Store;
+import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.PublicStore;
 import com.buybeacon.backend.model.StoreStatus;
 import jakarta.persistence.LockModeType;
@@ -27,10 +28,10 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     List<Store> findByCompanyIdOrderById(long companyId);
 
-    int countByCompanyId(long companyId);
-
-    @Query("SELECT s.locationVersion FROM Store s WHERE s.id = :id AND s.company.id = :companyId")
-    Optional<Integer> findLocationVersion(@Param("id") long id, @Param("companyId") long companyId);
+    @Query("""
+            SELECT new com.buybeacon.backend.model.ProductsVersion(s.locationVersion, s.productsUploadedAt)
+            FROM Store s WHERE s.id = :id AND s.company.id = :companyId""")
+    Optional<ProductsVersion> findProductsVersion(@Param("id") long id, @Param("companyId") long companyId);
 
     boolean existsByApprovedShopIdAndCompanyEnabledTrue(String shopId);
 

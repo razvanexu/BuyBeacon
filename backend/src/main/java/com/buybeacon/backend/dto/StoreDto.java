@@ -24,6 +24,9 @@ public record StoreDto(
         int locationVersion,
         @Schema(description = "The store moved after the last product upload, so its products are not shown")
         boolean productsOutdated,
+        boolean hasProducts,
+        @Schema(description = "Null if no products were uploaded yet")
+        Instant productsUploadedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -32,6 +35,8 @@ public record StoreDto(
         return new StoreDto(store.getId(), details.name(), details.address(), details.latitude(), details.longitude(),
                 details.shopId(), store.getStatus(), store.getRejectionReason(),
                 store.getVersion(), store.getLocationVersion(), store.areProductsOutdated(),
+                store.hasProducts(),
+                store.getProductsUploadedAt(),
                 store.getCreatedAt(), store.getUpdatedAt());
     }
 }

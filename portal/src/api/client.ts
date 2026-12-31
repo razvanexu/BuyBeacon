@@ -15,13 +15,14 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   json?: unknown
   file?: Blob
+  answer?: 'json' | 'file'
   token?: string
 }
 
 const TIMEOUT_MS = 60_000
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', json, file, token } = options
+  const { method = 'GET', json, file, answer = 'json', token } = options
   const headers = new Headers()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (json !== undefined) headers.set('Content-Type', 'application/json')
@@ -33,6 +34,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body: file ?? (json === undefined ? undefined : JSON.stringify(json)),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
+  if (response.ok && answer === 'file') return (await response.blob()) as T
   const text = await response.text()
   const body = parse(text)
   if (!response.ok || (text !== '' && body === undefined)) throw new ApiError(response.status, body)
