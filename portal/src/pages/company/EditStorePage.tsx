@@ -1,11 +1,11 @@
 import { useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
-import { UserError } from '../../api/errorMessage'
 import type { Store } from '../../api/types'
 import { Loaded } from '../../components/Loaded'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
+import { findStore } from './findStore'
 import { StoreForm, type StoreInput } from './StoreForm'
 
 export function EditStorePage() {
@@ -13,12 +13,7 @@ export function EditStorePage() {
   const { call } = useSession()
   const navigate = useNavigate()
   const { state, reload } = useLoad(
-    useCallback(async () => {
-      const stores = await call<Store[]>('/company/stores')
-      const store = stores.find((candidate) => candidate.id === id)
-      if (!store) throw new UserError('Magazinul nu există.')
-      return store
-    }, [call, id]),
+    useCallback(async () => findStore(await call<Store[]>('/company/stores'), id), [call, id]),
   )
 
   async function save(store: Store, input: StoreInput) {
@@ -33,7 +28,7 @@ export function EditStorePage() {
           : `„${saved.name}” așteaptă aprobarea.`
       await navigate('/firma', { state: { notice } })
     } catch (failure) {
-      if (failure instanceof ApiError && failure.code === 'STORE_CHANGED') reload()
+      if (failure instanceof ApiError && failure.code === 'STORE_CHANGED') await reload()
       throw failure
     }
   }

@@ -23,6 +23,8 @@ function companyStore(id: number, name: string, changes: Partial<CompanyStore['s
       version: 3,
       locationVersion: 0,
       productsOutdated: false,
+    hasProducts: false,
+    productsUploadedAt: null,
       createdAt: '2026-12-30T10:00:00Z',
       updatedAt: '2026-12-30T10:00:00Z',
       ...changes,

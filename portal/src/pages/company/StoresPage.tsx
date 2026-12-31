@@ -6,6 +6,7 @@ import { Message } from '../../components/Message'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
 import { StoreCard } from './StoreCard'
+import { StoreProducts } from './StoreProducts'
 
 export function StoresPage() {
   const { call } = useSession()
@@ -20,7 +21,7 @@ export function StoresPage() {
 
   function refresh() {
     void navigate('/firma', { replace: true })
-    reload()
+    return reload()
   }
 
   return (
@@ -38,10 +39,18 @@ export function StoresPage() {
           <ul className="list">
             {stores.map((store) => (
               <li key={store.id}>
-                <StoreCard store={store} onChanged={refresh} />
+                <StoreCard store={store} isOnly={stores.length === 1} onChanged={refresh} />
               </li>
             ))}
           </ul>
+          {stores.length === 1 && stores[0] && (
+            <StoreProducts
+              key={stores[0].id}
+              store={stores[0]}
+              stores={stores}
+              onChanged={reload}
+            />
+          )}
         </>
       )}
     </Loaded>

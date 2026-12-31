@@ -21,8 +21,45 @@ export interface Store {
   version: number
   locationVersion: number
   productsOutdated: boolean
+  hasProducts: boolean
+  productsUploadedAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type ProductAvailability = 'IN_STOCK' | 'OLD_STOCK' | 'SOLD_HERE'
+
+export interface StoreProduct {
+  name: string
+  categoryId: string | null
+  categoryName: string | null
+  categoryChosen: boolean
+  stock: number | null
+  availability: ProductAvailability
+  updatedAt: string
+}
+
+export interface StoreProducts {
+  locationVersion: number
+  productsUploadedAt: string | null
+  products: StoreProduct[]
+}
+
+export interface ProductImportResult {
+  products: number
+  withoutCategory: string[]
+}
+
+export type ProductRowProblem =
+  | 'INVALID_NAME'
+  | 'DUPLICATE_NAME'
+  | 'UNKNOWN_CATEGORY'
+  | 'INVALID_STOCK'
+  | 'TOO_MANY_VALUES'
+
+export interface ProductFileError {
+  errorCount: number
+  rows: { row: number; problem: ProductRowProblem; value: string }[]
 }
 
 export interface CompanyStore {

@@ -96,6 +96,10 @@ h2 {
   font-size: 1.15rem;
 }
 
+section:not(.card) > h2 {
+  margin-bottom: 0.75rem;
+}
+
 form {
   display: grid;
   gap: 1rem;
@@ -173,6 +177,10 @@ legend {
   font-size: 0.875rem;
 }
 
+.badge-plain {
+  color: var(--muted);
+}
+
 .badge-good {
   color: var(--green);
 }
@@ -196,6 +204,7 @@ legend {
 }
 
 .field input,
+.field select,
 .field textarea {
   width: 100%;
   padding: 0.6rem 0.75rem;
@@ -204,6 +213,39 @@ legend {
   color: inherit;
   background: var(--surface);
   font: inherit;
+}
+
+.table {
+  overflow-x: auto;
+  margin: 0 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption,
+th,
+td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+caption {
+  font-weight: 600;
+}
+
+th {
+  white-space: nowrap;
+}
+
+tbody tr {
+  border-top: 1px solid var(--line);
 }
 
 .hint {

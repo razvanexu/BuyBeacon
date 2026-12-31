@@ -55,6 +55,8 @@ const store: Store = {
   version: 3,
   locationVersion: 0,
   productsOutdated: false,
+  hasProducts: false,
+  productsUploadedAt: null,
   createdAt: '2026-12-30T10:00:00Z',
   updatedAt: '2026-12-30T10:00:00Z',
 }
@@ -101,7 +103,11 @@ beforeEach(() => sessionStorage.setItem('session:firma', 'abc'))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the list of stores', () => {
-  const me = { 'GET /api/company/me': () => json(company) }
+  const me = {
+    'GET /api/company/me': () => json(company),
+    'GET /api/company/stores/4/products': () =>
+      json({ locationVersion: 0, productsUploadedAt: null, products: [] }),
+  }
 
   test('shows the state of each one', async () => {
     serve({
@@ -428,7 +434,7 @@ describe('a new store', () => {
     const calls = serve({
       ...list,
       [PICKED_PLACE]: () => failure(503, 'SHOP_DETAILS_UNAVAILABLE'),
-      'POST /api/company/stores': () => failure(409, 'STORE_LIMIT_EXCEEDED'),
+      'POST /api/company/stores': () => failure(409, 'STORE_CHANGED'),
     })
     const user = await openAndFind()
     await user.type(screen.getByLabelText('Nume în aplicație'), 'Colț')
@@ -437,7 +443,7 @@ describe('a new store', () => {
 
     await user.click(screen.getByRole('button', { name: SEND }))
 
-    expect(await screen.findByText('Ai atins numărul maxim de magazine.')).toBeInTheDocument()
+    expect(await screen.findByText(/s-a schimbat între timp/)).toBeInTheDocument()
     expect(changesIn(calls)[0]?.body).toMatchObject({ shopId: null })
     expect(screen.getByLabelText('Nume în aplicație')).toHaveValue('Colț')
   })

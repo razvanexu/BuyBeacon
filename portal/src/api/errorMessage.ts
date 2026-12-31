@@ -28,7 +28,13 @@ const MESSAGES: Record<string, string> = {
   STORE_ALREADY_CLAIMED: 'Locul de pe hartă e deja aprobat pentru alt magazin.',
   INVALID_STORE: 'Datele magazinului nu sunt valide.',
   STORE_ALREADY_ADDED: 'Ai deja un magazin legat de acest loc de pe hartă.',
-  STORE_LIMIT_EXCEEDED: 'Ai atins numărul maxim de magazine.',
+  INVALID_PRODUCT_FILE: 'Fișierul nu e scris corect. Primul rând: nume;categorie;stoc. Verifică și ghilimelele.',
+  EMPTY_PRODUCT_FILE: 'Fișierul nu are niciun produs.',
+  PRODUCT_FILE_NOT_UTF8: 'Salvează fișierul ca „CSV UTF-8” și încarcă-l din nou.',
+  PRODUCT_FILE_TOO_LARGE: 'Fișierul e prea mare. Poate avea cel mult 2.000 de produse.',
+  INVALID_PRODUCT_ROWS: 'Nu s-a salvat nimic. Corectează fișierul și încarcă-l din nou.',
+  NEWER_PRODUCTS_UPLOADED: 'Între timp s-a încărcat altă listă. Verific-o mai întâi.',
+  NO_PRODUCTS_TO_COPY: 'Magazinul ales nu are produse.',
 }
 
 export function errorMessage(error: unknown): string {

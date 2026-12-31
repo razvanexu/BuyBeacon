@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from './Button'
+import { Confirmation } from './Confirmation'
 
 interface ConfirmButtonProps {
   label: string
@@ -21,21 +22,16 @@ export function ConfirmButton(props: ConfirmButtonProps) {
     )
   }
   return (
-    <div className="row" role="group" aria-label={label}>
-      <span>{question}</span>
-      <Button
-        look="danger"
-        disabled={disabled}
-        onClick={() => {
-          setIsAsking(false)
-          onConfirm()
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      <Button autoFocus onClick={() => setIsAsking(false)}>
-        Renunță
-      </Button>
-    </div>
+    <Confirmation
+      label={label}
+      question={question}
+      confirmLabel={confirmLabel}
+      disabled={disabled}
+      onConfirm={() => {
+        setIsAsking(false)
+        onConfirm()
+      }}
+      onCancel={() => setIsAsking(false)}
+    />
   )
 }

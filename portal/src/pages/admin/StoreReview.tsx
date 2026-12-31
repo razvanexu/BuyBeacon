@@ -14,7 +14,7 @@ import { useSession } from '../../session/SessionContext'
 interface StoreReviewProps {
   entry: CompanyStore
   stores: CompanyStore[]
-  onChanged: () => void
+  onChanged: () => Promise<void>
 }
 
 export function StoreReview({ entry, stores, onChanged }: StoreReviewProps) {
@@ -31,7 +31,7 @@ export function StoreReview({ entry, stores, onChanged }: StoreReviewProps) {
       })
     } catch (failure) {
       if (!(failure instanceof ApiError)) throw failure
-      if (failure.code === 'STORE_CHANGED') onChanged()
+      if (failure.code === 'STORE_CHANGED') await onChanged()
       const holder = stores.find(
         (other) =>
           other.store.id !== store.id &&
@@ -45,7 +45,7 @@ export function StoreReview({ entry, stores, onChanged }: StoreReviewProps) {
       )
     }
     setIsRejecting(false)
-    onChanged()
+    await onChanged()
   }
 
   function reject(event: SubmitEvent<HTMLFormElement>) {

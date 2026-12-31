@@ -39,7 +39,7 @@ export function CompaniesPage() {
           onCreated={(company) => {
             setIsAdding(false)
             setAdded(company.name)
-            reload()
+            void reload()
           }}
         />
       )}
