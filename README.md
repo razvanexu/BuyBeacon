@@ -16,6 +16,8 @@ is closed and the phone is in your pocket.
 - **A live map.** See every matching shop around you, colored by distance:
   green for the closest, yellow within 500 m, red within 1 km. The pins update
   as you move.
+- **What is in stock.** Companies upload the products of their stores in the web
+  portal, and the app shows which shop near you has yours in stock.
 - **Small shops too.** Besides the big chains, it finds neighbourhood stores
   from OpenStreetMap that map apps often miss.
 
@@ -195,19 +197,20 @@ cd backend
 See [`frontend/README.md`](frontend/README.md). In short:
 `flutter pub get`, then `flutter run` (LAN backend), or build a release APK
 pointing at the public backend with
-`--dart-define=API_BASE_URL=https://api.cloudavenue.ro`.
+`--dart-define=API_BASE_URL=https://buybeacon.cloudavenue.ro`.
 
 ## Deployment
 
-The backend runs on a home server and is exposed through a Cloudflare Tunnel
-at `https://api.cloudavenue.ro`. To update it, pull the latest code on the
-server, then run `docker compose up -d --build backend` from `backend/`.
+The backend and the portal run on a home server and are exposed through a
+Cloudflare Tunnel at `https://buybeacon.cloudavenue.ro` (`/api`, `/firma`,
+`/admin`). GitHub Actions deploys every backend or portal change that reaches
+`main`. Apps older than 0.6.0 still use `https://api.cloudavenue.ro`.
 
 ## Known limitations
 
 - The public Overpass server is rate-limited and often returns
-  `502 at capacity`. OpenStreetMap results then silently drop to zero.
-  Self-hosting Overpass is the long-term fix.
+  `502 at capacity`, so `docker-compose.yml` runs its own, with the map of
+  Romania. If it stops, saved results are used where there are any.
 - Results are only as good as Google's and OSM's categorization: a business
   mis-tagged as a supermarket on Google will show up as one.
 - `DebugLogController` / `DebugFileLogger` are temporary diagnostics tooling

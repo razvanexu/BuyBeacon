@@ -16,7 +16,7 @@ flowchart LR
     end
 
     subgraph Home["Home server (Docker)"]
-        TUNNEL["Cloudflare Tunnel<br/>api.cloudavenue.ro"]
+        TUNNEL["Cloudflare Tunnel<br/>buybeacon.cloudavenue.ro"]
         subgraph BE["Backend (Spring Boot 4, Java 21)"]
             SFC["ShopFinderController<br/>/api/shops/find"]
             PCC["ProductCategoryController<br/>/api/products/*"]

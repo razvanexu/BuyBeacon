@@ -80,7 +80,7 @@ To test against the home backend over the internet (Cloudflare Tunnel) rather
 than the LAN default:
 
 ```
-flutter build apk --release --dart-define=API_BASE_URL=https://api.cloudavenue.ro --dart-define=DEBUG_LOG_TOKEN=<token>
+flutter build apk --release --dart-define=API_BASE_URL=https://buybeacon.cloudavenue.ro --dart-define=DEBUG_LOG_TOKEN=<token>
 ```
 
 - `DEBUG_LOG_TOKEN` is optional — only needed while the temporary remote
