@@ -35,8 +35,8 @@ public record DiscoveredShop(String name, Double latitude, Double longitude, Str
         return new DiscoveredShop(name, place.latitude, place.longitude, placeId, source, matchConfidence);
     }
 
-    public DiscoveredShop atPlaceFrom(Map<String, DiscoveredShop> approvedPlaces) {
-        DiscoveredShop place = approvedPlaces.get(identityKey());
+    public DiscoveredShop atPlaceFrom(Map<String, DiscoveredShop> companyPlaces) {
+        DiscoveredShop place = companyPlaces.get(identityKey());
         return place == null ? this : movedTo(place);
     }
 

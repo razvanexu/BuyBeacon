@@ -3,6 +3,7 @@ package com.buybeacon.backend.repository;
 import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.PublicStore;
+import com.buybeacon.backend.model.StoreDetails;
 import com.buybeacon.backend.model.StoreStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Limit;
@@ -33,9 +34,12 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
             FROM Store s WHERE s.id = :id AND s.company.id = :companyId""")
     Optional<ProductsVersion> findProductsVersion(@Param("id") long id, @Param("companyId") long companyId);
 
-    boolean existsByApprovedShopIdAndCompanyEnabledTrue(String shopId);
+    @Query("""
+            SELECT new com.buybeacon.backend.model.StoreDetails(s.name, s.address, s.latitude, s.longitude, s.shopId)
+            FROM Store s WHERE s.id = :id AND s.company.id = :companyId""")
+    Optional<StoreDetails> findDetails(@Param("id") long id, @Param("companyId") long companyId);
 
-    boolean existsByIdAndStatusAndCompanyEnabledTrue(long id, StoreStatus status);
+    boolean existsByActiveShopIdAndCompanyEnabledTrue(String shopId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Store s WHERE s.shopId = :shopId OR s.id IN :ids ORDER BY s.id")
@@ -50,23 +54,23 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     @Query("""
             SELECT s FROM Store s
-            WHERE s.status = com.buybeacon.backend.model.StoreStatus.APPROVED AND s.company.enabled = true
+            WHERE s.status = com.buybeacon.backend.model.StoreStatus.ACTIVE AND s.company.enabled = true
               AND s.productsLocationVersion = s.locationVersion AND s.latitude BETWEEN :south AND :north
             ORDER BY s.id""")
     List<Store> findStoresWithPublicProducts(@Param("south") double south, @Param("north") double north);
 
     @Query("""
             SELECT s.id FROM Store s
-            WHERE (s.approvedShopId IN :shopIds OR s.id IN :ids)
-              AND s.status = com.buybeacon.backend.model.StoreStatus.APPROVED AND s.company.enabled = true
+            WHERE (s.activeShopId IN :shopIds OR s.id IN :ids)
+              AND s.status = com.buybeacon.backend.model.StoreStatus.ACTIVE AND s.company.enabled = true
               AND s.productsLocationVersion = s.locationVersion
             ORDER BY s.id""")
     List<Long> findIdsWithPublicProducts(
             @Param("shopIds") Collection<String> shopIds, @Param("ids") Collection<Long> ids, Limit limit);
 
     @Query("""
-            SELECT new com.buybeacon.backend.model.PublicStore(s.id, s.name, s.latitude, s.longitude, s.approvedShopId)
-            FROM Store s WHERE s.approvedShopId IN :shopIds AND s.company.enabled = true""")
+            SELECT new com.buybeacon.backend.model.PublicStore(s.id, s.name, s.latitude, s.longitude, s.activeShopId)
+            FROM Store s WHERE s.activeShopId IN :shopIds AND s.company.enabled = true""")
     List<PublicStore> findPublicStores(@Param("shopIds") Collection<String> shopIds);
 
     Optional<Store> findByCompanyIdAndShopId(long companyId, String shopId);
@@ -75,7 +79,7 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     @Query("SELECT s FROM Store s WHERE s.company.id = :companyId ORDER BY s.id")
     List<Store> findByCompanyIdForUpdate(@Param("companyId") long companyId);
 
-    Optional<Store> findByApprovedShopId(String shopId);
+    Optional<Store> findByActiveShopId(String shopId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Store s WHERE s.id = :id")

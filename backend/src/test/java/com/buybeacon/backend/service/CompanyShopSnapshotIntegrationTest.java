@@ -9,7 +9,6 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
 import com.buybeacon.backend.model.ProductsVersion;
-import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.CompanyRepository;
 import com.buybeacon.backend.repository.StoreProductRepository;
@@ -41,8 +40,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -60,8 +61,6 @@ class CompanyShopSnapshotIntegrationTest {
     private CompanyAccountRepository accountRepository;
     @Autowired
     private StoreService storeService;
-    @Autowired
-    private StoreAdminService storeAdminService;
     @Autowired
     private StoreProductService storeProductService;
     @Autowired
@@ -91,12 +90,15 @@ class CompanyShopSnapshotIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private MapShopFinder mapShopFinder;
 
     private CompanyDto company;
     private CompanySession session;
 
     @BeforeEach
     void createCompany() {
+        when(mapShopFinder.isNear(anyString(), anyDouble(), anyDouble())).thenReturn(true);
         company = companyAdminService.createCompany(1, "Prima", UUID.randomUUID() + "@example.com", "parola-buna");
         CompanyAccount account = accountRepository.findByCompanyId(company.id()).orElseThrow();
         session = new CompanySession(account.getId(), account.getTokenVersion());
@@ -109,7 +111,7 @@ class CompanyShopSnapshotIntegrationTest {
 
     @Test
     void newProductsAreNeverShownAtTheOldPlace() {
-        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, null)));
+        StoreDto store = storeService.addStore(session, request(OLD_LATITUDE, null));
         upload(store, "nume;stoc\nLapte vechi;9");
         assertThat(latitudes(storeRepository)).containsExactly(OLD_LATITUDE);
 
@@ -118,7 +120,7 @@ class CompanyShopSnapshotIntegrationTest {
             doAnswer(call -> {
                 var found = storeRepository.findStoresWithPublicProducts(call.getArgument(0), call.getArgument(1));
                 StoreDto seen = storeService.getStores(session).getFirst();
-                upload(approve(storeService.updateStore(session, store.id(), request(newLatitude, seen.version()))),
+                upload(storeService.updateStore(session, store.id(), request(newLatitude, seen.version())),
                         "nume;stoc\nLapte nou;9");
                 return found;
             }).when(movesAfterTheFirstQuery).findStoresWithPublicProducts(anyDouble(), anyDouble());
@@ -130,7 +132,7 @@ class CompanyShopSnapshotIntegrationTest {
 
     @Test
     void aChosenMapShopNeverShowsTheProductsOfAnotherMapShop() {
-        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, OLD_SHOP_ID, null)));
+        StoreDto store = storeService.addStore(session, request(OLD_LATITUDE, OLD_SHOP_ID, null));
         upload(store, "nume;stoc\nLapte vechi;9");
         assertThat(shopIds(storeRepository, OLD_SHOP_ID)).containsExactly(OLD_SHOP_ID);
 
@@ -140,8 +142,8 @@ class CompanyShopSnapshotIntegrationTest {
                     call.getArgument(0), call.getArgument(1), call.getArgument(2));
             StoreDto seen = storeService.getStores(session).getFirst();
             String newShopId = OLD_SHOP_ID.equals(seen.shopId()) ? NEW_SHOP_ID : OLD_SHOP_ID;
-            upload(approve(storeService.updateStore(
-                    session, store.id(), request(44.6, newShopId, seen.version()))), "nume;stoc\nLapte nou;9");
+            upload(storeService.updateStore(
+                    session, store.id(), request(44.6, newShopId, seen.version())), "nume;stoc\nLapte nou;9");
             return found;
         }).when(movesAfterTheFirstQuery).findIdsWithPublicProducts(any(), any(), any());
 
@@ -151,12 +153,12 @@ class CompanyShopSnapshotIntegrationTest {
 
     @Test
     void aMoveDuringTheUploadIsSeenEvenWithASessionOpenForTheWholeRequest() {
-        StoreDto store = approve(storeService.addStore(session, request(OLD_LATITUDE, null)));
+        StoreDto store = storeService.addStore(session, request(OLD_LATITUDE, null));
         CategorySearchService movesTheStore = mock(CategorySearchService.class, delegatesTo(categorySearchService));
         doAnswer(call -> {
             try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-                executor.submit(() -> approve(
-                        storeService.updateStore(session, store.id(), request(44.46, store.version())))).get();
+                executor.submit(() ->
+                        storeService.updateStore(session, store.id(), request(44.46, store.version()))).get();
             }
             return categorySearchService.findBestCategories(call.getArgument(0));
         }).when(movesTheStore).findBestCategories(any());
@@ -200,10 +202,6 @@ class CompanyShopSnapshotIntegrationTest {
         storeProductService.replaceProducts(session, store.id(),
                 new ProductsVersion(current.locationVersion(), current.productsUploadedAt()), false,
                 new ByteArrayInputStream(file.getBytes(StandardCharsets.UTF_8)));
-    }
-
-    private StoreDto approve(StoreDto store) {
-        return storeAdminService.reviewStore(1, store.id(), StoreStatus.APPROVED, null, store.version()).store();
     }
 
     private SaveStoreRequestDto request(double latitude, Integer version) {

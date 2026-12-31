@@ -15,8 +15,8 @@ public record PhysicalStoreCandidate(
         String source
 ) {
 
-    PhysicalStoreCandidate atPlaceFrom(Map<String, DiscoveredShop> approvedPlaces) {
-        DiscoveredShop place = approvedPlaces.get(sourceId);
+    PhysicalStoreCandidate atPlaceFrom(Map<String, DiscoveredShop> companyPlaces) {
+        DiscoveredShop place = companyPlaces.get(sourceId);
         return place == null ? this : new PhysicalStoreCandidate(
                 sourceId, name, place.latitude(), place.longitude(), storeType, source);
     }

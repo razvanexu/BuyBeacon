@@ -43,7 +43,7 @@ class ShopNameSearchTest {
                 new PhysicalStoreCandidate("osm:node:2", "Mircea 2", 44.02, 26.01, "butcher", "openstreetmap"),
                 new PhysicalStoreCandidate("osm:node:3", "Mircea 3", 44.01, 26.01, "butcher", "openstreetmap"));
         when(cache.find(any(), anyString(), anyInt())).thenReturn(java.util.Optional.of(new CachedArea(true, stores)));
-        when(companyShops.findApprovedPlaces(any())).thenReturn(java.util.Map.of(
+        when(companyShops.findCompanyPlaces(any())).thenReturn(java.util.Map.of(
                 "osm:node:1", new DiscoveredShop("Firma", 44.03, 26.01, "osm:node:1"),
                 "osm:node:3", new DiscoveredShop("Firma", 44.5, 26.01, "osm:node:3")));
 
@@ -68,7 +68,7 @@ class ShopNameSearchTest {
         var wrongOnMap = new PhysicalStoreCandidate("osm:node:1", "Mircea", 44.03, 26.01, "butcher", "openstreetmap");
         when(cache.find(any(), anyString(), anyInt())).thenReturn(
                 java.util.Optional.of(new CachedArea(true, List.of(wrongOnMap))));
-        when(companyShops.findApprovedPlaces(any())).thenReturn(java.util.Map.of(
+        when(companyShops.findCompanyPlaces(any())).thenReturn(java.util.Map.of(
                 "osm:node:1", new DiscoveredShop("Firma", 44.01, 26.01, "osm:node:1")));
 
         var result = search.find(new ShopNameRequest("Mircea", null, null, null, 44., 26., 44.025, 26.1));
@@ -82,9 +82,9 @@ class ShopNameSearchTest {
         var wrongOnMap = new PhysicalStoreCandidate("osm:node:1", "Mircea", 44.01, 26.01, "butcher", "openstreetmap");
         when(cache.find(any(), anyString(), anyInt())).thenReturn(
                 java.util.Optional.of(new CachedArea(true, List.of(wrongOnMap))));
-        when(companyShops.findApprovedPlaces(List.of("osm:node:1"))).thenReturn(java.util.Map.of(
+        when(companyShops.findCompanyPlaces(List.of("osm:node:1"))).thenReturn(java.util.Map.of(
                 "osm:node:1", new DiscoveredShop("Firma", 44.5, 26.01, "osm:node:1")));
-        when(companyShops.findApprovedPlaces(List.of("place:a", "place:b"))).thenReturn(java.util.Map.of(
+        when(companyShops.findCompanyPlaces(List.of("place:a", "place:b"))).thenReturn(java.util.Map.of(
                 "place:b", new DiscoveredShop("Firma", 44.5, 26.01, "b")));
         when(usage.tryUse()).thenReturn(true);
         when(google.searchByName(eq("Mircea"), anyDouble(), anyDouble(), anyDouble(), anyDouble()))

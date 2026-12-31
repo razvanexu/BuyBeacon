@@ -8,11 +8,13 @@ import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
 import com.buybeacon.backend.model.StoreDetails;
+import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.List;
@@ -25,15 +27,21 @@ public class StoreService {
     private final StoreRepository storeRepository;
     private final ShoppingListItemRepository itemRepository;
     private final CompanyAccess companyAccess;
+    private final MapShopFinder mapShopFinder;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public StoreService(StoreRepository storeRepository,
                         ShoppingListItemRepository itemRepository,
                         CompanyAccess companyAccess,
+                        MapShopFinder mapShopFinder,
+                        TransactionTemplate transactionTemplate,
                         Clock clock) {
         this.storeRepository = storeRepository;
         this.itemRepository = itemRepository;
         this.companyAccess = companyAccess;
+        this.mapShopFinder = mapShopFinder;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
 
@@ -44,30 +52,51 @@ public class StoreService {
                 .toList();
     }
 
-    @Transactional
     public StoreDto addStore(CompanySession session, SaveStoreRequestDto request) {
         StoreDetails details = validDetails(request);
+        checkMapShop(details);
+        return transactionTemplate.execute(status -> addStore(session, details));
+    }
+
+    private StoreDto addStore(CompanySession session, StoreDetails details) {
         Company company = companyAccess.lockActiveCompany(session);
         checkNotAdded(company.getId(), details.shopId(), null);
+        checkNotClaimed(details.shopId(), null);
         return save(new Store(company, details, clock.instant()));
     }
 
-    @Transactional
     public StoreDto updateStore(CompanySession session, long storeId, SaveStoreRequestDto request) {
         StoreDetails details = validDetails(request);
+        storeRepository.findDetails(storeId, companyAccess.companyId(session))
+                .filter(saved -> !details.hasSameMapShopAs(saved))
+                .ifPresent(saved -> checkMapShop(details));
+        return transactionTemplate.execute(status -> updateStore(session, storeId, details, request.version()));
+    }
+
+    private StoreDto updateStore(CompanySession session, long storeId, StoreDetails details, Integer version) {
         long companyId = companyAccess.lockActiveCompany(session).getId();
-        Store store = findStore(companyId, storeId, request.version());
+        Store store = findStore(companyId, storeId, version);
         if (details.equals(store.getDetails())) {
             return StoreDto.from(store);
         }
         checkNotAdded(companyId, details.shopId(), storeId);
-        store.submit(details, clock.instant());
-        return save(store);
+        if (store.isPublic()) {
+            checkNotClaimed(details.shopId(), storeId);
+        }
+        store.change(details, clock.instant());
+        StoreDto saved = save(store);
+        if (store.isPublic()) {
+            itemRepository.updateTargetStore(store);
+        }
+        return saved;
     }
 
     @Transactional
     public void deleteStore(CompanySession session, long storeId, Integer version) {
         Store store = findStore(companyAccess.lockActiveCompany(session).getId(), storeId, version);
+        if (store.getStatus() == StoreStatus.DISABLED) {
+            throw new ApiException(ErrorCode.STORE_DISABLED);
+        }
         itemRepository.clearTargetShops(List.of(store.getOwnId()));
         storeRepository.delete(store);
     }
@@ -84,6 +113,13 @@ public class StoreService {
         return store;
     }
 
+    private void checkMapShop(StoreDetails details) {
+        if (details.shopId() != null
+                && !mapShopFinder.isNear(details.shopId(), details.latitude(), details.longitude())) {
+            throw new ApiException(ErrorCode.MAP_SHOP_NOT_NEARBY);
+        }
+    }
+
     private void checkNotAdded(long companyId, String shopId, Long ownStoreId) {
         if (shopId == null) {
             return;
@@ -95,14 +131,28 @@ public class StoreService {
                 });
     }
 
+    private void checkNotClaimed(String shopId, Long ownStoreId) {
+        if (shopId == null) {
+            return;
+        }
+        storeRepository.findByActiveShopId(shopId)
+                .filter(found -> !found.getId().equals(ownStoreId))
+                .ifPresent(found -> {
+                    throw new ApiException(ErrorCode.STORE_ALREADY_CLAIMED);
+                });
+    }
+
     private StoreDto save(Store store) {
         try {
             return StoreDto.from(storeRepository.saveAndFlush(store));
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueKeys.isViolated(e, UniqueKeys.COMPANY_SHOP)) {
-                throw e;
+            if (UniqueKeys.isViolated(e, UniqueKeys.COMPANY_SHOP)) {
+                throw new ApiException(ErrorCode.STORE_ALREADY_ADDED);
             }
-            throw new ApiException(ErrorCode.STORE_ALREADY_ADDED);
+            if (UniqueKeys.isViolated(e, UniqueKeys.ACTIVE_SHOP)) {
+                throw new ApiException(ErrorCode.STORE_ALREADY_CLAIMED);
+            }
+            throw e;
         }
     }
 

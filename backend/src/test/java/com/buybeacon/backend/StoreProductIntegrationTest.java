@@ -18,6 +18,7 @@ import com.buybeacon.backend.service.AccountService;
 import com.buybeacon.backend.service.CompanyAdminService;
 import com.buybeacon.backend.service.DiscoveredShop;
 import com.buybeacon.backend.service.JwtTokenService;
+import com.buybeacon.backend.service.MapShopFinder;
 import com.buybeacon.backend.service.PhysicalStoreCandidate;
 import com.buybeacon.backend.service.PhysicalStoreDiscoveryService;
 import com.buybeacon.backend.service.ProductCategoryService;
@@ -59,6 +60,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -111,6 +114,8 @@ class StoreProductIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private MapShopFinder mapShopFinder;
 
     private User admin;
     private CompanyDto first;
@@ -125,6 +130,7 @@ class StoreProductIntegrationTest {
         second = companyAdminService.createCompany(admin.getId(), "A doua", "adoua@example.com", PASSWORD);
         productCategoryService.saveExactCategory("lapte", "fb-1-9");
         when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of());
+        when(mapShopFinder.isNear(anyString(), anyDouble(), anyDouble())).thenReturn(true);
     }
 
     @Test
@@ -164,7 +170,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void aFileWithOnlyTheHeaderRemovesAllProductsOnlyWhenAsked() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
         upload(first, store, "").andExpect(status().isBadRequest());
@@ -246,7 +252,7 @@ class StoreProductIntegrationTest {
             "-,0,SOLD_HERE", "0,0,SOLD_HERE", "1,23,IN_STOCK", "1,25,SOLD_HERE", "5,23,IN_STOCK", "5,25,SOLD_HERE",
             "6,25,IN_STOCK", "6,167,IN_STOCK", "6,169,OLD_STOCK"})
     void stockIsShownUntilItIsTooOld(String stock, int hoursAgo, String availability) throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu 1L;" + (stock == null ? "" : stock)).andExpect(status().isOk());
         jdbcTemplate.update("UPDATE store_products SET updated_at = ?",
                 Instant.now().minusSeconds(hoursAgo * 3600L).atOffset(ZoneOffset.UTC));
@@ -367,7 +373,7 @@ class StoreProductIntegrationTest {
     @Test
     void theProductsOfAnotherStoreAreCopiedWithoutItsStock() throws Exception {
         StoreDto source = add(first, null);
-        StoreDto target = approve(add(first, SHOP_ID));
+        StoreDto target = add(first, SHOP_ID);
         upload(first, source, "nume;categorie;stoc\nWhiskas pui;Hrană pentru pisici;7\nLapte Zuzu 1L;;12\nXyzq;;3")
                 .andExpect(status().isOk());
         upload(first, target, "nume;stoc\nPâine veche;4").andExpect(status().isOk());
@@ -384,7 +390,8 @@ class StoreProductIntegrationTest {
                 .andExpect(jsonPath("$.products[1].stock").isEmpty());
         send(HttpMethod.GET, path(source), token(first), null, null)
                 .andExpect(jsonPath("$.products[*].stock", contains(7, 12, 3)));
-        findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("SOLD_HERE"));
+        findShops("lapte")
+                .andExpect(jsonPath("$[?(@.shopId == '" + SHOP_ID + "')].availability.lapte", contains("SOLD_HERE")));
     }
 
     @Test
@@ -434,7 +441,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void theBestMatchingProductDecides() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu;0\nLapte Napolact;9\nLapte Olympus;").andExpect(status().isOk());
 
         findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
@@ -445,7 +452,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void aCompanyMayHaveItsOwnStockLimit() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu;9\nPâine;3").andExpect(status().isOk());
 
         setStockDays(30);
@@ -464,7 +471,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void theStockOfNearbyStoresIsReadWithoutSearchingTheMap() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu 1L;9\nPâine;0").andExpect(status().isOk());
 
         findStock("[\"lapte 1L\",\"paine\",\"unt\"]", "[]", ",\"latitude\":44.4501,\"longitude\":26.0701")
@@ -483,7 +490,7 @@ class StoreProductIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"", ",\"latitude\":45.65,\"longitude\":25.60"})
     void aChosenStoreIsReadAtAnyDistance(String place) throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
         findStock("[\"lapte\"]", "[]", place).andExpect(jsonPath("$.length()").value(0));
@@ -508,9 +515,11 @@ class StoreProductIntegrationTest {
         StoreDto store = add(first, SHOP_ID);
         String chosen = "[\"" + SHOP_ID + "\"]";
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
-        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(1));
 
-        approve(store);
+        remove(store, "STORE_DISABLED");
+        findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
+        activate(store);
         findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(1));
         change(store, "Colț", "Str. Mare 2", 44.45, SHOP_ID);
         findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
@@ -518,7 +527,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void aChosenStoreWithAnEmptiedListSellsNothing() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         String chosen = "[\"" + SHOP_ID + "\"]";
         findStock("[\"lapte\"]", chosen, "").andExpect(jsonPath("$.length()").value(0));
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
@@ -541,7 +550,7 @@ class StoreProductIntegrationTest {
         List<String> shopIds = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             CompanyDto company = i % 2 == 0 ? first : second;
-            StoreDto store = approve(add(company, "osm:node:" + (1000 + i)));
+            StoreDto store = add(company, "osm:node:" + (1000 + i));
             upload(company, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
             products.add("\"produs " + i + "\"");
             shopIds.add("\"osm:node:" + (1000 + i) + "\"");
@@ -563,7 +572,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void mapShopKeepsItsCategoryMatchesAndGetsTheCompanyProducts() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
         when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of(
                 new DiscoveredShop("Colțul din hartă", 44.45, 26.07, SHOP_ID),
@@ -581,12 +590,14 @@ class StoreProductIntegrationTest {
     }
 
     @Test
-    void onlyApprovedNearbyStoresOfActiveCompaniesAreShown() throws Exception {
+    void onlyActiveNearbyStoresOfEnabledCompaniesAreShown() throws Exception {
         StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
-        findShops("lapte").andExpect(jsonPath("$.length()").value(0));
+        findShops("lapte").andExpect(jsonPath("$.length()").value(1));
 
-        approve(store);
+        remove(store, "STORE_DISABLED");
+        findShops("lapte").andExpect(jsonPath("$.length()").value(0));
+        activate(store);
         findShops("lapte").andExpect(jsonPath("$.length()").value(1));
         findShops("paine").andExpect(jsonPath("$.length()").value(0));
         send(HttpMethod.POST, "/api/shops/find", null, MediaType.APPLICATION_JSON,
@@ -602,7 +613,7 @@ class StoreProductIntegrationTest {
     @Test
     void aBroadSavedCategoryDoesNotHideTheProduct() throws Exception {
         productCategoryService.saveCategory("detergent", "supermarket");
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nDetergent lichid Persil 2L;9").andExpect(status().isOk());
 
         findShops("detergent").andExpect(jsonPath("$[0].availability.detergent").value("IN_STOCK"));
@@ -611,7 +622,7 @@ class StoreProductIntegrationTest {
     @Test
     void aMainCategoryFromAnotherDomainIsKept() throws Exception {
         productCategoryService.saveCategory("lapte", "pet_store");
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu 1L;9").andExpect(status().isOk());
 
         findShops("lapte").andExpect(jsonPath("$.length()").value(0));
@@ -619,7 +630,7 @@ class StoreProductIntegrationTest {
 
     @Test
     void anExactCategoryNameNeedsNoSavedCategory() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;categorie\nWhiskas pui;Hrană pentru pisici").andExpect(status().isOk());
 
         findShops("hrana pentru pisici")
@@ -629,9 +640,9 @@ class StoreProductIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"osm:node:987654321", "place:ChIJfirma"})
-    void anApprovedStoreCanBeChosenWithoutAskingTheMapSource(String shopId) throws Exception {
+    void aCompanyStoreCanBeChosenWithoutAskingTheMapSource(String shopId) throws Exception {
         jdbcTemplate.update("UPDATE app_settings SET setting_value = 'false' WHERE setting_key = 'places.enabled'");
-        approve(add(first, shopId));
+        add(first, shopId);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         send(HttpMethod.POST, "/api/me/list", token, MediaType.APPLICATION_JSON, "{\"name\":\"lapte\"}");
@@ -654,9 +665,10 @@ class StoreProductIntegrationTest {
         String target = "/api/me/list/" + jdbcTemplate.queryForObject("SELECT id FROM shopping_list_items", Long.class)
                 + "/target-shop";
         String choice = "{\"shopId\":\"" + shopId + "\"}";
+        remove(store, "STORE_DISABLED");
         send(HttpMethod.PUT, target, token, MediaType.APPLICATION_JSON, choice).andExpect(status().isNotFound());
 
-        approve(store);
+        activate(store);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
         findShops("lapte").andExpect(jsonPath("$[0].shopId").value(shopId));
         send(HttpMethod.PUT, target, token, MediaType.APPLICATION_JSON, choice).andExpect(status().isOk())
@@ -674,8 +686,8 @@ class StoreProductIntegrationTest {
 
     @Test
     void theOwnIdOfAStoreStillWorksAfterItIsLinkedToTheMap() throws Exception {
-        StoreDto store = approve(add(first, null));
-        approve(change(store, "Colț", "Str. Mare 1", 44.45, SHOP_ID));
+        StoreDto store = add(first, null);
+        change(store, "Colț", "Str. Mare 1", 44.45, SHOP_ID);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         send(HttpMethod.POST, "/api/me/list", token, MediaType.APPLICATION_JSON, "{\"name\":\"lapte\"}");
@@ -691,32 +703,32 @@ class StoreProductIntegrationTest {
             "Str. Mică 2,44.45,osm:node:123", "Str. Mare 1,44.4505,osm:node:123", "Str. Mare 1,44.45,osm:node:999"})
     void productsOfAMovedStoreAreHiddenUntilTheNextUpload(String address, double latitude, String shopId)
             throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
         send(HttpMethod.GET, "/api/company/stores", token(first), null, null)
                 .andExpect(jsonPath("$[0].productsOutdated").value(false));
 
-        approve(change(store, "Colț", address, latitude, shopId));
+        change(store, "Colț", address, latitude, shopId);
         findShops("lapte").andExpect(jsonPath("$.length()").value(0));
         send(HttpMethod.GET, "/api/company/stores", token(first), null, null)
-                .andExpect(jsonPath("$[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].productsOutdated").value(true));
         send(HttpMethod.GET, path(store), token(first), null, null).andExpect(jsonPath("$.products.length()").value(1));
 
         upload(first, store, "nume;stoc\nLapte Napolact;9").andExpect(status().isOk());
         findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
         send(HttpMethod.GET, "/api/company/stores", token(first), null, null)
-                .andExpect(jsonPath("$[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].productsOutdated").value(false));
     }
 
     @Test
     void productsDoNotMoveToAnotherMapShopThroughAnUnlinkedStore() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
         for (String shopId : Arrays.asList(null, "osm:node:987", null, SHOP_ID)) {
-            approve(change(store, "Colț", "Str. Mare 1", 44.45, shopId));
+            change(store, "Colț", "Str. Mare 1", 44.45, shopId);
             findShops("lapte").andExpect(jsonPath("$.length()").value(0));
         }
     }
@@ -735,8 +747,8 @@ class StoreProductIntegrationTest {
     }
 
     @Test
-    void aSavedTargetShopFollowsTheStoreWhenItIsApprovedAgain() throws Exception {
-        StoreDto store = approve(add(first, null));
+    void aSavedTargetShopFollowsTheStoreWhenItIsChanged() throws Exception {
+        StoreDto store = add(first, null);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         String ownId = "store:" + store.id();
@@ -748,13 +760,13 @@ class StoreProductIntegrationTest {
         send(HttpMethod.PUT, "/api/me/list/" + items.getFirst() + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(status().isOk());
 
-        approve(change(store, "Colț", "Str. Mică 2", 44.46, null));
+        change(store, "Colț", "Str. Mică 2", 44.46, null);
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[0].targetShop.shopId").value(ownId))
                 .andExpect(jsonPath("$[0].targetShop.latitude").value(44.46));
 
-        approve(change(store, "Colț", "Str. Mică 2", 44.46, SHOP_ID));
+        change(store, "Colț", "Str. Mică 2", 44.46, SHOP_ID);
         entityManager.clear();
         send(HttpMethod.PUT, "/api/me/list/" + items.getLast() + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(status().isOk());
@@ -765,7 +777,7 @@ class StoreProductIntegrationTest {
     @Test
     void aChosenMapShopFollowsTheStoreWhenItMoves() throws Exception {
         String shopId = "place:ChIJfirma";
-        StoreDto store = approve(add(first, shopId));
+        StoreDto store = add(first, shopId);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         send(HttpMethod.POST, "/api/me/list", token, MediaType.APPLICATION_JSON, "{\"name\":\"lapte\"}");
@@ -773,7 +785,7 @@ class StoreProductIntegrationTest {
         send(HttpMethod.PUT, "/api/me/list/" + item + "/target-shop", token, MediaType.APPLICATION_JSON,
                 "{\"shopId\":\"" + shopId + "\"}").andExpect(status().isOk());
 
-        approve(change(store, "Colț", "Str. Mică 2", 44.46, shopId));
+        change(store, "Colț", "Str. Mică 2", 44.46, shopId);
         entityManager.clear();
 
         send(HttpMethod.GET, "/api/me/list", token, null, null)
@@ -784,7 +796,7 @@ class StoreProductIntegrationTest {
     @Test
     void theChosenCompanyStoreIsKeptWhenItsMapLinkIsCorrected() throws Exception {
         when(googlePlacesClient.findPlace("penny")).thenReturn(Optional.of(new Place("penny", "Penny", 44.4, 26.0)));
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         for (String product : List.of("lapte", "paine")) {
@@ -797,8 +809,8 @@ class StoreProductIntegrationTest {
                     "{\"shopId\":\"" + shopIds.get(i) + "\"}").andExpect(status().isOk());
         }
 
-        approve(change(store, "Colț", "Str. Mare 1", 44.45, "place:penny"));
-        approve(change(store, "Colț", "Str. Mare 1", 44.45, SHOP_ID));
+        change(store, "Colț", "Str. Mare 1", 44.45, "place:penny");
+        change(store, "Colț", "Str. Mare 1", 44.45, SHOP_ID);
         entityManager.clear();
 
         send(HttpMethod.GET, "/api/me/list", token, null, null)
@@ -815,15 +827,16 @@ class StoreProductIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"osm:node:123,REJECTED,Harta", "osm:node:123,DISABLED,Harta", "osm:node:123,DELETED,Harta",
-            "place:harta,REJECTED,Harta", "place:harta,DISABLED,Harta", "place:harta,DELETED,Harta", "osm:node:123,PENDING,Colț",
-            "place:harta,PENDING,Colț", "osm:node:999,REJECTED,Colț", "place:disparut,DISABLED,Colț"})
-    void aShopIsReadFromTheMapWhenItsStoreIsNoLongerAccepted(String shopId, String change, String name)
+    @CsvSource({"osm:node:123,STORE_DISABLED,Harta", "osm:node:123,COMPANY_DISABLED,Harta", "osm:node:123,DELETED,Harta",
+            "place:harta,STORE_DISABLED,Harta", "place:harta,COMPANY_DISABLED,Harta", "place:harta,DELETED,Harta",
+            "osm:node:123,RENAMED,Alt nume", "place:harta,RENAMED,Alt nume",
+            "osm:node:999,STORE_DISABLED,Colț", "place:disparut,COMPANY_DISABLED,Colț"})
+    void aShopIsReadFromTheMapWhenItsStoreIsNoLongerShown(String shopId, String change, String name)
             throws Exception {
         shopAreaCacheService.save(new MapCell(0, 0), "shop=supermarket", 2750, List.of(
                 new PhysicalStoreCandidate("osm:node:123", "Harta", 44.4, 26.0, "supermarket", "openstreetmap")));
         when(googlePlacesClient.findPlace("harta")).thenReturn(Optional.of(new Place("harta", "Harta", 44.4, 26.0)));
-        StoreDto store = approve(add(first, shopId));
+        StoreDto store = add(first, shopId);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         for (String product : List.of("lapte", "paine")) {
@@ -834,7 +847,7 @@ class StoreProductIntegrationTest {
         send(HttpMethod.PUT, "/api/me/list/" + items.getFirst() + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(jsonPath("$.targetShop.name").value("Colț"));
 
-        if (change.equals("PENDING")) {
+        if (change.equals("RENAMED")) {
             change(store, "Alt nume", "Str. Mică 2", 44.46, shopId);
         } else {
             remove(store, change);
@@ -847,9 +860,9 @@ class StoreProductIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DELETED", "REJECTED", "DISABLED"})
-    void aStoreThatIsNotOnTheMapLeavesTheListsWhenItIsNoLongerAccepted(String change) throws Exception {
-        StoreDto store = approve(add(first, null));
+    @ValueSource(strings = {"DELETED", "STORE_DISABLED", "COMPANY_DISABLED"})
+    void aStoreThatIsNotOnTheMapLeavesTheListsWhenItIsNoLongerShown(String change) throws Exception {
+        StoreDto store = add(first, null);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         send(HttpMethod.POST, "/api/me/list", token, MediaType.APPLICATION_JSON, "{\"name\":\"lapte\"}");
@@ -867,7 +880,7 @@ class StoreProductIntegrationTest {
     }
 
     @Test
-    void aProductAddedDuringReviewFollowsTheStoreEvenIfAnOlderOneIsOnTheMapShop() throws Exception {
+    void onlyProductsChosenAfterTheStoreWasAddedFollowIt() throws Exception {
         String shopId = "place:penny";
         when(googlePlacesClient.findPlace("penny")).thenReturn(Optional.of(new Place("penny", "Penny", 44.4, 26.0)));
         String token = jwtTokenService.issueToken(
@@ -879,14 +892,14 @@ class StoreProductIntegrationTest {
         String choice = "{\"shopId\":\"" + shopId + "\"}";
         send(HttpMethod.PUT, "/api/me/list/" + items.get(0) + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(jsonPath("$.targetShop.name").value("Penny"));
-        StoreDto store = approve(add(first, shopId));
+        StoreDto store = add(first, shopId);
         send(HttpMethod.PUT, "/api/me/list/" + items.get(1) + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(jsonPath("$.targetShop.name").value("Colț"));
-        StoreDto moved = change(store, "Colț", "Str. Mică 2", 44.46, shopId);
+        change(store, "Colț", "Str. Mică 2", 44.46, shopId);
         send(HttpMethod.PUT, "/api/me/list/" + items.get(2) + "/target-shop", token, MediaType.APPLICATION_JSON,
                 choice).andExpect(jsonPath("$.targetShop.name").value("Colț"));
 
-        approve(moved);
+        entityManager.flush();
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[*].targetShop.latitude", contains(44.4, 44.46, 44.46)));
@@ -896,31 +909,30 @@ class StoreProductIntegrationTest {
     @ValueSource(strings = {"me", "me-1"})
     void aProductSavedInAMainCategoryIsFoundByItsExactCategory(String mainCategory) throws Exception {
         productCategoryService.saveExactCategory("carti audio", mainCategory);
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;categorie;stoc\nHarry Potter;Cărți audio;9").andExpect(status().isOk());
 
         findShops("carti audio").andExpect(jsonPath("$[0].availability['carti audio']").value("IN_STOCK"));
     }
 
     @Test
-    void aChosenShopFollowsAStoreOfADisabledCompanyOnlyAfterItIsEnabledAgain() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+    void aChosenShopFollowsADisabledStoreOnlyAfterItIsActiveAgain() throws Exception {
+        StoreDto store = add(first, SHOP_ID);
         String token = jwtTokenService.issueToken(
                 accountService.create("ana@example.com", PASSWORD, UserRole.USER)).token();
         send(HttpMethod.POST, "/api/me/list", token, MediaType.APPLICATION_JSON, "{\"name\":\"lapte\"}");
         Long item = jdbcTemplate.queryForObject("SELECT id FROM shopping_list_items", Long.class);
         send(HttpMethod.PUT, "/api/me/list/" + item + "/target-shop", token, MediaType.APPLICATION_JSON,
                 "{\"shopId\":\"" + SHOP_ID + "\"}").andExpect(status().isOk());
-        StoreDto changed = change(store, "Colț", "Str. Mică 2", 44.46, null);
+        remove(store, "STORE_DISABLED");
 
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
-        approve(changed);
+        assertThat(change(store, "Colț", "Str. Mică 2", 44.46, null).status()).isEqualTo(StoreStatus.DISABLED);
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[0].targetShop.shopId").value(SHOP_ID))
                 .andExpect(jsonPath("$[0].targetShop.latitude").value(44.45));
 
-        companyAdminService.updateCompany(admin.getId(), first.id(), null, true, null, null);
+        activate(store);
         entityManager.clear();
         send(HttpMethod.GET, "/api/me/list", token, null, null)
                 .andExpect(jsonPath("$[0].targetShop.shopId").value("store:" + store.id()))
@@ -928,8 +940,8 @@ class StoreProductIntegrationTest {
     }
 
     @Test
-    void theStoreIsShownAtItsApprovedPlaceEvenIfTheMapIsBehind() throws Exception {
-        StoreDto store = approve(add(first, SHOP_ID));
+    void theStoreIsShownAtItsOwnPlaceEvenIfTheMapIsBehind() throws Exception {
+        StoreDto store = add(first, SHOP_ID);
         upload(first, store, "nume;stoc\nUlei de floarea soarelui 1L;9").andExpect(status().isOk());
         when(webSearchService.findShopLocations(any(), any(), any())).thenReturn(List.of(
                 new DiscoveredShop("Colțul din hartă", 44.443, 26.07, SHOP_ID)));
@@ -941,23 +953,22 @@ class StoreProductIntegrationTest {
         saveOnMap(44.443, 44.45);
         assertThat(mapLatitudes(44.45)).containsExactly(44.45);
 
-        remove(store, "DISABLED");
+        remove(store, "COMPANY_DISABLED");
         assertThat(mapLatitudes(44.45)).containsExactly(44.443);
     }
 
     @Test
-    void aShopApprovedFarFromItsMapPlaceIsNotShownAsNearby() throws Exception {
-        StoreDto store = add(first, SHOP_ID);
+    void aStoreFarFromItsMapPlaceIsNotShownAsNearby() {
         saveOnMap(44.651, 44.65);
         assertThat(mapLatitudes(44.65)).containsExactly(44.651);
 
-        approve(store);
+        add(first, SHOP_ID);
         assertThat(mapLatitudes(44.65)).isEmpty();
     }
 
     @Test
     void aVeryLongProductNameIsIgnoredInCompanyLists() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
         send(HttpMethod.POST, "/api/shops/find", null, MediaType.APPLICATION_JSON,
@@ -968,12 +979,12 @@ class StoreProductIntegrationTest {
 
     @Test
     void productsStayWhenTheStoreIsOnlyRenamedOrLinkedToTheMap() throws Exception {
-        StoreDto store = approve(add(first, null));
+        StoreDto store = add(first, null);
         upload(first, store, "nume;stoc\nLapte Zuzu;9").andExpect(status().isOk());
 
-        approve(change(store, "Colț nou", "Str. Mare 1", 44.45, null));
+        change(store, "Colț nou", "Str. Mare 1", 44.45, null);
         findShops("lapte").andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
-        approve(change(store, "Colț nou", "Str. Mare 1", 44.45, SHOP_ID));
+        change(store, "Colț nou", "Str. Mare 1", 44.45, SHOP_ID);
         findShops("lapte").andExpect(jsonPath("$[0].shopId").value(SHOP_ID))
                 .andExpect(jsonPath("$[0].availability.lapte").value("IN_STOCK"));
     }
@@ -1040,20 +1051,19 @@ class StoreProductIntegrationTest {
     private void remove(StoreDto store, String change) {
         int version = storeService.getStores(session(first)).getFirst().version();
         switch (change) {
-            case "REJECTED" -> storeAdminService.reviewStore(
-                    admin.getId(), store.id(), StoreStatus.REJECTED, "Alt loc", version);
-            case "DISABLED" -> companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
+            case "STORE_DISABLED" -> storeAdminService.changeStatus(
+                    admin.getId(), store.id(), StoreStatus.DISABLED, "Alt loc", version);
+            case "COMPANY_DISABLED" -> companyAdminService.updateCompany(admin.getId(), first.id(), null, false, null, null);
             default -> storeService.deleteStore(session(first), store.id(), version);
         }
         entityManager.flush();
         entityManager.clear();
     }
 
-    private StoreDto approve(StoreDto store) throws Exception {
-        send(HttpMethod.PATCH, "/api/admin/stores/" + store.id() + "/status", jwtTokenService.issueToken(admin).token(),
-                MediaType.APPLICATION_JSON, "{\"status\":\"APPROVED\",\"version\":" + store.version() + "}")
-                .andExpect(status().isOk());
-        return store;
+    private void activate(StoreDto store) {
+        int version = storeService.getStores(session(first)).getFirst().version();
+        storeAdminService.changeStatus(admin.getId(), store.id(), StoreStatus.ACTIVE, null, version);
+        entityManager.flush();
     }
 
     private ResultActions upload(CompanyDto company, StoreDto store, String file) throws Exception {

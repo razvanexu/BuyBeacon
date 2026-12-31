@@ -80,10 +80,10 @@ public class ShopNameSearch {
     }
 
     private void addInside(Area area, Map<String, DiscoveredShop> matches, List<DiscoveredShop> found) {
-        Map<String, DiscoveredShop> approvedPlaces = companyShops.findApprovedPlaces(
+        Map<String, DiscoveredShop> companyPlaces = companyShops.findCompanyPlaces(
                 found.stream().map(DiscoveredShop::identityKey).toList());
         found.stream()
-                .map(s -> s.atPlaceFrom(approvedPlaces))
+                .map(s -> s.atPlaceFrom(companyPlaces))
                 .filter(s -> area.contains(s.latitude(), s.longitude()))
                 .forEach(s -> matches.putIfAbsent(s.identityKey(), s));
     }

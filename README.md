@@ -75,12 +75,12 @@ This monorepo has three parts:
 | POST   | `/api/admin/companies`        | Create a company and its account, admins  |
 | PATCH  | `/api/admin/companies/{id}`   | Rename, disable or enable a company, set a new password, admins |
 | GET    | `/api/admin/stores?status=`   | Stores of all companies, admins           |
-| PATCH  | `/api/admin/stores/{id}/status` | Approve or reject a store, admins       |
+| PATCH  | `/api/admin/stores/{id}/status` | Disable or activate a store, admins     |
 | POST   | `/api/company/auth/login`     | Log in as a company                       |
 | GET    | `/api/company/me`             | The logged-in company                     |
 | GET    | `/api/company/stores`         | The company's stores                      |
-| POST   | `/api/company/stores`         | Add a store, waits for approval           |
-| PUT    | `/api/company/stores/{id}`    | Change a store, needs approval again      |
+| POST   | `/api/company/stores`         | Add a store, active right away            |
+| PUT    | `/api/company/stores/{id}`    | Change a store                            |
 | DELETE | `/api/company/stores/{id}`    | Delete a store, `?version=` required      |
 | GET    | `/api/company/map/address`    | Find an address on the map                |
 | GET    | `/api/company/map/address-check` | Compare an address with a place on the map |
@@ -122,7 +122,7 @@ Whiskas pui 1,4kg;Hrană pentru pisici;
   `IN_STOCK`, `OLD_STOCK` or `SOLD_HERE` (no stock or stock 0). A stock of 1 to 5 turns
   into `SOLD_HERE` after 24 hours, a higher one into `OLD_STOCK` after 7 days. Both can be
   changed in the settings, and an admin can give a company its own number of days
-  (`stockDays`). Only approved stores of active companies are used.
+  (`stockDays`). Only active stores of enabled companies are used.
 - `POST /api/shops/stock` returns the same data without searching the map: the stores near
   the user and at most 10 of the chosen shops (`shopIds`), at any distance. Nothing is
   known about the stock of a shop missing from the answer.

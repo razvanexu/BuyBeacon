@@ -9,7 +9,7 @@ final class UniqueKeys {
 
     static final String COMPANY_EMAIL = "company_accounts_email_key";
     static final String COMPANY_SHOP = "stores_company_shop_key";
-    static final String APPROVED_SHOP = "stores_approved_shop_key";
+    static final String ACTIVE_SHOP = "stores_active_shop_key";
 
     private UniqueKeys() {
     }

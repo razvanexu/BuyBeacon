@@ -1,7 +1,7 @@
 package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.CompanyStoreDto;
-import com.buybeacon.backend.dto.ReviewStoreRequestDto;
+import com.buybeacon.backend.dto.StoreStatusRequestDto;
 import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.service.StoreAdminService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,7 +20,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/stores")
-@Tag(name = "Store administration", description = "Approval of company stores, for admins only")
+@Tag(name = "Store administration", description = "The stores of all companies, for admins only")
 public class StoreAdminController {
 
     private final StoreAdminService storeAdminService;
@@ -38,15 +38,16 @@ public class StoreAdminController {
     }
 
     @PatchMapping("/{id}/status")
-    @Operation(summary = "Approve or reject a store", description = "An approved store can be rejected later.")
+    @Operation(summary = "Disable or activate a store",
+            description = "A disabled store is not shown in the app, even if its company changes it.")
     @ApiResponse(responseCode = "200", description = "Status changed")
-    @ApiResponse(responseCode = "400", description = "Status not allowed, missing reason or version")
+    @ApiResponse(responseCode = "400", description = "Unknown status, missing reason or version")
     @ApiResponse(responseCode = "404", description = "No such store")
-    @ApiResponse(responseCode = "409", description = "The store changed meanwhile, or the map shop is already approved for another company")
-    public CompanyStoreDto reviewStore(@PathVariable long id,
-                                       @RequestBody ReviewStoreRequestDto request,
-                                       Principal principal) {
-        return storeAdminService.reviewStore(
+    @ApiResponse(responseCode = "409", description = "The store changed meanwhile, or its map shop belongs to another company")
+    public CompanyStoreDto changeStatus(@PathVariable long id,
+                                        @RequestBody StoreStatusRequestDto request,
+                                        Principal principal) {
+        return storeAdminService.changeStatus(
                 Long.parseLong(principal.getName()), id, request.status(), request.reason(), request.version());
     }
 }

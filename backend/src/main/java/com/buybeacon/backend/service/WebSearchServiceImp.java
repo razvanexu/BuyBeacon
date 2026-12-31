@@ -83,10 +83,10 @@ public class WebSearchServiceImp implements WebSearchService {
         osmShops.forEach(shop -> shopsByKey.put(shop.identityKey(), shop));
         PlacesSearch typeSearch = searchByType(shopTypes, latitude, longitude);
         int typeNewShops = addNewShops(
-                atApprovedPlaces(typeSearch.shops(), latitude, longitude), osmShops, shopsByKey);
+                atCompanyPlaces(typeSearch.shops(), latitude, longitude), osmShops, shopsByKey);
         PlacesSearch keywordSearch = searchByKeyword(shopTypes, latitude, longitude);
         int keywordNewShops = addNewShops(
-                atApprovedPlaces(keywordSearch.shops(), latitude, longitude), osmShops, shopsByKey);
+                atCompanyPlaces(keywordSearch.shops(), latitude, longitude), osmShops, shopsByKey);
         placesStatisticsService.record(shopTypes, new PlacesSearchStatistics(
                 true, typeSearch.calls(), keywordSearch.calls(), typeNewShops, keywordNewShops,
                 typeSearch.blockedCalls() + keywordSearch.blockedCalls(),
@@ -121,12 +121,12 @@ public class WebSearchServiceImp implements WebSearchService {
         return result;
     }
 
-    private List<DiscoveredShop> atApprovedPlaces(List<DiscoveredShop> shops, double latitude, double longitude) {
-        Map<String, DiscoveredShop> approvedPlaces = companyShopService.findApprovedPlaces(
+    private List<DiscoveredShop> atCompanyPlaces(List<DiscoveredShop> shops, double latitude, double longitude) {
+        Map<String, DiscoveredShop> companyPlaces = companyShopService.findCompanyPlaces(
                 shops.stream().map(DiscoveredShop::identityKey).toList());
         List<DiscoveredShop> nearby = new ArrayList<>();
         for (DiscoveredShop shop : shops) {
-            DiscoveredShop moved = shop.atPlaceFrom(approvedPlaces);
+            DiscoveredShop moved = shop.atPlaceFrom(companyPlaces);
             double areaRadius = Math.max(CompanyShopService.RADIUS_METERS, shop.distanceFrom(latitude, longitude));
             if (moved.distanceFrom(latitude, longitude) <= areaRadius) {
                 nearby.add(moved);

@@ -16,9 +16,9 @@ public record StoreDto(
         @Schema(example = "osm:node:123456")
         String shopId,
         StoreStatus status,
-        @Schema(description = "Filled in only for rejected stores")
-        String rejectionReason,
-        @Schema(description = "Changes with every update, sent back when the store is reviewed")
+        @Schema(description = "Filled in only for disabled stores")
+        String disabledReason,
+        @Schema(description = "Changes with every update, sent back with every change of the store")
         int version,
         @Schema(description = "Changes when the store moves, sent with every product upload")
         int locationVersion,
@@ -33,7 +33,7 @@ public record StoreDto(
     public static StoreDto from(Store store) {
         StoreDetails details = store.getDetails();
         return new StoreDto(store.getId(), details.name(), details.address(), details.latitude(), details.longitude(),
-                details.shopId(), store.getStatus(), store.getRejectionReason(),
+                details.shopId(), store.getStatus(), store.getDisabledReason(),
                 store.getVersion(), store.getLocationVersion(), store.areProductsOutdated(),
                 store.hasProducts(),
                 store.getProductsUploadedAt(),

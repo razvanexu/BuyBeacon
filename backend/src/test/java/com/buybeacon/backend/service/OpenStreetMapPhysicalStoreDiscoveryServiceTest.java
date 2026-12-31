@@ -114,7 +114,7 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
     }
 
     @Test
-    void approvedPlacesDecideWhichShopsAreClosest() {
+    void companyPlacesDecideWhichShopsAreClosest() {
         StringBuilder elements = new StringBuilder();
         for (int i = 0; i < 12; i++) {
             elements.append(i == 0 ? "" : ",").append(
@@ -123,7 +123,7 @@ class OpenStreetMapPhysicalStoreDiscoveryServiceTest {
         }
         when(overpassClient.execute(anyString()))
                 .thenReturn(objectMapper.readTree("{\"elements\":[" + elements + "]}"));
-        when(companyShopService.findApprovedPlaces(argThat(ids -> ids.contains("osm:node:0")))).thenReturn(Map.of(
+        when(companyShopService.findCompanyPlaces(argThat(ids -> ids.contains("osm:node:0")))).thenReturn(Map.of(
                 "osm:node:0", new DiscoveredShop("Firma", 44.6, 26.1, "osm:node:0"),
                 "osm:node:11", new DiscoveredShop("Firma", 44.4, 26.1, "osm:node:11")));
 

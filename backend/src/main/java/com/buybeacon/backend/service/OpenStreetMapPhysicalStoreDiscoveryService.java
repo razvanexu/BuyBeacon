@@ -71,10 +71,10 @@ public class OpenStreetMapPhysicalStoreDiscoveryService implements PhysicalStore
 
         Area area = new Area(MapCell.of(latitude, longitude), String.join(",", new TreeSet<>(osmTags)));
         List<PhysicalStoreCandidate> stores = findInArea(area);
-        Map<String, DiscoveredShop> approvedPlaces = companyShopService.findApprovedPlaces(
+        Map<String, DiscoveredShop> companyPlaces = companyShopService.findCompanyPlaces(
                 stores.stream().map(PhysicalStoreCandidate::sourceId).toList());
         return stores.stream()
-                .map(store -> store.atPlaceFrom(approvedPlaces))
+                .map(store -> store.atPlaceFrom(companyPlaces))
                 .filter(store -> distanceMeters(
                         latitude, longitude, store.latitude(), store.longitude()) <= radiusMeters)
                 .sorted(Comparator.comparingDouble(store -> distanceMeters(

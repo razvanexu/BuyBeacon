@@ -103,7 +103,7 @@ public class CompanyShopService {
         return shops;
     }
 
-    public Map<String, DiscoveredShop> findApprovedPlaces(Collection<String> shopIds) {
+    public Map<String, DiscoveredShop> findCompanyPlaces(Collection<String> shopIds) {
         return shopIds.isEmpty() ? Map.of() : storeRepository.findPublicStores(shopIds).stream()
                 .collect(Collectors.toMap(PublicStore::shopId, this::toShop));
     }
