@@ -8,6 +8,7 @@ import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
+import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.CompanyRepository;
@@ -159,13 +160,14 @@ class CompanyShopSnapshotIntegrationTest {
             }
             return categorySearchService.findBestCategories(call.getArgument(0));
         }).when(movesTheStore).findBestCategories(any());
-        StoreProductService service = new StoreProductService(productRepository, storeRepository, companyAccess,
-                movesTheStore, catalog, transactionTemplate, clock);
+        StoreProductService service = new StoreProductService(productRepository, storeRepository,
+                companyRepository, companyAccess, movesTheStore, catalog, appSettingsService, transactionTemplate, clock);
 
         EntityManager entityManager = entityManagerFactory.createEntityManager();
         TransactionSynchronizationManager.bindResource(entityManagerFactory, new EntityManagerHolder(entityManager));
         try {
-            assertThatThrownBy(() -> service.replaceProducts(session, store.id(), store.locationVersion(),
+            assertThatThrownBy(() -> service.replaceProducts(session, store.id(),
+                    new ProductsVersion(store.locationVersion(), store.productsUploadedAt()), false,
                     new ByteArrayInputStream("nume\nLapte".getBytes(StandardCharsets.UTF_8))))
                     .isInstanceOfSatisfying(ApiException.class,
                             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.STORE_CHANGED));
@@ -194,7 +196,9 @@ class CompanyShopSnapshotIntegrationTest {
     }
 
     private void upload(StoreDto store, String file) {
-        storeProductService.replaceProducts(session, store.id(), store.locationVersion(),
+        StoreDto current = storeService.getStores(session).getFirst();
+        storeProductService.replaceProducts(session, store.id(),
+                new ProductsVersion(current.locationVersion(), current.productsUploadedAt()), false,
                 new ByteArrayInputStream(file.getBytes(StandardCharsets.UTF_8)));
     }
 

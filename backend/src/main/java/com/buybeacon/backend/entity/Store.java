@@ -1,5 +1,6 @@
 package com.buybeacon.backend.entity;
 
+import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.StoreDetails;
 import com.buybeacon.backend.model.StoreStatus;
 import jakarta.persistence.Column;
@@ -14,6 +15,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -65,6 +67,9 @@ public class Store {
     private Integer productsLocationVersion;
 
     private Instant productsUploadedAt;
+
+    @Formula("EXISTS (SELECT 1 FROM store_products p WHERE p.store_id = id)")
+    private boolean hasProducts;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -160,8 +165,16 @@ public class Store {
         return locationVersion;
     }
 
-    public boolean hasProductsUploadedAfter(Instant time) {
-        return productsUploadedAt != null && productsUploadedAt.isAfter(time);
+    public ProductsVersion getProductsVersion() {
+        return new ProductsVersion(locationVersion, productsUploadedAt);
+    }
+
+    public boolean hasProducts() {
+        return hasProducts;
+    }
+
+    public Instant getProductsUploadedAt() {
+        return productsUploadedAt;
     }
 
     public boolean areProductsOutdated() {

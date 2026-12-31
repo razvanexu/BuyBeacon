@@ -2,7 +2,6 @@ package com.buybeacon.backend;
 
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.Place;
-import com.buybeacon.backend.dto.AppSettingsDto;
 import com.buybeacon.backend.dto.CompanyDto;
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.ShoppingListItemDto;
@@ -13,6 +12,7 @@ import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
+import com.buybeacon.backend.model.ProductsVersion;
 import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.model.UserRole;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
@@ -21,7 +21,6 @@ import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.AccountService;
-import com.buybeacon.backend.service.AppSettingsService;
 import com.buybeacon.backend.service.CompanyAdminService;
 import com.buybeacon.backend.service.ShoppingListService;
 import com.buybeacon.backend.service.StoreAdminService;
@@ -45,7 +44,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -97,8 +95,6 @@ class StoreConcurrencyIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
     @Autowired
-    private AppSettingsService appSettingsService;
-    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @MockitoBean
@@ -109,29 +105,16 @@ class StoreConcurrencyIntegrationTest {
     private final String testId = UUID.randomUUID().toString();
     private final List<Long> companyIds = new ArrayList<>();
     private User admin;
-    private int previousLimit;
 
     @BeforeEach
     void createAdmin() {
-        previousLimit = appSettingsService.getSettings().companyMaxStores();
         admin = accountService.create("admin-" + testId + "@example.com", PASSWORD, UserRole.ADMIN);
     }
 
     @AfterEach
     void deleteOnlyWhatThisTestCreated() {
-        setLimit(previousLimit);
         companyRepository.deleteAllById(companyIds);
         userRepository.deleteById(admin.getId());
-    }
-
-    @Test
-    void simultaneousRequestsRespectTheStoreLimit() throws Exception {
-        setLimit(2);
-        long accountId = createAccount("prima");
-        Callable<Boolean> add = () -> succeeds(() -> storeService.addStore(session(accountId), storeRequest(null)));
-
-        assertThat(successes(Collections.nCopies(6, add))).isEqualTo(2);
-        assertThat(storeService.getStores(session(accountId))).hasSize(2);
     }
 
     @Test
@@ -161,7 +144,7 @@ class StoreConcurrencyIntegrationTest {
             }
         };
 
-        assertThat(storeProductService.replaceProducts(session, store.id(), store.locationVersion(), file).products()).isEqualTo(1);
+        assertThat(storeProductService.replaceProducts(session, store.id(), seen(store), false, file).products()).isEqualTo(1);
         assertThat(connections).hasValue(0);
     }
 
@@ -184,10 +167,10 @@ class StoreConcurrencyIntegrationTest {
             }
         };
 
-        assertThatThrownBy(() -> storeProductService.replaceProducts(session, store.id(), store.locationVersion(), file))
+        assertThatThrownBy(() -> storeProductService.replaceProducts(session, store.id(), seen(store), false, file))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getCode()).isEqualTo(ErrorCode.STORE_CHANGED));
-        assertThat(storeProductService.getProducts(session, store.id())).isEmpty();
+        assertThat(storeProductService.getProducts(session, store.id()).products()).isEmpty();
     }
 
     @Test
@@ -424,6 +407,10 @@ class StoreConcurrencyIntegrationTest {
         }
     }
 
+    private ProductsVersion seen(StoreDto store) {
+        return new ProductsVersion(store.locationVersion(), store.productsUploadedAt());
+    }
+
     private int currentVersion(CompanySession session) {
         return storeService.getStores(session).getFirst().version();
     }
@@ -440,7 +427,7 @@ class StoreConcurrencyIntegrationTest {
                 if (!newerUploaded) {
                     newerUploaded = true;
                     LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
-                    storeProductService.replaceProducts(session, store.id(), store.locationVersion(),
+                    storeProductService.replaceProducts(session, store.id(), seen(store), false,
                             new ByteArrayInputStream("nume\nLapte nou".getBytes(StandardCharsets.UTF_8)));
                 }
                 return super.read(target, offset, length);
@@ -448,10 +435,10 @@ class StoreConcurrencyIntegrationTest {
         };
 
         assertThatThrownBy(() -> storeProductService.replaceProducts(
-                session, store.id(), store.locationVersion(), slowFile))
+                session, store.id(), seen(store), false, slowFile))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getCode()).isEqualTo(ErrorCode.NEWER_PRODUCTS_UPLOADED));
-        assertThat(storeProductService.getProducts(session, store.id()))
+        assertThat(storeProductService.getProducts(session, store.id()).products())
                 .extracting(StoreProductDto::name).containsExactly("Lapte nou");
     }
 
@@ -473,7 +460,8 @@ class StoreConcurrencyIntegrationTest {
                 session -> storeService.addStore(session, storeRequest(null)),
                 session -> storeService.updateStore(session, store.id(), storeRequest("place:" + testId)),
                 session -> storeProductService.replaceProducts(
-                        session, store.id(), store.locationVersion(), new ByteArrayInputStream("nume\nLapte".getBytes(StandardCharsets.UTF_8))),
+                        session, store.id(), seen(store), false,
+                        new ByteArrayInputStream("nume\nLapte".getBytes(StandardCharsets.UTF_8))),
                 session -> storeService.deleteStore(session, store.id(), store.version()));
 
         for (Consumer<CompanySession> change : changes) {
@@ -509,11 +497,6 @@ class StoreConcurrencyIntegrationTest {
 
     private void updateCompany(Boolean enabled, String password) {
         companyAdminService.updateCompany(admin.getId(), companyIds.getFirst(), null, enabled, password, null);
-    }
-
-    private void setLimit(int limit) {
-        appSettingsService.updateSettings(admin.getId(),
-                new AppSettingsDto(null, null, null, null, null, null, null, limit, null, null));
     }
 
     private int successes(List<Callable<Boolean>> tasks) throws Exception {

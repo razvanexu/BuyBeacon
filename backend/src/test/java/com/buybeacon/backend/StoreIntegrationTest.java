@@ -3,7 +3,6 @@ package com.buybeacon.backend;
 import com.buybeacon.backend.client.GooglePlacesClient;
 import com.buybeacon.backend.client.NominatimClient;
 import com.buybeacon.backend.client.OpenStreetMapOverpassClient;
-import com.buybeacon.backend.dto.AppSettingsDto;
 import com.buybeacon.backend.dto.CompanyDto;
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.StoreDto;
@@ -14,7 +13,6 @@ import com.buybeacon.backend.model.UserRole;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.AccountService;
-import com.buybeacon.backend.service.AppSettingsService;
 import com.buybeacon.backend.service.CompanyAdminService;
 import com.buybeacon.backend.service.JwtTokenService;
 import com.buybeacon.backend.service.StoreService;
@@ -71,8 +69,6 @@ class StoreIntegrationTest {
     private CompanyAdminService companyAdminService;
     @Autowired
     private StoreService storeService;
-    @Autowired
-    private AppSettingsService appSettingsService;
     @Autowired
     private JwtTokenService jwtTokenService;
     @Autowired
@@ -355,13 +351,13 @@ class StoreIntegrationTest {
     }
 
     @Test
-    void storeLimitComesFromTheSettings() throws Exception {
-        setLimit(1);
-        add(first, "Unu", null);
+    void aCompanyMayAddAnyNumberOfStores() throws Exception {
+        for (int number = 1; number <= 120; number++) {
+            add(first, "Magazin " + number, null);
+        }
 
-        send(HttpMethod.POST, STORES, token(first), body("Doi", null)).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("STORE_LIMIT_EXCEEDED"));
-        add(second, "Unu", null);
+        send(HttpMethod.POST, STORES, token(first), body("Încă unul", null)).andExpect(status().isCreated());
+        send(HttpMethod.GET, STORES, token(first), null).andExpect(jsonPath("$.length()").value(121));
     }
 
     @Test
@@ -374,11 +370,6 @@ class StoreIntegrationTest {
         send(HttpMethod.POST, STORES, token(first), body("Prea lung", longest + "A"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_STORE"));
-    }
-
-    private void setLimit(int limit) {
-        appSettingsService.updateSettings(admin.getId(),
-                new AppSettingsDto(null, null, null, null, null, null, null, limit, null, null));
     }
 
     private StoreDto add(CompanyDto company, String name, String shopId) {

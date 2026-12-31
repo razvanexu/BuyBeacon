@@ -2,7 +2,6 @@ package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.model.MainCategory;
-import com.buybeacon.backend.model.NumberSetting;
 import com.buybeacon.backend.model.PlacesCategory;
 import com.buybeacon.backend.model.ProductAvailability;
 import com.buybeacon.backend.model.PublicStore;
@@ -13,8 +12,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,7 +28,6 @@ import java.util.stream.Collectors;
 public class CompanyShopService {
 
     static final int RADIUS_METERS = 2_000;
-    static final int MAX_LOW_STOCK = 5;
     static final int MAX_CHOSEN_STORES = 10;
 
     private static final double METERS_PER_DEGREE = 111_000;
@@ -93,9 +89,7 @@ public class CompanyShopService {
         }
 
         Map<String, ProductMatcher.Product> wanted = findWanted(names, findCategories.apply(names));
-        StockAge stockAge = new StockAge(clock.instant(),
-                Duration.ofHours(appSettingsService.number(NumberSetting.LOW_STOCK_HOURS)),
-                Duration.ofHours(appSettingsService.number(NumberSetting.HIGH_STOCK_HOURS)));
+        StockAge stockAge = StockAge.now(clock, appSettingsService);
 
         List<CompanyShop> shops = new ArrayList<>();
         productsByStore.forEach((store, sold) -> {
@@ -193,24 +187,6 @@ public class CompanyShopService {
 
         boolean contains(PublicStore store) {
             return ownIds.contains(store.id()) || store.shopId() != null && mapIds.contains(store.shopId());
-        }
-    }
-
-    private record StockAge(Instant now, Duration lowStockAge, Duration highStockAge) {
-
-        StockAge within(Integer days) {
-            return days == null ? this : new StockAge(now, lowStockAge, Duration.ofDays(days));
-        }
-
-        ProductAvailability availability(StoreProduct product) {
-            if (product.stock() == null || product.stock() == 0) {
-                return ProductAvailability.SOLD_HERE;
-            }
-            boolean isLow = product.stock() <= MAX_LOW_STOCK;
-            if (product.updatedAt().plus(isLow ? lowStockAge : highStockAge).isAfter(now)) {
-                return ProductAvailability.IN_STOCK;
-            }
-            return isLow ? ProductAvailability.SOLD_HERE : ProductAvailability.OLD_STOCK;
         }
     }
 }
