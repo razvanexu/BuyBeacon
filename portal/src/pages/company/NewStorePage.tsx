@@ -12,7 +12,8 @@ export function NewStorePage() {
       <StoreForm
         onSave={async (json) => {
           const store = await call<Store>('/company/stores', { method: 'POST', json })
-          await navigate('/firma', { state: { notice: `„${store.name}” așteaptă aprobarea.` } })
+          const notice = `„${store.name}” a fost adăugat. Încarcă produsele.`
+          await navigate('/firma', { state: { notice } })
         }}
       />
     </>

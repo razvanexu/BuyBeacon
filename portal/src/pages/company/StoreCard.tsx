@@ -35,11 +35,8 @@ export function StoreCard({ store, isOnly, onChanged }: StoreCardProps) {
         <StoreStatusBadge status={store.status} />
       </div>
       <p>{store.address}</p>
-      {store.status === 'PENDING' && <p>Apare în aplicație după ce îl aprobăm.</p>}
-      {store.status === 'REJECTED' && (
-        <Message kind="warning">
-          {store.rejectionReason} Modifică magazinul ca să îl verificăm din nou.
-        </Message>
+      {store.disabledReason && (
+        <Message kind="warning">Nu apare în aplicație. Motiv: {store.disabledReason}</Message>
       )}
       {!isOnly && <ProductsState store={store} />}
       {error && <Message kind="error">{error}</Message>}
@@ -52,13 +49,15 @@ export function StoreCard({ store, isOnly, onChanged }: StoreCardProps) {
         <Link className="button" to={`/firma/magazine/${store.id}`}>
           Modifică
         </Link>
-        <ConfirmButton
-          label="Șterge"
-          question="Se șterge și lista lui de produse."
-          confirmLabel="Șterge magazinul"
-          disabled={isRunning}
-          onConfirm={() => void run(remove)}
-        />
+        {store.status === 'ACTIVE' && (
+          <ConfirmButton
+            label="Șterge"
+            question="Se șterge și lista lui de produse."
+            confirmLabel="Șterge magazinul"
+            disabled={isRunning}
+            onConfirm={() => void run(remove)}
+          />
+        )}
       </div>
     </article>
   )

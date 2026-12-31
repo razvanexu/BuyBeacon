@@ -2,9 +2,8 @@ import type { StoreStatus } from '../api/types'
 import { Badge } from './Badge'
 
 const LOOKS = {
-  PENDING: { kind: 'waiting', label: 'În așteptare' },
-  APPROVED: { kind: 'good', label: 'Aprobat' },
-  REJECTED: { kind: 'bad', label: 'Respins' },
+  ACTIVE: { kind: 'good', label: 'Activ' },
+  DISABLED: { kind: 'bad', label: 'Dezactivat' },
 } as const
 
 export function StoreStatusBadge({ status }: { status: StoreStatus }) {

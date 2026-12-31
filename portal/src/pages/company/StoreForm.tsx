@@ -129,15 +129,13 @@ export function StoreForm({ store, onSave }: StoreFormProps) {
           }
         />
       )}
-      {store?.status === 'APPROVED' && (
-        <Message kind="warning">
-          După o modificare, magazinul nu mai apare în aplicație până îl aprobăm din nou.
-        </Message>
+      {store?.hasProducts && (
+        <Message kind="warning">Dacă schimbi adresa sau locul, încarcă din nou produsele.</Message>
       )}
       {error && <Message kind="error">{error}</Message>}
       <div className="row">
         <Button type="submit" look="main" disabled={isRunning || nearby.status === 'loading'}>
-          {isRunning ? 'Se salvează...' : 'Trimite spre aprobare'}
+          {isRunning ? 'Se salvează...' : 'Salvează'}
         </Button>
         <Link to="/firma">Renunță</Link>
       </div>

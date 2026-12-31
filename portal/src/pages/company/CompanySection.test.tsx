@@ -50,8 +50,8 @@ const store: Store = {
   latitude: 44.42681234567,
   longitude: 26.1025,
   shopId: 'osm:node:5',
-  status: 'APPROVED',
-  rejectionReason: null,
+  status: 'ACTIVE',
+  disabledReason: null,
   version: 3,
   locationVersion: 0,
   productsOutdated: false,
@@ -71,7 +71,7 @@ const mapShops = [
   { shopId: 'osm:way:6', name: 'Farmacia Alfa', latitude: 44.5, longitude: 26.5, distanceMeters: 40 },
 ]
 
-const SEND = 'Trimite spre aprobare'
+const SEND = 'Salvează'
 const ADDRESS = 'Strada Lungă 1, Arad'
 const FIND = `GET /api/company/map/address?${new URLSearchParams({ text: ADDRESS })}`
 const NEAR_ADDRESS = `${SHOPS}?latitude=44.7&longitude=26.7`
@@ -115,22 +115,21 @@ describe('the list of stores', () => {
       'GET /api/company/stores': () =>
         json([
           store,
-          { ...store, id: 5, name: 'Nou', status: 'PENDING' },
-          { ...store, id: 6, name: 'Vechi', status: 'REJECTED', rejectionReason: 'Adresă greșită.' },
+          { ...store, id: 6, name: 'Vechi', status: 'DISABLED', disabledReason: 'Adresă greșită.' },
         ]),
     })
     open('/firma')
 
-    const approved = within(await screen.findByRole('article', { name: 'Colț' }))
-    expect(approved.getByText('Aprobat')).toBeInTheDocument()
-    expect(approved.getByRole('link', { name: 'Modifică' })).toHaveAttribute(
+    const active = within(await screen.findByRole('article', { name: 'Colț' }))
+    expect(active.getByText('Activ')).toBeInTheDocument()
+    expect(active.getByRole('link', { name: 'Modifică' })).toHaveAttribute(
       'href',
       '/firma/magazine/4',
     )
-    const pending = within(screen.getByRole('article', { name: 'Nou' }))
-    expect(pending.getByText('Apare în aplicație după ce îl aprobăm.')).toBeInTheDocument()
-    const rejected = within(screen.getByRole('article', { name: 'Vechi' }))
-    expect(rejected.getByText(/Adresă greșită\. Modifică magazinul/)).toBeInTheDocument()
+    const disabled = within(screen.getByRole('article', { name: 'Vechi' }))
+    expect(disabled.getByText('Dezactivat')).toBeInTheDocument()
+    expect(disabled.getByText('Nu apare în aplicație. Motiv: Adresă greșită.')).toBeInTheDocument()
+    expect(disabled.queryByRole('button', { name: 'Șterge' })).not.toBeInTheDocument()
   })
 
   test('a store is deleted only after a second click', async () => {
@@ -182,7 +181,7 @@ describe('a new store', () => {
   const list = {
     ...checks,
     'GET /api/company/me': () => json(company),
-    'GET /api/company/stores': () => json([{ ...store, name: 'Mega Image', status: 'PENDING' }]),
+    'GET /api/company/stores': () => json([{ ...store, name: 'Mega Image' }]),
     'POST /api/company/stores': () => json({ ...store, name: 'Mega Image' }, 201),
     [FIND]: () => json(area),
     [NEAR_ADDRESS]: () => json([]),
@@ -210,7 +209,7 @@ describe('a new store', () => {
     await user.click(await screen.findByRole('radio', { name: 'Mega Image · 3 m' }))
     await user.click(screen.getByRole('button', { name: SEND }))
 
-    expect(await screen.findByText('„Mega Image” așteaptă aprobarea.')).toBeInTheDocument()
+    expect(await screen.findByText('„Mega Image” a fost adăugat. Încarcă produsele.')).toBeInTheDocument()
     expect(changesIn(calls)[0]).toMatchObject({ token: 'abc' })
     expect(changesIn(calls)[0]?.body).toEqual({
       name: 'Mega Image',
@@ -463,13 +462,12 @@ describe('changing a store', () => {
       'PUT /api/company/stores/4': () => json({ ...store, name: 'Colț Nou', version: 4 }),
     })
     const user = open('/firma/magazine/4')
-    expect(await screen.findByText(/nu mai apare în aplicație până/)).toBeInTheDocument()
     expect(await screen.findByRole('radio', { name: 'Mega Image · 3 m' })).toBeChecked()
 
     await user.type(screen.getByLabelText('Nume în aplicație'), ' Nou')
     await user.click(screen.getByRole('button', { name: SEND }))
 
-    expect(await screen.findByText('„Colț Nou” așteaptă aprobarea.')).toBeInTheDocument()
+    expect(await screen.findByText('„Colț Nou” a fost salvat.')).toBeInTheDocument()
     expect(changesIn(calls)[0]?.body).toEqual({
       name: 'Colț Nou',
       address: 'Strada Lungă 1',
@@ -478,6 +476,27 @@ describe('changing a store', () => {
       shopId: 'osm:node:5',
       version: 3,
     })
+  })
+
+  test('says that the products have to be uploaded again after a move', async () => {
+    const stocked = { ...store, hasProducts: true }
+    serve({
+      ...list,
+      'GET /api/company/stores': () => json([stocked]),
+      'PUT /api/company/stores/4': () => json({ ...stocked, version: 4, productsOutdated: true }),
+    })
+    const user = open('/firma/magazine/4')
+    expect(
+      await screen.findByText('Dacă schimbi adresa sau locul, încarcă din nou produsele.'),
+    ).toBeInTheDocument()
+    await screen.findByRole('radio', { name: 'Mega Image · 3 m' })
+
+    await user.type(screen.getByLabelText('Adresă'), ' bis')
+    await user.click(screen.getByRole('button', { name: SEND }))
+
+    expect(
+      await screen.findByText('„Colț” a fost salvat. Încarcă din nou produsele.'),
+    ).toBeInTheDocument()
   })
 
   test('cannot send the old place while a new address is searched', async () => {

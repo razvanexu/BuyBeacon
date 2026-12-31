@@ -137,14 +137,14 @@ describe('the admin section', () => {
     sessionStorage.setItem('session:firma', 'company')
     serve({
       'POST /api/auth/login': () => json({ token: 'admin' }),
-      'GET /api/admin/settings': () => json({}),
-      'GET /api/admin/stores': () => json([]),
+      'GET /api/admin/settings': () => json({ highStockHours: 168 }),
+      'GET /api/admin/companies': () => json([]),
     })
     open('/admin')
 
     await logIn('admin@example.com')
 
-    expect(await screen.findByRole('heading', { name: 'Magazine' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Firme' })).toBeInTheDocument()
     expect(sessionStorage.getItem('session:admin')).toBe('admin')
     expect(sessionStorage.getItem('session:firma')).toBe('company')
   })

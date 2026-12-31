@@ -8,6 +8,12 @@ import { useSession } from '../../session/SessionContext'
 import { findStore } from './findStore'
 import { StoreForm, type StoreInput } from './StoreForm'
 
+function noticeAfter(store: Store, saved: Store) {
+  if (saved.version === store.version) return 'Nu ai schimbat nimic.'
+  const next = saved.hasProducts && saved.productsOutdated ? ' Încarcă din nou produsele.' : ''
+  return `„${saved.name}” a fost salvat.${next}`
+}
+
 export function EditStorePage() {
   const id = Number(useParams().id)
   const { call } = useSession()
@@ -22,11 +28,7 @@ export function EditStorePage() {
         method: 'PUT',
         json: { ...input, version: store.version },
       })
-      const notice =
-        saved.version === store.version
-          ? 'Nu ai schimbat nimic.'
-          : `„${saved.name}” așteaptă aprobarea.`
-      await navigate('/firma', { state: { notice } })
+      await navigate('/firma', { state: { notice: noticeAfter(store, saved) } })
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'STORE_CHANGED') await reload()
       throw failure
