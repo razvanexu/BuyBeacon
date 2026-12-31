@@ -103,6 +103,38 @@ form {
   max-width: 28rem;
 }
 
+form.wide {
+  max-width: 44rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.option {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+}
+
+.map {
+  isolation: isolate;
+  width: 100%;
+  height: min(26rem, 60vh);
+  border: 1px solid #7b848c;
+  border-radius: 8px;
+}
+
 .card {
   display: grid;
   gap: 0.5rem;
@@ -122,6 +154,10 @@ form {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
+}
+
+.row > h1 {
+  margin-block: 0.5rem;
 }
 
 .list {
@@ -181,6 +217,7 @@ form {
   color: var(--ink);
   background: var(--surface);
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
