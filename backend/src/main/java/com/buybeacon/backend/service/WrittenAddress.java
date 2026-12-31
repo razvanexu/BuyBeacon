@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -34,13 +35,22 @@ record WrittenAddress(String text) {
     private static final Pattern NUMBER_AFTER_ITS_WORD =
             pattern("\\b(?:nr|num[aă]rul)\\b\\.?\\s*(" + NUMBER_OR_RANGE + ")");
     private static final Pattern NUMBER = pattern("(?<![\\w+/-])(" + NUMBER_OR_RANGE + ")");
+    private static final String AREA_KINDS = "jud|jude[tțţ](?:ul)?|com|comuna|sat|satul|mun|municipiul"
+            + "|ora[sșş](?:ul)?|loc|localitatea";
     private static final Pattern WORDS_UNKNOWN_TO_THE_MAP =
-            pattern("\\b(?:nr|num[aă]rul|jud|jude[tțţ](?:ul)?|com|comuna|sat|satul|mun|municipiul"
-                    + "|ora[sșş](?:ul)?|loc|localitatea)\\b\\.?");
+            pattern("\\b(?:nr|num[aă]rul|" + AREA_KINDS + ")\\b\\.?");
+    private static final Pattern TARGU = pattern("\\btg\\b\\.?\\s*");
+    private static final Pattern RAMNICU = pattern("\\brm\\b\\.?\\s*");
+    private static final Pattern SECTOR = pattern("\\bsect(?:or(?:ul)?)?\\b\\.?\\s*(\\d)\\b");
+    private static final Pattern COUNTRY = pattern(",\\s*rom[aâ]nia[\\s.]*(?=(?:,?\\s*\\d{6})?[\\s.,]*$)");
+    private static final String AREA_NAME = "\\b\\.?([^,;]*?)(?=[,;]|$|\\b(?:" + AREA_KINDS + ")\\b)";
+    private static final Pattern COUNTY_NAME = pattern("\\b(?:jud|jude[tțţ](?:ul)?)" + AREA_NAME);
+    private static final Pattern COMMUNE_NAME = pattern("\\b(?:com|comuna)" + AREA_NAME);
     private static final Pattern COMMUNE = pattern("\\b(?:com|comuna)\\b");
     private static final Pattern STREET_KIND = Pattern.compile("\\b(?:(str|strada)|(bd|bld|blvd|bvd|bulevardul?|b-dul)"
             + "|(calea)|(sos|soseaua)|(aleea)|(piata|p-ta)|(spl|splaiul)|(intr|intrarea)|(drumul)|(fundatura)"
             + "|(pasajul)|(prelungirea))\\b");
+    private static final Pattern POSTAL_CODE = Pattern.compile("\\b\\d{6}\\b");
     private static final Pattern NAME_WORD = Pattern.compile("[a-z]{3,}");
     private static final Set<String> WORDS_OF_MANY_STREETS = Set.of("din", "cel", "cea", "lui", "sfant", "sfanta",
             "sfantul", "general", "colonel", "maior", "capitan", "locotenent", "doctor", "profesor", "academician",
@@ -49,7 +59,7 @@ record WrittenAddress(String text) {
     private static final int MAX_DIFFERENT_ENDING = 2;
 
     String forMapSearch() {
-        String kept = DETAILS.matcher(text).replaceAll(" ");
+        String kept = DETAILS.matcher(withLongNames(text)).replaceAll(" ");
         kept = ROAD_CODE.matcher(kept).replaceAll("$1$2");
         kept = WORDS_UNKNOWN_TO_THE_MAP.matcher(kept).replaceAll(" ");
         kept = NUMBER.matcher(kept).replaceAll(found -> compact(found.group()));
@@ -68,6 +78,64 @@ record WrittenAddress(String text) {
                 .toList();
     }
 
+    boolean hasNumber(String streetOnMap, String numberOnMap) {
+        return numbers(streetOnMap).stream().anyMatch(number -> isSameNumber(number.value(), numberOnMap));
+    }
+
+    boolean hasOnlyNumber(String streetOnMap, String numberOnMap) {
+        List<Number> numbers = numbers(streetOnMap);
+        return !numbers.isEmpty()
+                && numbers.stream().allMatch(number -> isSameNumber(number.value(), numberOnMap));
+    }
+
+    List<String> names(String streetOnMap) {
+        String names = withoutNumbers(streetOnMap);
+        for (Pattern unneeded : List.of(COUNTY_NAME, COMMUNE_NAME, WORDS_UNKNOWN_TO_THE_MAP)) {
+            names = unneeded.matcher(names).replaceAll(" ");
+        }
+        return wordsWithoutKind(names);
+    }
+
+    private String withoutNumbers(String streetOnMap) {
+        StringBuilder kept = new StringBuilder(text);
+        numbers(streetOnMap).forEach(number ->
+                kept.replace(number.start(), number.end(), " ".repeat(number.end() - number.start())));
+        String withoutPostalCode = POSTAL_CODE.matcher(kept).replaceAll(" ");
+        String names = ROAD_CODE.matcher(withLongNames(withoutPostalCode)).replaceAll("$1$2");
+        return DETAILS.matcher(names).replaceAll(" ");
+    }
+
+    List<String> county(String streetOnMap) {
+        return area(COUNTY_NAME, streetOnMap);
+    }
+
+    List<String> commune(String streetOnMap) {
+        return area(COMMUNE_NAME, streetOnMap);
+    }
+
+    Optional<String> sector() {
+        return SECTOR.matcher(text).results().map(sector -> sector.group(1)).findFirst();
+    }
+
+    Optional<String> postalCode() {
+        return POSTAL_CODE.matcher(text).results().map(MatchResult::group).reduce((first, last) -> last);
+    }
+
+    private List<String> area(Pattern pattern, String streetOnMap) {
+        Matcher area = pattern.matcher(withoutNumbers(streetOnMap));
+        return area.find()
+                ? words(WORDS_UNKNOWN_TO_THE_MAP.matcher(area.group(1)).replaceAll(" ")) : List.of();
+    }
+
+    boolean canBeOn(String streetOnMap) {
+        int kind = streetKind(text);
+        return kind == 0 || kind == streetKind(streetOnMap);
+    }
+
+    static List<String> wordsWithoutKind(String street) {
+        return words(STREET_KIND.matcher(plain(street)).replaceFirst(" "));
+    }
+
     String with(Number number, String newValue) {
         return text.substring(0, number.start()) + newValue + text.substring(number.end());
     }
@@ -79,6 +147,11 @@ record WrittenAddress(String text) {
 
     boolean namesOnlyTheCommune() {
         return COMMUNE.matcher(text).find();
+    }
+
+    private static String withLongNames(String text) {
+        String inRomania = COUNTRY.matcher(text).replaceAll(" ");
+        return RAMNICU.matcher(TARGU.matcher(inRomania).replaceAll("Târgu ")).replaceAll("Râmnicu ");
     }
 
     StreetMatch compareStreet(String streetOnMap) {
@@ -151,7 +224,7 @@ record WrittenAddress(String text) {
         return number.replaceAll("\\s+", "").replaceAll("[-/](?=\\p{Alpha})", "");
     }
 
-    private static int commonBeginning(String one, String other) {
+    static int commonBeginning(String one, String other) {
         int length = 0;
         while (length < Math.min(one.length(), other.length()) && one.charAt(length) == other.charAt(length)) {
             length++;
@@ -175,7 +248,7 @@ record WrittenAddress(String text) {
         return words(name).stream().filter(word -> NAME_WORD.matcher(word).matches()).toList();
     }
 
-    private static List<String> words(String text) {
+    static List<String> words(String text) {
         return Arrays.stream(plain(text).split("[^a-z0-9]+")).filter(word -> !word.isEmpty()).toList();
     }
 

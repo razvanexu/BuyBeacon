@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 @Service
 public class MapShopFinder {
@@ -31,13 +32,22 @@ public class MapShopFinder {
         this.enabled = enabled;
     }
 
-    public List<MapShopDto> findAround(Double latitude, Double longitude) {
+    public List<MapShopDto> findAround(Double latitude, Double longitude, String name) {
         Coordinates.requireValid(latitude, longitude);
-        return read(shops("nwr" + around(RADIUS_METERS, latitude, longitude))).stream()
-                .map(store -> toDto(store, latitude, longitude))
-                .sorted(Comparator.comparingInt(MapShopDto::distanceMeters))
+        return readAround(latitude, longitude)
+                .sorted(Comparator.comparing(shop -> !ShopNames.areSimilar(shop.name(), name)))
                 .limit(MAX_SHOPS)
                 .toList();
+    }
+
+    List<MapShopDto> findSimilar(String name, double latitude, double longitude) {
+        return readAround(latitude, longitude).filter(shop -> ShopNames.areSimilar(shop.name(), name)).toList();
+    }
+
+    private Stream<MapShopDto> readAround(double latitude, double longitude) {
+        return read(shops("nwr" + around(RADIUS_METERS, latitude, longitude))).stream()
+                .map(store -> toDto(store, latitude, longitude))
+                .sorted(Comparator.comparingInt(MapShopDto::distanceMeters));
     }
 
     public boolean isNear(String shopId, double latitude, double longitude) {

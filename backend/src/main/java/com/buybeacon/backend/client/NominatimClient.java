@@ -9,15 +9,27 @@ import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.locks.LockSupport;
 
 @Service
 public class NominatimClient {
 
     private static final long PAUSE_NANOS = Duration.ofSeconds(1).toNanos();
+    private static final long KEEP_NANOS = Duration.ofDays(1).toNanos();
+    private static final int MAX_ANSWERS = 300;
+    private static final int MAX_PLACES = 40;
 
     private final RestTemplate restTemplate;
     private final String endpoint;
+    private final Map<String, Answer> answers = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Answer> eldest) {
+            return size() > MAX_ANSWERS;
+        }
+    });
     private long lastRequest = System.nanoTime() - PAUSE_NANOS;
 
     public NominatimClient(
@@ -33,13 +45,30 @@ public class NominatimClient {
     }
 
     public JsonNode findAddress(String address) {
-        return get(request("/search")
-                .queryParam("q", "{address}")
-                .queryParam("limit", 1)
+        return search("q", address);
+    }
+
+    public JsonNode findPostalCode(String postalCode) {
+        return search("postalcode", postalCode);
+    }
+
+    private JsonNode search(String field, String text) {
+        String question = field + "=" + text;
+        Answer kept = answers.get(question);
+        if (kept != null && System.nanoTime() - kept.readAt() < KEEP_NANOS) {
+            return kept.places();
+        }
+        JsonNode places = get(request("/search")
+                .queryParam(field, "{text}")
+                .queryParam("limit", MAX_PLACES)
                 .queryParam("countrycodes", "ro")
                 .encode()
-                .buildAndExpand(address)
+                .buildAndExpand(text)
                 .toUri());
+        if (places != null) {
+            answers.put(question, new Answer(places, System.nanoTime()));
+        }
+        return places;
     }
 
     public JsonNode addressAt(double latitude, double longitude) {
@@ -72,5 +101,8 @@ public class NominatimClient {
         while ((remaining = lastRequest + PAUSE_NANOS - System.nanoTime()) > 0) {
             LockSupport.parkNanos(remaining);
         }
+    }
+
+    private record Answer(JsonNode places, long readAt) {
     }
 }

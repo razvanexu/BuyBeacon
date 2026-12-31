@@ -1,6 +1,7 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.CompanyDto;
+import com.buybeacon.backend.dto.CompanyManagerDto;
 import com.buybeacon.backend.entity.Company;
 import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.entity.Store;
@@ -59,6 +60,16 @@ public class CompanyAdminService {
     @Transactional(readOnly = true)
     public List<CompanyDto> getCompanies() {
         return accountRepository.findByRoleOrderByCompanyId(CompanyRole.ADMIN).stream().map(CompanyDto::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CompanyManagerDto> getManagers(long companyId) {
+        if (!companyRepository.existsById(companyId)) {
+            throw new ApiException(ErrorCode.COMPANY_NOT_FOUND);
+        }
+        return accountRepository.findByCompanyIdAndRoleOrderByNameAscIdAsc(companyId, CompanyRole.MANAGER).stream()
+                .map(CompanyManagerDto::from)
+                .toList();
     }
 
     @Transactional

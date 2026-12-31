@@ -414,6 +414,24 @@ class CompanyManagerIntegrationTest {
     }
 
     @Test
+    void theGeneralAdminSeesTheManagersOfEachCompany() throws Exception {
+        addManager("Dan", "dan");
+        long ana = addManager("Ana", "ana");
+        long second = addCompany("A doua", "adoua");
+
+        send(HttpMethod.GET, COMPANIES + "/" + companyId + "/managers", adminToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", contains("Ana", "Dan")))
+                .andExpect(jsonPath("$[0].id").value(ana))
+                .andExpect(jsonPath("$[0].email").value(email("ana")));
+        send(HttpMethod.GET, COMPANIES + "/" + second + "/managers", adminToken, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        send(HttpMethod.GET, COMPANIES + "/999999/managers", adminToken, null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMPANY_NOT_FOUND"));
+        send(HttpMethod.GET, COMPANIES + "/" + companyId + "/managers", owner, null)
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void aDisabledManagerGetsTheLinkForANewEmailOnlyAfterBeingActiveAgain() throws Exception {
         long manager = addManager("Ana", "ana");
         update(manager, "Ana", "noua", false).andExpect(status().isOk())

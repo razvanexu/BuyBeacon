@@ -11,29 +11,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @Service
 public class WebSearchServiceImp implements WebSearchService {
     private static final Logger logger = LoggerFactory.getLogger(WebSearchServiceImp.class);
-
-    // Words that describe a kind of shop rather than identify one (Romanian and English,
-    // diacritics already stripped), so they can't make two nearby shops look like one.
-    private static final Set<String> GENERIC_NAME_WORDS = Set.of(
-            "magazin", "magazinul", "alimentar", "alimentara", "market", "minimarket",
-            "supermarket", "hypermarket", "store", "shop", "nonstop", "non", "stop",
-            "express", "extra", "city", "bacania", "carmangeria",
-            "srl", "sa", "si", "and", "the", "de", "la");
-    private static final int MIN_DISTINCTIVE_LENGTH = 4;
 
     private static final double NEARBY_METERS = 1_000;
 
@@ -162,55 +149,7 @@ public class WebSearchServiceImp implements WebSearchService {
         if (distanceMeters(first.latitude(), first.longitude(), second.latitude(), second.longitude()) > 75) {
             return false;
         }
-        return namesOverlap(first.name(), second.name());
-    }
-
-    boolean namesOverlap(String firstName, String secondName) {
-        // Checked before dropping generic words: "Shop & Go" and "Shop&Go" would
-        // otherwise reduce to "go" vs "shopgo".
-        String firstFull = String.join("", words(firstName));
-        if (!firstFull.isEmpty() && firstFull.equals(String.join("", words(secondName)))) {
-            return true;
-        }
-        List<String> firstWords = distinctiveWords(firstName);
-        List<String> secondWords = distinctiveWords(secondName);
-        String first = String.join("", firstWords);
-        String second = String.join("", secondWords);
-        if (first.isEmpty() || second.isEmpty()) {
-            return false;
-        }
-        if (first.equals(second)) {
-            return true;
-        }
-        String shorter = first.length() <= second.length() ? first : second;
-        String longer = shorter == first ? second : first;
-        if (shorter.length() >= MIN_DISTINCTIVE_LENGTH && longer.contains(shorter)) {
-            return true;
-        }
-        return firstWords.stream()
-                .filter(word -> word.length() >= MIN_DISTINCTIVE_LENGTH)
-                .anyMatch(secondWords::contains);
-    }
-
-    private List<String> distinctiveWords(String name) {
-        return words(name).stream()
-                .filter(word -> !GENERIC_NAME_WORDS.contains(word))
-                .toList();
-    }
-
-    // Lowercased, diacritics stripped, punctuation inside words dropped ("Lu-Jo" ->
-    // "lujo", "Shop&Go" -> "shopgo").
-    private List<String> words(String name) {
-        if (name == null) {
-            return List.of();
-        }
-        String folded = Normalizer.normalize(name, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[-&'.]", "");
-        return Arrays.stream(folded.split("[^\\p{L}\\p{N}]+"))
-                .filter(word -> !word.isEmpty())
-                .toList();
+        return ShopNames.overlap(first.name(), second.name());
     }
 
     private double distanceMeters(double lat1, double lon1, double lat2, double lon2) {

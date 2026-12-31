@@ -1,6 +1,7 @@
 package com.buybeacon.backend.controller;
 
 import com.buybeacon.backend.dto.CompanyDto;
+import com.buybeacon.backend.dto.CompanyManagerDto;
 import com.buybeacon.backend.dto.CreateCompanyRequestDto;
 import com.buybeacon.backend.dto.PasswordLinkRequestDto;
 import com.buybeacon.backend.dto.UpdateCompanyRequestDto;
@@ -38,6 +39,14 @@ public class CompanyAdminController {
     @ApiResponse(responseCode = "200", description = "All companies")
     public List<CompanyDto> getCompanies() {
         return companyAdminService.getCompanies();
+    }
+
+    @GetMapping("/{id}/managers")
+    @Operation(summary = "List the store managers of a company", description = "Ordered by name.")
+    @ApiResponse(responseCode = "200", description = "The managers, possibly none")
+    @ApiResponse(responseCode = "404", description = "No such company")
+    public List<CompanyManagerDto> getManagers(@PathVariable long id) {
+        return companyAdminService.getManagers(id);
     }
 
     @PostMapping
