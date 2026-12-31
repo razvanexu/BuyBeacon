@@ -51,7 +51,7 @@ public class Store {
     private String shopId;
 
     @Column(length = 512)
-    private String approvedShopId;
+    private String activeShopId;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -59,7 +59,7 @@ public class Store {
     private StoreStatus status;
 
     @Column(length = 500)
-    private String rejectionReason;
+    private String disabledReason;
 
     @Column(nullable = false)
     private int locationVersion;
@@ -87,10 +87,11 @@ public class Store {
     public Store(Company company, StoreDetails details, Instant createdAt) {
         this.company = company;
         this.createdAt = createdAt;
+        this.status = StoreStatus.ACTIVE;
         save(details, createdAt);
     }
 
-    public void submit(StoreDetails details, Instant now) {
+    public void change(StoreDetails details, Instant now) {
         if (!details.isSamePlaceAs(getDetails())) {
             locationVersion++;
         }
@@ -103,21 +104,21 @@ public class Store {
         this.latitude = details.latitude();
         this.longitude = details.longitude();
         this.shopId = details.shopId();
-        changeStatus(StoreStatus.PENDING, null, null, now);
+        changeStatus(status, disabledReason, now);
     }
 
-    public void approve(Instant now) {
-        changeStatus(StoreStatus.APPROVED, shopId, null, now);
+    public void activate(Instant now) {
+        changeStatus(StoreStatus.ACTIVE, null, now);
     }
 
-    public void reject(String reason, Instant now) {
-        changeStatus(StoreStatus.REJECTED, null, reason, now);
+    public void disable(String reason, Instant now) {
+        changeStatus(StoreStatus.DISABLED, reason, now);
     }
 
-    private void changeStatus(StoreStatus newStatus, String newApprovedShopId, String reason, Instant now) {
+    private void changeStatus(StoreStatus newStatus, String reason, Instant now) {
         this.status = newStatus;
-        this.approvedShopId = newApprovedShopId;
-        this.rejectionReason = reason;
+        this.activeShopId = newStatus == StoreStatus.ACTIVE ? shopId : null;
+        this.disabledReason = reason;
         this.updatedAt = now;
     }
 
@@ -126,11 +127,7 @@ public class Store {
     }
 
     public boolean isPublic() {
-        return status == StoreStatus.APPROVED && company.isEnabled();
-    }
-
-    public boolean isWaitingForReview() {
-        return status == StoreStatus.PENDING && company.isEnabled();
+        return status == StoreStatus.ACTIVE && company.isEnabled();
     }
 
     public TargetShop toTargetShop() {
@@ -157,8 +154,8 @@ public class Store {
         return status;
     }
 
-    public String getRejectionReason() {
-        return rejectionReason;
+    public String getDisabledReason() {
+        return disabledReason;
     }
 
     public int getLocationVersion() {

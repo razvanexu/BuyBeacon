@@ -25,7 +25,11 @@ const MESSAGES: Record<string, string> = {
   COMPANY_NOT_FOUND: 'Firma nu mai există.',
   STORE_NOT_FOUND: 'Magazinul nu mai există.',
   STORE_CHANGED: 'Magazinul s-a schimbat între timp. Verifică-l din nou.',
-  STORE_ALREADY_CLAIMED: 'Locul de pe hartă e deja aprobat pentru alt magazin.',
+  STORE_DISABLED: 'Magazinul e dezactivat și nu poate fi șters.',
+  MAP_SHOP_NOT_NEARBY: 'Magazinul ales pe hartă nu e aproape de locul tău. Alege altul.',
+  SHOP_DETAILS_UNAVAILABLE:
+    'Magazinul de pe hartă nu poate fi verificat acum. Încearcă mai târziu sau alege „Niciunul dintre ele”.',
+  STORE_ALREADY_CLAIMED: 'Magazinul ales pe hartă e deja al altei firme. Alege altul.',
   INVALID_STORE: 'Datele magazinului nu sunt valide.',
   STORE_ALREADY_ADDED: 'Ai deja un magazin legat de acest loc de pe hartă.',
   INVALID_PRODUCT_FILE: 'Fișierul nu e scris corect. Primul rând: nume;categorie;stoc. Verifică și ghilimelele.',

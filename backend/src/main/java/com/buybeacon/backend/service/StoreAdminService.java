@@ -42,21 +42,21 @@ public class StoreAdminService {
     }
 
     @Transactional
-    public CompanyStoreDto reviewStore(long adminId, long storeId, StoreStatus status, String reason,
-                                       Integer version) {
-        if (status == null || status == StoreStatus.PENDING || version == null) {
+    public CompanyStoreDto changeStatus(long adminId, long storeId, StoreStatus status, String reason,
+                                        Integer version) {
+        if (status == null || version == null) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);
         }
-        String cleanReason = status == StoreStatus.REJECTED ? validReason(reason) : null;
+        String cleanReason = status == StoreStatus.DISABLED ? validReason(reason) : null;
         Store store = storeRepository.findByIdForUpdate(storeId)
                 .orElseThrow(() -> new ApiException(ErrorCode.STORE_NOT_FOUND));
         if (store.getVersion() != version) {
             throw new ApiException(ErrorCode.STORE_CHANGED);
         }
-        if (status == StoreStatus.APPROVED) {
-            approve(store);
+        if (status == StoreStatus.ACTIVE) {
+            activate(store);
         } else {
-            store.reject(cleanReason, clock.instant());
+            store.disable(cleanReason, clock.instant());
             storeRepository.saveAndFlush(store);
             itemRepository.clearTargetShops(List.of(store.getOwnId()));
         }
@@ -64,19 +64,19 @@ public class StoreAdminService {
         return CompanyStoreDto.from(store);
     }
 
-    private void approve(Store store) {
+    private void activate(Store store) {
         if (store.getShopId() != null) {
-            storeRepository.findByApprovedShopId(store.getShopId())
+            storeRepository.findByActiveShopId(store.getShopId())
                     .filter(found -> !found.getId().equals(store.getId()))
                     .ifPresent(found -> {
                         throw alreadyClaimed(found.getCompany());
                     });
         }
-        store.approve(clock.instant());
+        store.activate(clock.instant());
         try {
             storeRepository.saveAndFlush(store);
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueKeys.isViolated(e, UniqueKeys.APPROVED_SHOP)) {
+            if (!UniqueKeys.isViolated(e, UniqueKeys.ACTIVE_SHOP)) {
                 throw e;
             }
             throw new ApiException(ErrorCode.STORE_ALREADY_CLAIMED);
@@ -88,12 +88,12 @@ public class StoreAdminService {
 
     private ApiException alreadyClaimed(Company holder) {
         return new ApiException(ErrorCode.STORE_ALREADY_CLAIMED,
-                "This shop is already approved for " + holder.getName() + (holder.isEnabled() ? "" : " (disabled)")
-                        + ". Reject that store first.");
+                "This map shop already belongs to " + holder.getName() + (holder.isEnabled() ? "" : " (disabled)")
+                        + ". Disable that store first.");
     }
 
     private String validReason(String reason) {
         return TextInput.multiLine(reason, MAX_REASON_LENGTH).orElseThrow(() -> new ApiException(
-                ErrorCode.INVALID_STORE, "A rejection needs a reason of 1 to " + MAX_REASON_LENGTH + " characters."));
+                ErrorCode.INVALID_STORE, "A store is disabled with a reason of 1 to " + MAX_REASON_LENGTH + " characters."));
     }
 }

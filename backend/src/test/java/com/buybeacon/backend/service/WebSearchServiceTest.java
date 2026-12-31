@@ -195,7 +195,7 @@ class WebSearchServiceTest {
         onMap.add(new PhysicalStoreCandidate("osm:node:9", "Dedeman", 44.405, 26.1, "hardware", "openstreetmap"));
         ShopAreaCacheService cache = mock();
         when(cache.find(any(), anyString(), anyInt())).thenReturn(Optional.of(new CachedArea(true, onMap)));
-        when(companyShopService.findApprovedPlaces(any())).thenReturn(Map.of(
+        when(companyShopService.findCompanyPlaces(any())).thenReturn(Map.of(
                 "osm:node:9", new DiscoveredShop("Firma", 44.6, 26.1, "osm:node:9")));
         when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), LATITUDE, LONGITUDE))
                 .thenReturn(List.of(new Place("1", "Dedeman", 44.405, 26.1)));
@@ -212,7 +212,7 @@ class WebSearchServiceTest {
         givenOsmShops(HARDWARE, List.of(
                 new PhysicalStoreCandidate("osm:node:1", "Dedeman", 44.405, 26.1, "hardware", "openstreetmap"),
                 new PhysicalStoreCandidate("osm:node:2", "Hornbach", 44.41, 26.1, "hardware", "openstreetmap")));
-        when(companyShopService.findApprovedPlaces(List.of("place:1", "place:2"))).thenReturn(Map.of(
+        when(companyShopService.findCompanyPlaces(List.of("place:1", "place:2"))).thenReturn(Map.of(
                 "place:1", new DiscoveredShop("Firma", 44.405, 26.1, "1"),
                 "place:2", new DiscoveredShop("Firma", 44.395, 26.1, "2")));
         when(googlePlacesClient.findNearbyPlaces(List.of("hardware_store"), LATITUDE, LONGITUDE)).thenReturn(List.of(
@@ -226,7 +226,7 @@ class WebSearchServiceTest {
 
     @Test
     void shopsFromPlacesApprovedOutsideTheSearchAreaAreLeftOut() {
-        when(companyShopService.findApprovedPlaces(any())).thenReturn(Map.of(
+        when(companyShopService.findCompanyPlaces(any())).thenReturn(Map.of(
                 "place:1", new DiscoveredShop("Firma", 44.4175, 26.1, "1"),
                 "place:2", new DiscoveredShop("Firma", 44.6, 26.1, "2"),
                 "place:4", new DiscoveredShop("Firma", 44.4153, 26.1214, "4"),

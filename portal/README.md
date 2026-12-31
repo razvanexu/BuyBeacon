@@ -3,8 +3,8 @@
 One web app with two sections:
 
 - `/firma`: a company manages its stores and their product lists.
-- `/admin`: an admin manages companies, store approvals and disputed product
-  categories.
+- `/admin`: an admin manages companies, can disable a store and settles disputed
+  product categories.
 
 Both use the backend API and have separate logins. The token is kept in
 `sessionStorage`, so closing the tab ends the session.

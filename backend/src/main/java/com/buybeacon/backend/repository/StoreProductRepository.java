@@ -50,7 +50,7 @@ public class StoreProductRepository {
                 FROM stores s
                 JOIN companies c ON c.id = s.company_id
                 LEFT JOIN store_products p ON p.store_id = s.id
-                WHERE s.id IN (:storeIds) AND s.status = 'APPROVED' AND c.enabled
+                WHERE s.id IN (:storeIds) AND s.status = 'ACTIVE' AND c.enabled
                   AND s.products_location_version = s.location_version
                 ORDER BY s.id, p.id
                 """).param("storeIds", storeIds).query(row -> {

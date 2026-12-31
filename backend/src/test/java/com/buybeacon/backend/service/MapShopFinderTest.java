@@ -80,6 +80,35 @@ class MapShopFinderTest {
         assertCode(() -> new MapShopFinder(osm, false).findAround(44., 26.), ErrorCode.SHOP_DETAILS_UNAVAILABLE);
     }
 
+    @Test
+    void aLinkedShopHasToBeNearTheStore() {
+        answer("""
+                {"type":"way","id":2,"center":{"lat":44.4308,"lon":26.1025},
+                 "tags":{"name":"Auchan","shop":"supermarket"}}
+                """);
+
+        assertThat(finder.isNear("osm:way:2", 44.4278, 26.1025)).isTrue();
+        verify(osm).execute("[out:json][timeout:10];(way(2)(around:300,44.4278000,26.1025000)[shop];"
+                + "way(2)(around:300,44.4278000,26.1025000)[amenity=pharmacy];);out center tags;");
+        assertThat(finder.isNear("osm:node:2", 44.4278, 26.1025)).isFalse();
+
+        answer("");
+        assertThat(finder.isNear("osm:way:2", 44.4278, 26.1025)).isFalse();
+    }
+
+    @Test
+    void aGooglePlaceIsNeverLinked() {
+        assertThat(finder.isNear("place:ChIJpenny", 44.4278, 26.1025)).isFalse();
+        verifyNoInteractions(osm);
+    }
+
+    @Test
+    void aLinkIsNotAcceptedWithoutTheMap() {
+        when(osm.execute(anyString())).thenThrow(new ResourceAccessException("timeout"));
+
+        assertCode(() -> finder.isNear("osm:way:2", 44., 26.), ErrorCode.SHOP_DETAILS_UNAVAILABLE);
+    }
+
     private void answer(String elements) {
         when(osm.execute(anyString())).thenReturn(new ObjectMapper().readTree("{\"elements\":[" + elements + "]}"));
     }

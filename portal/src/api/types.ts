@@ -7,7 +7,7 @@ export interface Company {
   createdAt: string
 }
 
-export type StoreStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type StoreStatus = 'ACTIVE' | 'DISABLED'
 
 export interface Store {
   id: number
@@ -17,7 +17,7 @@ export interface Store {
   longitude: number
   shopId: string | null
   status: StoreStatus
-  rejectionReason: string | null
+  disabledReason: string | null
   version: number
   locationVersion: number
   productsOutdated: boolean

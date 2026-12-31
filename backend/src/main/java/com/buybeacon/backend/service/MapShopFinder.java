@@ -11,12 +11,16 @@ import org.springframework.web.client.RestClientException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class MapShopFinder {
 
     private static final int RADIUS_METERS = 150;
     private static final int MAX_SHOPS = 20;
+    private static final int MAX_LINK_METERS = 300;
+    private static final Pattern OSM_ID = Pattern.compile("osm:(node|way|relation):(\\d+)");
 
     private final OpenStreetMapOverpassClient osm;
     private final boolean enabled;
@@ -29,25 +33,37 @@ public class MapShopFinder {
 
     public List<MapShopDto> findAround(Double latitude, Double longitude) {
         Coordinates.requireValid(latitude, longitude);
+        return read(shops("nwr" + around(RADIUS_METERS, latitude, longitude))).stream()
+                .map(store -> toDto(store, latitude, longitude))
+                .sorted(Comparator.comparingInt(MapShopDto::distanceMeters))
+                .limit(MAX_SHOPS)
+                .toList();
+    }
+
+    public boolean isNear(String shopId, double latitude, double longitude) {
+        Matcher id = OSM_ID.matcher(shopId);
+        return id.matches() && read(shops(
+                id.group(1) + "(" + id.group(2) + ")" + around(MAX_LINK_METERS, latitude, longitude))).stream()
+                .anyMatch(store -> store.sourceId().equals(shopId));
+    }
+
+    private List<PhysicalStoreCandidate> read(String query) {
         if (!enabled) {
             throw new ApiException(ErrorCode.SHOP_DETAILS_UNAVAILABLE);
         }
         try {
-            return OpenStreetMapPhysicalStoreDiscoveryService.namedStores(osm.execute(query(latitude, longitude)))
-                    .stream()
-                    .map(store -> toDto(store, latitude, longitude))
-                    .sorted(Comparator.comparingInt(MapShopDto::distanceMeters))
-                    .limit(MAX_SHOPS)
-                    .toList();
+            return OpenStreetMapPhysicalStoreDiscoveryService.namedStores(osm.execute(query));
         } catch (RestClientException | IllegalStateException e) {
             throw new ApiException(ErrorCode.SHOP_DETAILS_UNAVAILABLE);
         }
     }
 
-    private String query(double latitude, double longitude) {
-        String around = String.format(Locale.ROOT, "(around:%d,%.7f,%.7f)", RADIUS_METERS, latitude, longitude);
-        return "[out:json][timeout:10];(nwr" + around + "[shop];nwr" + around
-                + "[amenity=pharmacy];);out center tags;";
+    private String shops(String elements) {
+        return "[out:json][timeout:10];(" + elements + "[shop];" + elements + "[amenity=pharmacy];);out center tags;";
+    }
+
+    private String around(int meters, double latitude, double longitude) {
+        return String.format(Locale.ROOT, "(around:%d,%.7f,%.7f)", meters, latitude, longitude);
     }
 
     private MapShopDto toDto(PhysicalStoreCandidate store, double latitude, double longitude) {

@@ -16,7 +16,7 @@ public record StoreProductDto(
         boolean categoryChosen,
         @Schema(description = "Null if the store does not report it", example = "12")
         Integer stock,
-        @Schema(description = "How the app shows this product now, once the store is approved")
+        @Schema(description = "How the app shows this product now, while the store is active")
         ProductAvailability availability,
         Instant updatedAt) {
 }

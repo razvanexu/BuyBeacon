@@ -108,7 +108,7 @@ class ConnectionUseIntegrationTest {
                 "{\"name\":\"Colț\",\"address\":\"Str. Mare 1\"," + PLACE).andExpect(status().isCreated()));
         send(HttpMethod.GET, "/api/admin/stores", admin, "").andExpect(status().isOk());
         send(HttpMethod.PATCH, "/api/admin/stores/" + store + "/status", admin,
-                "{\"status\":\"APPROVED\",\"version\":0}").andExpect(status().isOk());
+                "{\"status\":\"ACTIVE\",\"version\":0}").andExpect(status().isOk());
         mockMvc.perform(request(HttpMethod.PUT, "/api/company/stores/" + store + "/products?locationVersion=0")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner)
                 .contentType("text/csv").content("nume;stoc\nLapte Zuzu 1L;9")).andExpect(status().isOk());

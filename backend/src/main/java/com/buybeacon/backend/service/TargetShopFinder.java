@@ -5,7 +5,6 @@ import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.entity.TargetShop;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
-import com.buybeacon.backend.model.StoreStatus;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,8 +44,7 @@ public class TargetShopFinder {
     }
 
     public TargetShop findOrReuse(String shopId, List<TargetShop> saved) {
-        Optional<TargetShop> reusable = saved.stream().filter(this::isWaitingForReview).findFirst()
-                .or(() -> saved.stream().filter(this::isFromPlaces).findFirst());
+        Optional<TargetShop> reusable = saved.stream().filter(this::isFromPlaces).findFirst();
         if (reusable.isPresent()) {
             return reusable.get();
         }
@@ -57,18 +55,13 @@ public class TargetShopFinder {
         }
     }
 
-    private boolean isWaitingForReview(TargetShop saved) {
-        return saved.getStoreId() != null
-                && storeRepository.existsByIdAndStatusAndCompanyEnabledTrue(saved.getStoreId(), StoreStatus.PENDING);
-    }
-
     private boolean isFromPlaces(TargetShop saved) {
         return saved.getStoreId() == null && saved.getShopId().startsWith(DiscoveredShop.PLACE_PREFIX);
     }
 
     public boolean isCompanyStore(String shopId) {
         return ShopIds.companyStoreId(shopId).isPresent()
-                || storeRepository.existsByApprovedShopIdAndCompanyEnabledTrue(shopId);
+                || storeRepository.existsByActiveShopIdAndCompanyEnabledTrue(shopId);
     }
 
     public Optional<TargetShop> findForUpdate(String shopId, Optional<TargetShop> mapShop) {
@@ -90,9 +83,6 @@ public class TargetShopFinder {
         Optional<Store> store = stores.stream().filter(found -> found.getId().equals(saved.getStoreId())).findFirst();
         if (store.filter(Store::isPublic).isPresent()) {
             return store.map(Store::toTargetShop);
-        }
-        if (store.filter(Store::isWaitingForReview).isPresent()) {
-            return Optional.of(saved);
         }
         return ShopIds.companyStoreId(saved.getShopId()).isPresent() ? Optional.empty() : Optional.of(saved);
     }

@@ -22,6 +22,7 @@ import com.buybeacon.backend.repository.StoreRepository;
 import com.buybeacon.backend.repository.UserRepository;
 import com.buybeacon.backend.service.AccountService;
 import com.buybeacon.backend.service.CompanyAdminService;
+import com.buybeacon.backend.service.MapShopFinder;
 import com.buybeacon.backend.service.ShoppingListService;
 import com.buybeacon.backend.service.StoreAdminService;
 import com.buybeacon.backend.service.StoreProductService;
@@ -59,6 +60,8 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -101,6 +104,8 @@ class StoreConcurrencyIntegrationTest {
     private WebSearchService webSearchService;
     @MockitoBean
     private GooglePlacesClient googlePlacesClient;
+    @MockitoBean
+    private MapShopFinder mapShopFinder;
 
     private final String testId = UUID.randomUUID().toString();
     private final List<Long> companyIds = new ArrayList<>();
@@ -108,6 +113,7 @@ class StoreConcurrencyIntegrationTest {
 
     @BeforeEach
     void createAdmin() {
+        when(mapShopFinder.isNear(anyString(), anyDouble(), anyDouble())).thenReturn(true);
         admin = accountService.create("admin-" + testId + "@example.com", PASSWORD, UserRole.ADMIN);
     }
 
@@ -118,17 +124,23 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
-    void simultaneousApprovalsLeaveOneHolderOfAMapShop() throws Exception {
+    void onlyOneOfTwoCompaniesGetsAMapShopAddedAtTheSameTime() throws Exception {
         String shopId = "place:" + testId;
-        long first = createAccount("prima");
-        long second = createAccount("adoua");
-        StoreDto store = storeService.addStore(session(first), storeRequest(shopId));
-        StoreDto rival = storeService.addStore(session(second), storeRequest(shopId));
+        CompanySession first = session(createAccount("prima"));
+        CompanySession second = session(createAccount("adoua"));
 
-        assertThat(successes(List.of(() -> approves(store), () -> approves(rival)))).isEqualTo(1);
-        assertThat(List.of(storeService.getStores(session(first)).getFirst(),
-                storeService.getStores(session(second)).getFirst()))
-                .filteredOn(saved -> saved.status() == StoreStatus.APPROVED).hasSize(1);
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<StoreDto> rival = transactionTemplate.execute(status -> {
+                storeService.addStore(first, storeRequest(shopId));
+                Future<StoreDto> started = executor.submit(() -> storeService.addStore(second, storeRequest(shopId)));
+                assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+            assertThatThrownBy(() -> rival.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.STORE_ALREADY_CLAIMED));
+        }
+        assertThat(storeService.getStores(first)).hasSize(1);
+        assertThat(storeService.getStores(second)).isEmpty();
     }
 
     @Test
@@ -159,9 +171,8 @@ class StoreConcurrencyIntegrationTest {
             public synchronized int read(byte[] target, int offset, int length) {
                 if (!moved) {
                     moved = true;
-                    StoreDto changed = storeService.updateStore(session, store.id(), new SaveStoreRequestDto(
+                    storeService.updateStore(session, store.id(), new SaveStoreRequestDto(
                             "Colț", "Alt loc 2", 44.5, 26.1, null, store.version()));
-                    assertThat(approves(changed)).isTrue();
                 }
                 return super.read(target, offset, length);
             }
@@ -174,51 +185,39 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
-    void aShopChosenDuringItsApprovalGetsTheMapId() throws Exception {
+    void aShopChosenWhileItIsLinkedToTheMapGetsTheMapId() throws Exception {
         String shopId = "place:" + testId;
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        assertThat(approves(store)).isTrue();
-        StoreDto linked = storeService.updateStore(session, store.id(), new SaveStoreRequestDto(
-                store.name(), store.address(), store.latitude(), store.longitude(), shopId, currentVersion(session)));
         long itemId = shoppingListService.addItem(admin.getId(), "lapte").id();
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<ShoppingListItemDto> choice = transactionTemplate.execute(status -> {
-                assertThat(approves(linked)).isTrue();
-                Future<ShoppingListItemDto> started = executor.submit(
-                        () -> shoppingListService.setTargetShop(admin.getId(), itemId, "store:" + store.id()));
-                assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return started;
-            });
-            assertThat(choice.get(10, TimeUnit.SECONDS).targetShop().shopId()).isEqualTo(shopId);
-        }
+        Future<ShoppingListItemDto> choice = chooseDuring(itemId, "store:" + store.id(),
+                () -> storeService.updateStore(session, store.id(), new SaveStoreRequestDto(store.name(),
+                        store.address(), store.latitude(), store.longitude(), shopId, store.version())));
+
+        assertThat(choice.get().targetShop().shopId()).isEqualTo(shopId);
         assertThat(shoppingListService.getItems(admin.getId()).getFirst().targetShop().shopId()).isEqualTo(shopId);
     }
 
     @Test
-    void aShopChosenByItsOldMapIdDuringARelinkGetsTheNewOne() throws Exception {
+    void aShopChosenByItsOldMapIdDuringARelinkIsReadFromTheMap() throws Exception {
         String oldShopId = "place:old-" + testId;
         String newShopId = "place:new-" + testId;
+        when(googlePlacesClient.findPlace("old-" + testId))
+                .thenReturn(Optional.of(new Place("old-" + testId, "Harta", 44.4, 26.0)));
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(oldShopId));
-        assertThat(approves(store)).isTrue();
         long first = shoppingListService.addItem(admin.getId(), "lapte").id();
         long second = shoppingListService.addItem(admin.getId(), "paine").id();
         shoppingListService.setTargetShop(admin.getId(), first, oldShopId);
-        StoreDto linked = storeService.updateStore(session, store.id(), new SaveStoreRequestDto(store.name(),
-                store.address(), store.latitude(), store.longitude(), newShopId, currentVersion(session)));
 
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<ShoppingListItemDto> choice = transactionTemplate.execute(status -> {
-                assertThat(approves(linked)).isTrue();
-                Future<ShoppingListItemDto> started = executor.submit(
-                        () -> shoppingListService.setTargetShop(admin.getId(), second, oldShopId));
-                assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return started;
-            });
-            assertThat(choice.get(10, TimeUnit.SECONDS).targetShop().shopId()).isEqualTo(newShopId);
-        }
+        Future<ShoppingListItemDto> choice = chooseDuring(second, oldShopId,
+                () -> storeService.updateStore(session, store.id(), new SaveStoreRequestDto(store.name(),
+                        store.address(), store.latitude(), store.longitude(), newShopId, store.version())));
+
+        assertThat(choice.get().targetShop().name()).isEqualTo("Harta");
+        assertThat(shoppingListService.getItems(admin.getId()))
+                .extracting(item -> item.targetShop().shopId()).containsExactlyInAnyOrder(newShopId, oldShopId);
     }
 
     @Test
@@ -226,7 +225,6 @@ class StoreConcurrencyIntegrationTest {
         String shopId = "place:" + testId;
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(shopId));
-        assertThat(approves(store)).isTrue();
         long first = shoppingListService.addItem(admin.getId(), "lapte").id();
         long second = shoppingListService.addItem(admin.getId(), "paine").id();
         shoppingListService.setTargetShop(admin.getId(), first, shopId);
@@ -247,16 +245,15 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
-    void aShopChosenWhileItsStoreIsRejectedIsReadFromTheMap() throws Exception {
+    void aShopChosenWhileItsStoreIsDisabledIsReadFromTheMap() throws Exception {
         String shopId = "place:" + testId;
         when(googlePlacesClient.findPlace(testId)).thenReturn(Optional.of(new Place(testId, "Harta", 44.4, 26.0)));
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(shopId));
-        assertThat(approves(store)).isTrue();
         long itemId = shoppingListService.addItem(admin.getId(), "lapte").id();
 
-        Future<ShoppingListItemDto> choice = chooseDuring(itemId, shopId, () -> storeAdminService.reviewStore(
-                admin.getId(), store.id(), StoreStatus.REJECTED, "Alt loc", currentVersion(session)));
+        Future<ShoppingListItemDto> choice = chooseDuring(itemId, shopId, () -> storeAdminService.changeStatus(
+                admin.getId(), store.id(), StoreStatus.DISABLED, "Alt loc", currentVersion(session)));
 
         assertThat(choice.get().targetShop().shopId()).isEqualTo(shopId);
         assertThat(choice.get().targetShop().name()).isEqualTo("Harta");
@@ -266,7 +263,6 @@ class StoreConcurrencyIntegrationTest {
     void aStoreThatIsNotOnTheMapCannotBeChosenWhileItsCompanyIsDisabled() throws Exception {
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        assertThat(approves(store)).isTrue();
         long first = shoppingListService.addItem(admin.getId(), "lapte").id();
         long second = shoppingListService.addItem(admin.getId(), "paine").id();
         String shopId = "store:" + store.id();
@@ -281,17 +277,15 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
-    void anotherShopCanBeChosenWhileTheOldOneIsRejected() throws Exception {
+    void anotherShopCanBeChosenWhileTheOldOneIsDisabled() throws Exception {
         CompanySession session = session(createAccount("prima"));
         StoreDto oldStore = storeService.addStore(session, storeRequest(null));
         StoreDto newStore = storeService.addStore(session, storeRequest(null));
-        assertThat(approves(oldStore)).isTrue();
-        assertThat(approves(newStore)).isTrue();
         long itemId = shoppingListService.addItem(admin.getId(), "lapte").id();
         shoppingListService.setTargetShop(admin.getId(), itemId, "store:" + oldStore.id());
 
         Future<ShoppingListItemDto> choice = chooseDuring(itemId, "store:" + newStore.id(),
-                () -> storeAdminService.reviewStore(admin.getId(), oldStore.id(), StoreStatus.REJECTED, "Alt loc",
+                () -> storeAdminService.changeStatus(admin.getId(), oldStore.id(), StoreStatus.DISABLED, "Alt loc",
                         currentVersion(session)));
 
         assertThat(choice.get().targetShop().shopId()).isEqualTo("store:" + newStore.id());
@@ -300,26 +294,26 @@ class StoreConcurrencyIntegrationTest {
     }
 
     @Test
-    void aStoreApprovedBetweenTheTwoAttemptsIsChosen() throws Exception {
+    void aStoreActivatedBetweenTheTwoAttemptsIsChosen() throws Exception {
         String shopId = "place:" + testId;
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(shopId));
-        assertThat(approves(store)).isTrue();
         long itemId = shoppingListService.addItem(admin.getId(), "lapte").id();
         when(googlePlacesClient.findPlace(testId)).thenAnswer(call -> {
             try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
                 assertThat(resultOf(executor.submit(
-                        () -> approves(storeService.getStores(session).getFirst())))).isTrue();
+                        () -> storeAdminService.changeStatus(admin.getId(), store.id(), StoreStatus.ACTIVE, null,
+                                currentVersion(session)))).store().status()).isEqualTo(StoreStatus.ACTIVE);
             }
             return Optional.of(new Place(testId, "Harta", 44.4, 26.0));
         });
 
         Future<ShoppingListItemDto> choice = duringChange(
-                () -> storeService.updateStore(session, store.id(), new SaveStoreRequestDto("Alt nume",
-                        store.address(), store.latitude(), store.longitude(), shopId, currentVersion(session))),
+                () -> storeAdminService.changeStatus(
+                        admin.getId(), store.id(), StoreStatus.DISABLED, "Alt loc", currentVersion(session)),
                 () -> withOneSession(() -> shoppingListService.setTargetShop(admin.getId(), itemId, shopId)));
 
-        assertThat(choice.get().targetShop().name()).isEqualTo("Alt nume");
+        assertThat(choice.get().targetShop().name()).isEqualTo("Colț");
     }
 
     @Test
@@ -327,13 +321,14 @@ class StoreConcurrencyIntegrationTest {
         String shopId = "place:" + testId;
         CompanySession session = session(createAccount("prima"));
         StoreDto lower = storeService.addStore(session, storeRequest(shopId));
-        assertThat(approves(lower)).isTrue();
         long first = shoppingListService.addItem(admin.getId(), "lapte").id();
         long second = shoppingListService.addItem(admin.getId(), "paine").id();
         shoppingListService.setTargetShop(admin.getId(), first, shopId);
+        disable(lower);
         storeService.updateStore(session, lower.id(), new SaveStoreRequestDto(lower.name(), lower.address(),
                 lower.latitude(), lower.longitude(), "place:new-" + testId, currentVersion(session)));
         StoreDto higher = storeService.addStore(session, storeRequest(shopId));
+        disable(higher);
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<ShoppingListItemDto> choice = transactionTemplate.execute(status -> {
@@ -346,6 +341,10 @@ class StoreConcurrencyIntegrationTest {
             });
             assertThat(choice.get(10, TimeUnit.SECONDS).targetShop().shopId()).isEqualTo(shopId);
         }
+    }
+
+    private void disable(StoreDto store) {
+        storeAdminService.changeStatus(admin.getId(), store.id(), StoreStatus.DISABLED, "Alt loc", store.version());
     }
 
     private <T> T withOneSession(Callable<T> action) throws Exception {
@@ -380,16 +379,15 @@ class StoreConcurrencyIntegrationTest {
         String shopId = "place:" + testId;
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        assertThat(approves(store)).isTrue();
         long itemId = shoppingListService.addItem(admin.getId(), "lapte").id();
         shoppingListService.setTargetShop(admin.getId(), itemId, "store:" + store.id());
-        StoreDto linked = storeService.updateStore(session, store.id(), new SaveStoreRequestDto(
-                store.name(), store.address(), store.latitude(), store.longitude(), shopId, currentVersion(session)));
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             transactionTemplate.executeWithoutResult(status -> {
                 ShoppingListItem item = itemRepository.findById(itemId).orElseThrow();
-                assertThat(resultOf(executor.submit(() -> approves(linked)))).isTrue();
+                assertThat(resultOf(executor.submit(() -> storeService.updateStore(session, store.id(),
+                        new SaveStoreRequestDto(store.name(), store.address(), store.latitude(), store.longitude(),
+                                shopId, store.version())))).shopId()).isEqualTo(shopId);
                 item.setResolved(true);
             });
         }
@@ -497,30 +495,6 @@ class StoreConcurrencyIntegrationTest {
 
     private void updateCompany(Boolean enabled, String password) {
         companyAdminService.updateCompany(admin.getId(), companyIds.getFirst(), null, enabled, password, null);
-    }
-
-    private int successes(List<Callable<Boolean>> tasks) throws Exception {
-        int succeeded = 0;
-        try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
-            for (Future<Boolean> result : executor.invokeAll(tasks)) {
-                succeeded += result.get() ? 1 : 0;
-            }
-        }
-        return succeeded;
-    }
-
-    private boolean approves(StoreDto store) {
-        return succeeds(() -> storeAdminService.reviewStore(
-                admin.getId(), store.id(), StoreStatus.APPROVED, null, store.version()));
-    }
-
-    private boolean succeeds(Runnable action) {
-        try {
-            action.run();
-            return true;
-        } catch (ApiException e) {
-            return false;
-        }
     }
 
     private SaveStoreRequestDto storeRequest(String shopId) {

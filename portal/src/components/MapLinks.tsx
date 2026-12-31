@@ -19,7 +19,7 @@ export function MapLinks({ store }: { store: Store }) {
           Magazinul din OpenStreetMap
         </a>
       )}
-      {shopId ? !id && <span>{shopId}</span> : <span>Nelegat de un magazin de pe hartă</span>}
+      {shopId ? !id && <span>{shopId}</span> : <span>Magazin nou, nu era pe hartă</span>}
     </p>
   )
 }

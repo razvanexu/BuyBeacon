@@ -41,22 +41,23 @@ public class StoreController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Add a store", description = "It waits for an admin's approval.")
+    @Operation(summary = "Add a store", description = "It is active right away.")
     @ApiResponse(responseCode = "201", description = "Store added")
-    @ApiResponse(responseCode = "400", description = "Missing or invalid values")
-    @ApiResponse(responseCode = "403", description = "Store limit reached")
-    @ApiResponse(responseCode = "409", description = "The company already has this map shop")
+    @ApiResponse(responseCode = "400", description = "Missing or invalid values, or a map shop that is not near")
+    @ApiResponse(responseCode = "503", description = "The map shop cannot be checked now")
+    @ApiResponse(responseCode = "409", description = "This company or another one already has the map shop")
     public StoreDto addStore(@RequestBody SaveStoreRequestDto request, JwtAuthenticationToken authentication) {
         return storeService.addStore(CompanySessions.from(authentication), request);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Replace the details of a store",
-            description = "Any change sends the store back to an admin for approval.")
+            description = "The change is shown right away. A disabled store stays disabled.")
     @ApiResponse(responseCode = "200", description = "Store saved")
-    @ApiResponse(responseCode = "400", description = "Missing or invalid values, or missing version")
+    @ApiResponse(responseCode = "400", description = "Missing or invalid values, missing version, or a map shop that is not near")
+    @ApiResponse(responseCode = "503", description = "The map shop cannot be checked now")
     @ApiResponse(responseCode = "404", description = "The company has no such store")
-    @ApiResponse(responseCode = "409", description = "The store changed meanwhile, or the company already has this map shop")
+    @ApiResponse(responseCode = "409", description = "The store changed meanwhile, or this company or another one already has the map shop")
     public StoreDto updateStore(@PathVariable long id,
                                 @RequestBody SaveStoreRequestDto request,
                                 JwtAuthenticationToken authentication) {
@@ -68,7 +69,7 @@ public class StoreController {
     @Operation(summary = "Delete a store", description = "Needs the version of the store the caller has seen.")
     @ApiResponse(responseCode = "204", description = "Store deleted")
     @ApiResponse(responseCode = "400", description = "Missing version")
-    @ApiResponse(responseCode = "409", description = "The store changed meanwhile")
+    @ApiResponse(responseCode = "409", description = "The store changed meanwhile, or an admin disabled it")
     @ApiResponse(responseCode = "404", description = "The company has no such store")
     public void deleteStore(@PathVariable long id,
                             @RequestParam(required = false) Integer version,

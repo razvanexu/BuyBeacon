@@ -18,13 +18,13 @@ function companyStore(id: number, name: string, changes: Partial<CompanyStore['s
       latitude: 44.4268,
       longitude: 26.1025,
       shopId: null,
-      status: 'PENDING',
-      rejectionReason: null,
+      status: 'ACTIVE',
+      disabledReason: null,
       version: 3,
       locationVersion: 0,
       productsOutdated: false,
-    hasProducts: false,
-    productsUploadedAt: null,
+      hasProducts: false,
+      productsUploadedAt: null,
       createdAt: '2026-12-30T10:00:00Z',
       updatedAt: '2026-12-30T10:00:00Z',
       ...changes,
@@ -57,111 +57,101 @@ function changesIn(calls: Call[]) {
 beforeEach(() => sessionStorage.setItem('session:admin', 'admin'))
 
 describe('stores', () => {
-  test('the ones to approve come first, and leave the list once approved', async () => {
-    let stores = [companyStore(1, 'Colț'), companyStore(2, 'Vechi', { status: 'APPROVED' })]
+  test('one is disabled with a reason and can be active again', async () => {
+    let version = 3
+    let state: Partial<CompanyStore['store']> = {}
     const calls = serve({
-      'GET /api/admin/stores': () => json(stores),
-      'PATCH /api/admin/stores/1/status': () => {
-        stores = [companyStore(1, 'Colț', { status: 'APPROVED' })]
-        return json(stores[0])
+      'GET /api/admin/stores': () => json([companyStore(1, 'Colț', { ...state, version })]),
+      'PATCH /api/admin/stores/1/status': (call) => {
+        const { status, reason } = call.body as { status: 'ACTIVE' | 'DISABLED'; reason?: string }
+        state = { status, disabledReason: reason ?? null }
+        version++
+        return json(companyStore(1, 'Colț', state))
       },
     })
-    const user = open('/admin')
-    const card = await screen.findByRole('article', { name: 'Colț' })
-    expect(screen.queryByRole('article', { name: 'Vechi' })).not.toBeInTheDocument()
-    expect(within(card).getByText('Nelegat de un magazin de pe hartă')).toBeInTheDocument()
+    const user = open('/admin/magazine')
+    const card = within(await screen.findByRole('article', { name: 'Colț' }))
+    expect(card.getByText('Activ')).toBeInTheDocument()
+    expect(card.getByText('Magazin nou, nu era pe hartă')).toBeInTheDocument()
 
-    await user.click(within(card).getByRole('button', { name: 'Aprobă' }))
-
-    expect(await screen.findByText('Niciun magazin de aprobat.')).toBeInTheDocument()
-    expect(changesIn(calls)[0]).toMatchObject({
-      token: 'admin',
-      body: { status: 'APPROVED', version: 3 },
-    })
-  })
-
-  test('a rejection needs a reason', async () => {
-    const calls = serve({
-      'GET /api/admin/stores': () => json([companyStore(1, 'Colț')]),
-      'PATCH /api/admin/stores/1/status': () => json(companyStore(1, 'Colț')),
-    })
-    const user = open('/admin')
-    await user.click(await screen.findByRole('button', { name: 'Respinge...' }))
-    await user.click(screen.getByRole('button', { name: 'Respinge' }))
+    await user.click(card.getByRole('button', { name: 'Dezactivează...' }))
+    await user.click(card.getByRole('button', { name: 'Dezactivează' }))
     expect(changesIn(calls)).toHaveLength(0)
+    await user.type(card.getByLabelText(/De ce îl dezactivezi/), 'Adresa nu există')
+    await user.click(card.getByRole('button', { name: 'Dezactivează' }))
 
-    await user.type(screen.getByLabelText('De ce îl respingi?'), 'Adresa nu există')
-    await user.click(screen.getByRole('button', { name: 'Respinge' }))
+    expect(await screen.findByText('Dezactivat')).toBeInTheDocument()
+    expect(screen.getByText('Motiv: Adresa nu există')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Activează' }))
 
-    await waitFor(() => expect(changesIn(calls)).toHaveLength(1))
-    expect(changesIn(calls)[0]?.body).toEqual({
-      status: 'REJECTED',
-      reason: 'Adresa nu există',
-      version: 3,
-    })
+    expect(await screen.findByText('Activ')).toBeInTheDocument()
+    expect(changesIn(calls)[0]).toMatchObject({ token: 'admin' })
+    expect(changesIn(calls).map((call) => call.body)).toEqual([
+      { status: 'DISABLED', reason: 'Adresa nu există', version: 3 },
+      { status: 'ACTIVE', version: 4 },
+    ])
   })
 
   test('one changed meanwhile is read again before the next decision', async () => {
     let version = 3
     const calls = serve({
-      'GET /api/admin/stores': () => json([companyStore(1, 'Colț', { version })]),
+      'GET /api/admin/stores': () =>
+        json([companyStore(1, 'Colț', { status: 'DISABLED', disabledReason: 'Dublură', version })]),
       'PATCH /api/admin/stores/1/status': () => {
         version = 4
         return failure(409, 'STORE_CHANGED')
       },
     })
-    const user = open('/admin')
+    const user = open('/admin/magazine')
 
-    await user.click(await screen.findByRole('button', { name: 'Aprobă' }))
+    await user.click(await screen.findByRole('button', { name: 'Activează' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('s-a schimbat între timp')
-    await user.click(screen.getByRole('button', { name: 'Aprobă' }))
+    await user.click(screen.getByRole('button', { name: 'Activează' }))
 
     await waitFor(() => expect(changesIn(calls)).toHaveLength(2))
-    expect(changesIn(calls)[1]?.body).toEqual({ status: 'APPROVED', version: 4 })
+    expect(changesIn(calls)[1]?.body).toEqual({ status: 'ACTIVE', version: 4 })
   })
 
   test('a place taken by another store says which one', async () => {
     const shopId = 'osm:node:5'
-    const holder = {
-      ...companyStore(2, 'Vechi', { status: 'APPROVED', shopId }),
-      companyName: 'Pâine SA',
-    }
+    const disabled = companyStore(1, 'Colț', {
+      shopId,
+      status: 'DISABLED',
+      disabledReason: 'Dublură',
+    })
+    const holder = { ...companyStore(2, 'Vechi', { shopId }), companyName: 'Pâine SA' }
     serve({
-      'GET /api/admin/stores': () => json([companyStore(1, 'Colț', { shopId }), holder]),
+      'GET /api/admin/stores': () => json([disabled, holder]),
       'PATCH /api/admin/stores/1/status': () => failure(409, 'STORE_ALREADY_CLAIMED'),
     })
-    const user = open('/admin')
+    const user = open('/admin/magazine')
 
-    await user.click(await screen.findByRole('button', { name: 'Aprobă' }))
+    await user.click(await screen.findByRole('button', { name: 'Activează' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'deja aprobat pentru Pâine SA, magazinul „Vechi”',
+      'deja al firmei Pâine SA, magazinul „Vechi”',
     )
-    expect(screen.getByRole('link', { name: 'Magazinul din OpenStreetMap' })).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: 'Magazinul din OpenStreetMap' })[0]).toHaveAttribute(
       'href',
       'https://www.openstreetmap.org/node/5',
     )
   })
 
-  test('all of them can be shown, with their state', async () => {
+  test('one of a disabled company says so', async () => {
     serve({
-      'GET /api/admin/stores': () =>
-        json([
-          companyStore(1, 'Colț', { status: 'REJECTED', rejectionReason: 'Dublură' }),
-          { ...companyStore(2, 'Vechi', { status: 'APPROVED' }), companyEnabled: false },
-        ]),
+      'GET /api/admin/stores': () => json([{ ...companyStore(2, 'Vechi'), companyEnabled: false }]),
     })
-    const user = open('/admin')
+    open('/admin/magazine')
 
-    await user.click(await screen.findByRole('button', { name: 'Toate (2)' }))
+    const card = within(await screen.findByRole('article', { name: 'Vechi' }))
+    expect(card.getByText('Firmă dezactivată')).toBeInTheDocument()
+  })
 
-    const rejected = within(screen.getByRole('article', { name: 'Colț' }))
-    expect(rejected.getByText('Respins')).toBeInTheDocument()
-    expect(rejected.getByText('Motivul respingerii: Dublură')).toBeInTheDocument()
-    expect(rejected.queryByRole('button', { name: 'Respinge...' })).not.toBeInTheDocument()
-    const approved = within(screen.getByRole('article', { name: 'Vechi' }))
-    expect(approved.getByText('Firmă dezactivată')).toBeInTheDocument()
-    expect(approved.queryByRole('button', { name: 'Aprobă' })).not.toBeInTheDocument()
+  test('says when there are none', async () => {
+    serve({ 'GET /api/admin/stores': () => json([]) })
+    open('/admin/magazine')
+
+    expect(await screen.findByText('Nu există magazine.')).toBeInTheDocument()
   })
 })
 
@@ -178,7 +168,7 @@ describe('companies', () => {
         return json(company, 201)
       },
     })
-    const user = open('/admin/firme')
+    const user = open('/admin')
     expect(await screen.findByText('Nu există firme.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Firmă nouă' }))

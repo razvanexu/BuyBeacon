@@ -42,20 +42,16 @@ class UniqueKeysIntegrationTest {
     @Test
     void duplicateMapShopOfACompanyIsRecognised() {
         Company company = company();
-        storeRepository.saveAndFlush(store(company, "Colț"));
+        storeRepository.saveAndFlush(disabledStore(company));
 
-        assertOnlyViolates(() -> storeRepository.saveAndFlush(store(company, "Colț")), UniqueKeys.COMPANY_SHOP);
+        assertOnlyViolates(() -> storeRepository.saveAndFlush(disabledStore(company)), UniqueKeys.COMPANY_SHOP);
     }
 
     @Test
-    void secondApprovalOfAMapShopIsRecognised() {
-        Store first = store(company(), "Colț");
-        first.approve(Instant.now());
-        storeRepository.saveAndFlush(first);
-        Store second = store(company(), "Colț");
-        second.approve(Instant.now());
+    void mapShopOfAnotherCompanyIsRecognised() {
+        storeRepository.saveAndFlush(store(company(), "Colț"));
 
-        assertOnlyViolates(() -> storeRepository.saveAndFlush(second), UniqueKeys.APPROVED_SHOP);
+        assertOnlyViolates(() -> storeRepository.saveAndFlush(store(company(), "Colț")), UniqueKeys.ACTIVE_SHOP);
     }
 
     @Test
@@ -78,13 +74,19 @@ class UniqueKeysIntegrationTest {
                 catchThrowableOfType(DataIntegrityViolationException.class, save::run);
 
         assertThat(error).isNotNull();
-        for (String key : new String[]{UniqueKeys.COMPANY_EMAIL, UniqueKeys.COMPANY_SHOP, UniqueKeys.APPROVED_SHOP}) {
+        for (String key : new String[]{UniqueKeys.COMPANY_EMAIL, UniqueKeys.COMPANY_SHOP, UniqueKeys.ACTIVE_SHOP}) {
             assertThat(UniqueKeys.isViolated(error, key)).as(key).isEqualTo(key.equals(expectedKey));
         }
     }
 
     private Company company() {
         return companyRepository.saveAndFlush(new Company("Firma", Instant.now()));
+    }
+
+    private Store disabledStore(Company company) {
+        Store store = store(company, "Colț");
+        store.disable("Nu există", Instant.now());
+        return store;
     }
 
     private Store store(Company company, String name) {
