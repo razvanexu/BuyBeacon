@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from '../../App'
-import type { Store } from '../../api/types'
+import type { Manager, Store } from '../../api/types'
 import { type Call, failure, json, serve } from '../../test/server'
 import type { StoreMap } from './StoreMap'
 
@@ -34,14 +34,7 @@ vi.mock('./StoreMap', () => ({
   ),
 }))
 
-const company = {
-  id: 1,
-  name: 'Lactate SRL',
-  email: 'firma@example.com',
-  enabled: true,
-  stockDays: null,
-  createdAt: '2026-12-30T10:00:00Z',
-}
+const company = { name: 'Lactate SRL', email: 'firma@example.com', role: 'ADMIN' }
 
 const store: Store = {
   id: 4,
@@ -50,6 +43,7 @@ const store: Store = {
   latitude: 44.42681234567,
   longitude: 26.1025,
   shopId: 'osm:node:5',
+  manager: null,
   status: 'ACTIVE',
   disabledReason: null,
   version: 3,
@@ -59,6 +53,15 @@ const store: Store = {
   productsUploadedAt: null,
   createdAt: '2026-12-30T10:00:00Z',
   updatedAt: '2026-12-30T10:00:00Z',
+}
+
+const manager: Manager = {
+  id: 9,
+  name: 'Ana Pop',
+  email: 'ana@example.com',
+  phone: '0722 000 000',
+  enabled: true,
+  passwordSet: true,
 }
 
 const SHOPS = 'GET /api/company/map/shops'
@@ -181,6 +184,7 @@ describe('a new store', () => {
   const list = {
     ...checks,
     'GET /api/company/me': () => json(company),
+    'GET /api/company/managers': () => json([manager]),
     'GET /api/company/stores': () => json([{ ...store, name: 'Mega Image' }]),
     'POST /api/company/stores': () => json({ ...store, name: 'Mega Image' }, 201),
     [FIND]: () => json(area),
@@ -190,7 +194,7 @@ describe('a new store', () => {
 
   async function openAndFind() {
     const user = open('/firma/magazin-nou')
-    await user.type(screen.getByLabelText('Adresă'), `${ADDRESS}{Enter}`)
+    await user.type(await screen.findByLabelText('Adresă'), `${ADDRESS}{Enter}`)
     await screen.findByLabelText('Loc')
     return user
   }
@@ -199,7 +203,7 @@ describe('a new store', () => {
     const calls = serve({ ...list, [FIND]: () => json(exact) })
     const user = open('/firma/magazin-nou')
     expect(screen.queryByLabelText('Loc')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Adresă'), ADDRESS)
+    await user.type(await screen.findByLabelText('Adresă'), ADDRESS)
 
     await user.click(screen.getByRole('button', { name: 'Arată pe hartă' }))
     expect(
@@ -217,6 +221,7 @@ describe('a new store', () => {
       latitude: 44.5,
       longitude: 26.5,
       shopId: 'osm:node:5',
+      managerId: null,
     })
   })
 
@@ -239,8 +244,8 @@ describe('a new store', () => {
   test('is not sent without a place, and says what is missing', async () => {
     const calls = serve({ ...list, [FIND]: () => failure(404, 'ADDRESS_NOT_FOUND') })
     const user = open('/firma/magazin-nou')
-    await user.type(screen.getByLabelText('Nume în aplicație'), 'Colț')
-    await user.type(screen.getByLabelText('Adresă'), ADDRESS)
+    await user.type(await screen.findByLabelText('Nume în aplicație'), 'Colț')
+    await user.type(await screen.findByLabelText('Adresă'), ADDRESS)
     await user.click(screen.getByRole('button', { name: SEND }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Apasă întâi „Arată pe hartă”.')
 
@@ -451,6 +456,7 @@ describe('a new store', () => {
 describe('changing a store', () => {
   const list = {
     'GET /api/company/me': () => json(company),
+    'GET /api/company/managers': () => json([manager]),
     'GET /api/company/stores': () => json([store]),
     [SAVED_PLACE]: () => json(mapShops),
     [check(44.5, store.address)]: same,
@@ -474,6 +480,7 @@ describe('changing a store', () => {
       latitude: 44.42681234567,
       longitude: 26.1025,
       shopId: 'osm:node:5',
+      managerId: null,
       version: 3,
     })
   })

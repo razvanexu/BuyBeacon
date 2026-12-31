@@ -2,9 +2,13 @@
 
 One web app with two sections:
 
-- `/firma`: a company manages its stores and their product lists.
+- `/firma`: the company admin manages the stores, their product lists and the
+  store managers; a manager handles only the products of their stores.
 - `/admin`: an admin manages companies, can disable a store and settles disputed
   product categories.
+
+`/firma/parola#...` is the page of the emailed link where people choose their
+password.
 
 Both use the backend API and have separate logins. The token is kept in
 `sessionStorage`, so closing the tab ends the session.

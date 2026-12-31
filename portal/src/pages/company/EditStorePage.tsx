@@ -1,11 +1,12 @@
 import { useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
-import type { Store } from '../../api/types'
+import type { Manager, Store } from '../../api/types'
 import { Loaded } from '../../components/Loaded'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
 import { findStore } from './findStore'
+import { linkSent } from './linkSent'
 import { StoreForm, type StoreInput } from './StoreForm'
 
 function noticeAfter(store: Store, saved: Store) {
@@ -19,16 +20,23 @@ export function EditStorePage() {
   const { call } = useSession()
   const navigate = useNavigate()
   const { state, reload } = useLoad(
-    useCallback(async () => findStore(await call<Store[]>('/company/stores'), id), [call, id]),
+    useCallback(async () => {
+      const [stores, managers] = await Promise.all([
+        call<Store[]>('/company/stores'),
+        call<Manager[]>('/company/managers'),
+      ])
+      return { store: findStore(stores, id), managers }
+    }, [call, id]),
   )
 
-  async function save(store: Store, input: StoreInput) {
+  async function save(store: Store, input: StoreInput, invited: Manager | undefined) {
     try {
       const saved = await call<Store>(`/company/stores/${store.id}`, {
         method: 'PUT',
         json: { ...input, version: store.version },
       })
-      await navigate('/firma', { state: { notice: noticeAfter(store, saved) } })
+      const notice = [noticeAfter(store, saved), invited && linkSent(invited)]
+      await navigate('/firma', { state: { notice: notice.filter(Boolean).join(' ') } })
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'STORE_CHANGED') await reload()
       throw failure
@@ -39,7 +47,13 @@ export function EditStorePage() {
     <>
       <h1>Modifică magazinul</h1>
       <Loaded state={state} onRetry={reload}>
-        {(store) => <StoreForm store={store} onSave={(input) => save(store, input)} />}
+        {({ store, managers }) => (
+          <StoreForm
+            store={store}
+            managers={managers}
+            onSave={(input, invited) => save(store, input, invited)}
+          />
+        )}
       </Loaded>
     </>
   )

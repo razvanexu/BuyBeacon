@@ -4,6 +4,7 @@ import { SESSION_EXPIRED } from '../api/errorMessage'
 import { LoginPage } from '../pages/LoginPage'
 import { type Session, SessionContext } from './SessionContext'
 import type { Section } from './sections'
+import { readToken, removeToken, saveToken } from './tokens'
 
 interface SessionGateProps {
   section: Section
@@ -11,15 +12,14 @@ interface SessionGateProps {
 }
 
 export function SessionGate({ section, children }: SessionGateProps) {
-  const storageKey = `session:${section.key}`
-  const [token, setToken] = useState(() => sessionStorage.getItem(storageKey))
+  const [token, setToken] = useState(() => readToken(section))
   const [notice, setNotice] = useState<string | null>(null)
 
   const session = useMemo<Session | null>(() => {
     if (!token) return null
     const end = (reason: string | null) => {
-      if (sessionStorage.getItem(storageKey) !== token) return
-      sessionStorage.removeItem(storageKey)
+      if (readToken(section) !== token) return
+      removeToken(section)
       setToken(null)
       setNotice(reason)
     }
@@ -34,7 +34,7 @@ export function SessionGate({ section, children }: SessionGateProps) {
       },
       logout: () => end(null),
     }
-  }, [token, storageKey])
+  }, [token, section])
 
   async function login(email: string, password: string) {
     const answer = await request<{ token: string }>(section.loginPath, {
@@ -42,11 +42,11 @@ export function SessionGate({ section, children }: SessionGateProps) {
       json: { email, password },
     })
     await request(section.checkPath, { token: answer.token })
-    sessionStorage.setItem(storageKey, answer.token)
+    saveToken(section, answer.token)
     setNotice(null)
     setToken(answer.token)
   }
 
-  if (!session) return <LoginPage title={section.title} notice={notice} onLogin={login} />
+  if (!session) return <LoginPage section={section} notice={notice} onLogin={login} />
   return <SessionContext value={session}>{children}</SessionContext>
 }

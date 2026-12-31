@@ -7,11 +7,11 @@ import { Button } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { Loaded } from '../../components/Loaded'
 import { Message } from '../../components/Message'
-import { NewPasswordField } from '../../components/NewPasswordField'
 import { TextField } from '../../components/TextField'
 import { useAction } from '../../components/useAction'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
+import { CompanyAccount } from './CompanyAccount'
 
 export function CompanyPage() {
   const id = Number(useParams().id)
@@ -45,7 +45,6 @@ function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
   const { call } = useSession()
   const { isRunning, error, run } = useAction()
   const [saved, setSaved] = useState<string | null>(null)
-  const [passwordsSet, setPasswordsSet] = useState(0)
 
   function save(json: object, message: string) {
     setSaved(null)
@@ -63,10 +62,9 @@ function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
     void save(json, 'Datele au fost salvate.')
   }
 
-  async function savePassword(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const json = { password: new FormData(event.currentTarget).get('password') }
-    if (await save(json, 'Parola a fost schimbată.')) setPasswordsSet((count) => count + 1)
+  async function showChange(notice: string) {
+    setSaved(notice)
+    await onChanged()
   }
 
   return (
@@ -74,8 +72,8 @@ function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
       <div className="row">
         <h1>{company.name}</h1>
         {!company.enabled && <Badge kind="bad">Dezactivată</Badge>}
+        {!company.passwordSet && <Badge kind="waiting">Fără parolă încă</Badge>}
       </div>
-      <p>{company.email}</p>
       {error && <Message kind="error">{error}</Message>}
       {saved && <Message kind="success">{saved}</Message>}
       <form className="card" onSubmit={saveDetails} aria-label="Datele firmei">
@@ -99,17 +97,7 @@ function CompanyDetails({ company, onChanged }: CompanyDetailsProps) {
           Salvează
         </Button>
       </form>
-      <form
-        className="card"
-        key={passwordsSet}
-        onSubmit={(event) => void savePassword(event)}
-        aria-label="Parola firmei"
-      >
-        <NewPasswordField label="Parolă nouă" />
-        <Button type="submit" disabled={isRunning}>
-          Schimbă parola
-        </Button>
-      </form>
+      <CompanyAccount company={company} onChanged={showChange} />
       {company.enabled ? (
         <ConfirmButton
           label="Dezactivează firma"

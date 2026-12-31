@@ -5,14 +5,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { failure, json, serve } from './test/server'
 
-const company = {
-  id: 1,
-  name: 'Lactate SRL',
-  email: 'firma@example.com',
-  enabled: true,
-  stockDays: null,
-  createdAt: '2026-12-30T10:00:00Z',
-}
+const company = { name: 'Lactate SRL', email: 'firma@example.com', role: 'ADMIN' }
 
 function open(path: string) {
   render(

@@ -2,9 +2,29 @@ export interface Company {
   id: number
   name: string
   email: string
+  passwordSet: boolean
   enabled: boolean
   stockDays: number | null
   createdAt: string
+}
+
+export interface CompanyProfile {
+  name: string
+  email: string
+  role: 'ADMIN' | 'MANAGER'
+}
+
+export interface Manager {
+  id: number
+  name: string
+  email: string
+  phone: string | null
+  enabled: boolean
+  passwordSet: boolean
+}
+
+export interface AuthOptions {
+  accountEmailsEnabled: boolean
 }
 
 export type StoreStatus = 'ACTIVE' | 'DISABLED'
@@ -16,6 +36,7 @@ export interface Store {
   latitude: number
   longitude: number
   shopId: string | null
+  manager: { id: number; name: string } | null
   status: StoreStatus
   disabledReason: string | null
   version: number

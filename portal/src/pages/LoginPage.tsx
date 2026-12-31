@@ -1,16 +1,19 @@
 import type { SubmitEvent } from 'react'
+import { Link } from 'react-router'
 import { Button } from '../components/Button'
 import { Message } from '../components/Message'
 import { TextField } from '../components/TextField'
 import { useAction } from '../components/useAction'
+import type { Section } from '../session/sections'
 
 interface LoginPageProps {
-  title: string
+  section: Section
   notice: string | null
   onLogin: (email: string, password: string) => Promise<void>
 }
 
-export function LoginPage({ title, notice, onLogin }: LoginPageProps) {
+export function LoginPage({ section, notice, onLogin }: LoginPageProps) {
+  const { title, forgottenPasswordPath } = section
   const { isRunning, error, run } = useAction()
   const message = error ?? notice
 
@@ -39,6 +42,11 @@ export function LoginPage({ title, notice, onLogin }: LoginPageProps) {
           {isRunning ? 'Se conectează...' : 'Conectează-te'}
         </Button>
       </form>
+      {forgottenPasswordPath && (
+        <p>
+          <Link to={forgottenPasswordPath}>Ai uitat parola?</Link>
+        </p>
+      )}
     </main>
   )
 }

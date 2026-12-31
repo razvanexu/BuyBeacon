@@ -13,7 +13,7 @@ import { NewCompanyForm } from './NewCompanyForm'
 export function CompaniesPage() {
   const { call } = useSession()
   const [isAdding, setIsAdding] = useState(false)
-  const [added, setAdded] = useState<string | null>(null)
+  const [added, setAdded] = useState<Company | null>(null)
   const { state, reload } = useLoad(useCallback(() => call<Company[]>('/admin/companies'), [call]))
 
   return (
@@ -32,13 +32,18 @@ export function CompaniesPage() {
           </Button>
         )}
       </div>
-      {added && <Message kind="success">Firma „{added}” a fost creată.</Message>}
+      {added && (
+        <Message kind="success">
+          Firma „{added.name}” a fost creată.
+          {!added.passwordSet && ` Am trimis un link la ${added.email}.`}
+        </Message>
+      )}
       {isAdding && (
         <NewCompanyForm
           onCancel={() => setIsAdding(false)}
           onCreated={(company) => {
             setIsAdding(false)
-            setAdded(company.name)
+            setAdded(company)
             void reload()
           }}
         />
@@ -56,6 +61,7 @@ export function CompaniesPage() {
                       <Link to={`/admin/firme/${company.id}`}>{company.name}</Link>
                     </h2>
                     {!company.enabled && <Badge kind="bad">Dezactivată</Badge>}
+                    {!company.passwordSet && <Badge kind="waiting">Fără parolă încă</Badge>}
                   </div>
                   <p>{company.email}</p>
                 </li>

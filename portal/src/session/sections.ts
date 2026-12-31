@@ -4,6 +4,7 @@ export interface Section {
   path: string
   loginPath: string
   checkPath: string
+  forgottenPasswordPath?: string
 }
 
 export const ADMIN: Section = {
@@ -20,4 +21,5 @@ export const COMPANY: Section = {
   path: '/firma',
   loginPath: '/company/auth/login',
   checkPath: '/company/me',
+  forgottenPasswordPath: '/firma/parola-uitata',
 }
