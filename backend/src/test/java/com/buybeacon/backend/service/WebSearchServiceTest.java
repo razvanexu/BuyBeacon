@@ -336,7 +336,7 @@ class WebSearchServiceTest {
             "Shop & Go                                 | Shop&Go",
     })
     void namesOverlap_shouldMatchSameShopSpelledDifferently(String first, String second) {
-        assertTrue(webSearchService.namesOverlap(first, second));
+        assertTrue(ShopNames.overlap(first, second));
     }
 
     @ParameterizedTest
@@ -353,6 +353,6 @@ class WebSearchServiceTest {
             "Mega Image        | CARMANGERIA TITULESCU / CARNE DIN ROMANIA",
     })
     void namesOverlap_shouldNotMatchDifferentNeighbouringShops(String first, String second) {
-        assertFalse(webSearchService.namesOverlap(first, second));
+        assertFalse(ShopNames.overlap(first, second));
     }
 }

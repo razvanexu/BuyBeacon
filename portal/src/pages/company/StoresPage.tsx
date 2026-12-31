@@ -29,9 +29,14 @@ export function StoresPage() {
           <div className="row">
             <h1>{account.name}</h1>
             {isAdmin && (
-              <Link className="button button-main" to="/firma/magazin-nou">
-                Magazin nou
-              </Link>
+              <>
+                <Link className="button button-main" to="/firma/magazin-nou">
+                  Magazin nou
+                </Link>
+                <Link className="button" to="/firma/mai-multe-magazine">
+                  Mai multe magazine
+                </Link>
+              </>
             )}
           </div>
           {notice && <Message kind="success">{notice}</Message>}

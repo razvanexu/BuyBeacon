@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { Manager } from '../../api/types'
-import { ManagerFields } from './ManagerFields'
+import { ManagerFields, type ManagerInput } from './ManagerFields'
 
 export const NEW_MANAGER = 'new'
 
@@ -8,9 +8,10 @@ interface ManagerChoiceProps {
   managers: Manager[]
   chosen: string
   onChoose: (value: string) => void
+  draft?: ManagerInput | null
 }
 
-export function ManagerChoice({ managers, chosen, onChoose }: ManagerChoiceProps) {
+export function ManagerChoice({ managers, chosen, onChoose, draft }: ManagerChoiceProps) {
   const id = useId()
   return (
     <>
@@ -29,7 +30,7 @@ export function ManagerChoice({ managers, chosen, onChoose }: ManagerChoiceProps
         </select>
         <small className="hint">Încarcă produsele acestui magazin.</small>
       </div>
-      {chosen === NEW_MANAGER && <ManagerFields />}
+      {chosen === NEW_MANAGER && <ManagerFields draft={draft} />}
     </>
   )
 }

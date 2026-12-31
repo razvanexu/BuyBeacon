@@ -24,9 +24,22 @@ class WrittenAddressTest {
             "Str. Lungă 39, oraș Recaș, loc. Izvin            | Str. Lungă 39, Recaș, Izvin",
             "Strada Lungă nr. 8, bl. 10 A, sc. 1, Arad        | Strada Lungă 8, Arad",
             "Strada Lungă 8, bl. A 12, bl. M3-M4, Arad        | Strada Lungă 8, Arad",
-            "Str. Lungă nr. 8/A, Arad                         | Str. Lungă 8A, Arad"})
+            "Piața Trandafirilor 10, Tg. Mureș                | Piața Trandafirilor 10, Târgu Mureș",
+            "Calea lui Traian 100, mun. Rm.Vâlcea             | Calea lui Traian 100, Râmnicu Vâlcea",
+            "Bd. România 10, Arad, România                    | Bd. România 10, Arad",
+            "Str. Lungă nr. 8/A, Arad                         | Str. Lungă 8A, Arad",
+            "Str. Lungă nr. 8, Arad, 310012                   | Str. Lungă 8, Arad, 310012",
+            "Str. Lungă 8, Arad, România, 310012              | Str. Lungă 8, Arad, 310012",
+            "Str. Lungă 8, Arad, România 310012               | Str. Lungă 8, Arad 310012",
+            "Str. Lungă 8, Arad, ROMÂNIA.                     | Str. Lungă 8, Arad"})
     void onlyWhatTheMapKnowsIsSearched(String written, String searched) {
         assertThat(new WrittenAddress(written).forMapSearch()).isEqualTo(searched);
+    }
+
+    @Test
+    void thePostalCodeIsTheLastGroupOfSixDigits() {
+        assertThat(new WrittenAddress("Str. Lungă 8, 310011 Arad, 310012").postalCode()).contains("310012");
+        assertThat(new WrittenAddress("Str. Lungă 8, Arad, 31001, tel. 0257000000").postalCode()).isEmpty();
     }
 
     @ParameterizedTest

@@ -1,7 +1,7 @@
 import { type SubmitEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { UserError } from '../../api/errorMessage'
-import type { Manager, MapShop, Store } from '../../api/types'
+import type { Manager, MapShop, Store, StorePlace } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
 import { TextField } from '../../components/TextField'
@@ -9,6 +9,7 @@ import { useAction } from '../../components/useAction'
 import { AddressAdvice } from './AddressAdvice'
 import { AddressField } from './AddressField'
 import { ManagerChoice } from './ManagerChoice'
+import type { ManagerInput } from './ManagerFields'
 import type { Position } from './position'
 import { ShopChoice } from './ShopChoice'
 import { StoreMap } from './StoreMap'
@@ -26,23 +27,32 @@ export interface StoreInput {
   managerId: number | null
 }
 
+export interface StoreDraft {
+  name: string
+  address: string
+  manager: ManagerInput | null
+  place: StorePlace | null
+}
+
 interface StoreFormProps {
   store?: Store
+  draft?: StoreDraft
   managers: Manager[]
   onSave: (input: StoreInput, invited: Manager | undefined) => Promise<void>
+  onCancel?: () => void
 }
 
 const NO_SHOPS: MapShop[] = []
 
-export function StoreForm({ store, managers, onSave }: StoreFormProps) {
+export function StoreForm({ store, draft, managers, onSave, onCancel }: StoreFormProps) {
   const { isRunning, error, run } = useAction()
-  const place = useStorePlace(store)
+  const place = useStorePlace(store, draft?.place)
   const { position, center } = place
-  const nearby = useNearbyShops(position ?? center)
+  const nearby = useNearbyShops(position ?? center, draft?.name)
   const addressCheck = useAddressCheck()
-  const [address, setAddress] = useState(store?.address ?? '')
-  const [hasMap, setHasMap] = useState(store !== undefined)
-  const manager = useManagerChoice(managers, store)
+  const [address, setAddress] = useState((store ?? draft)?.address ?? '')
+  const [hasMap, setHasMap] = useState(Boolean(store ?? draft?.place))
+  const manager = useManagerChoice(managers, store, draft?.manager)
   const nameInput = useRef<HTMLInputElement>(null)
   const filledName = useRef('')
 
@@ -99,7 +109,7 @@ export function StoreForm({ store, managers, onSave }: StoreFormProps) {
         ref={nameInput}
         maxLength={255}
         required
-        defaultValue={store?.name}
+        defaultValue={(store ?? draft)?.name}
       />
       <AddressField
         value={address}
@@ -143,6 +153,7 @@ export function StoreForm({ store, managers, onSave }: StoreFormProps) {
         managers={manager.managers}
         chosen={manager.chosen}
         onChoose={manager.choose}
+        draft={draft?.manager}
       />
       {store?.hasProducts && (
         <Message kind="warning">Dacă schimbi adresa sau locul, încarcă din nou produsele.</Message>
@@ -152,7 +163,13 @@ export function StoreForm({ store, managers, onSave }: StoreFormProps) {
         <Button type="submit" look="main" disabled={isRunning || nearby.status === 'loading'}>
           {isRunning ? 'Se salvează...' : 'Salvează'}
         </Button>
-        <Link to="/firma">Renunță</Link>
+        {onCancel ? (
+          <Button disabled={isRunning} onClick={onCancel}>
+            Renunță
+          </Button>
+        ) : (
+          <Link to="/firma">Renunță</Link>
+        )}
       </div>
     </form>
   )

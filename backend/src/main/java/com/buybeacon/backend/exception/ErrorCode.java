@@ -61,6 +61,7 @@ public enum ErrorCode {
     CANNOT_DELETE_GENERIC_MAPPING(HttpStatus.CONFLICT, "The generic mapping cannot be deleted."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."),
     SHOP_DETAILS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The shop details cannot be read now. Try again later."),
+    MAP_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "OpenStreetMap cannot be read now. Try again later."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal server error occurred.");
 
     private final HttpStatus httpStatus;

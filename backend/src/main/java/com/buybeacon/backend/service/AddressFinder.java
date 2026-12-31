@@ -58,9 +58,8 @@ public class AddressFinder {
 
     private AddressPlaceDto toPlace(JsonNode found, WrittenAddress written) {
         JsonNode parts = found.path("address");
-        String number = parts.path("house_number").asString("");
-        boolean exact = written.numbers(parts.path("road").asString("")).stream()
-                .anyMatch(own -> WrittenAddress.isSameNumber(own.value(), number));
+        boolean exact = written.hasNumber(
+                parts.path("road").asString(""), parts.path("house_number").asString(""));
         return new AddressPlaceDto(
                 Double.parseDouble(found.path("lat").asString()),
                 Double.parseDouble(found.path("lon").asString()),

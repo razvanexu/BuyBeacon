@@ -1,7 +1,7 @@
 import { type SubmitEvent, useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { UserError } from '../../api/errorMessage'
-import type { Company } from '../../api/types'
+import type { Company, CompanyStore, Manager } from '../../api/types'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -12,6 +12,7 @@ import { useAction } from '../../components/useAction'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
 import { CompanyAccount } from './CompanyAccount'
+import { CompanyNetwork } from './CompanyNetwork'
 
 export function CompanyPage() {
   const id = Number(useParams().id)
@@ -24,13 +25,42 @@ export function CompanyPage() {
       return company
     }, [call, id]),
   )
+  const network = useLoad(
+    useCallback(
+      () =>
+        Promise.all([
+          call<CompanyStore[]>('/admin/stores'),
+          call<Manager[]>(`/admin/companies/${id}/managers`),
+        ]),
+      [call, id],
+    ),
+  )
+
+  async function refresh() {
+    await Promise.all([reload(), network.reload()])
+  }
+
   return (
     <>
       <p>
         <Link to="/admin/firme">Înapoi la firme</Link>
       </p>
       <Loaded state={state} onRetry={reload}>
-        {(company) => <CompanyDetails company={company} onChanged={reload} />}
+        {(company) => (
+          <>
+            <CompanyDetails company={company} onChanged={refresh} />
+            <Loaded state={network.state} onRetry={network.reload}>
+              {([stores, managers]) => (
+                <CompanyNetwork
+                  companyId={company.id}
+                  stores={stores}
+                  managers={managers}
+                  onChanged={network.reload}
+                />
+              )}
+            </Loaded>
+          </>
+        )}
       </Loaded>
     </>
   )

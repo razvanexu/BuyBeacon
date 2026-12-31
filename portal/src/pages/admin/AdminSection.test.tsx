@@ -56,6 +56,11 @@ function changesIn(calls: Call[]) {
   return calls.filter((call) => call.method !== 'GET')
 }
 
+const network = {
+  'GET /api/admin/stores': () => json([]),
+  'GET /api/admin/companies/7/managers': () => json([]),
+}
+
 beforeEach(() => sessionStorage.setItem('session:admin', 'admin'))
 
 describe('stores', () => {
@@ -259,6 +264,7 @@ describe('companies', () => {
 
   test('an empty limit means the general one', async () => {
     const calls = serve({
+      ...network,
       ...emails,
       'GET /api/admin/companies': () => json([company]),
       'PATCH /api/admin/companies/7': () => json({ ...company, stockDays: null }),
@@ -274,9 +280,66 @@ describe('companies', () => {
     expect(changesIn(calls)[0]?.body).toEqual({ name: 'Lactate SRL', stockDays: 0 })
   })
 
+  test('one shows its stores and managers', async () => {
+    const own = companyStore(1, 'Colț', { manager: { id: 9, name: 'Ana Pop' } })
+    const other = companyStore(2, 'Piață')
+    const ana = { id: 9, name: 'Ana Pop', email: 'ana@example.com', phone: '0722 000 000' }
+    serve({
+      ...emails,
+      'GET /api/admin/companies': () => json([company]),
+      'GET /api/admin/stores': () => json([{ ...own, companyId: 7 }, other]),
+      'GET /api/admin/companies/7/managers': () =>
+        json([{ ...ana, enabled: true, passwordSet: false }]),
+    })
+    open('/admin/firme/7')
+
+    const stores = within(await screen.findByRole('region', { name: 'Magazine' }))
+    expect(stores.getByRole('heading', { name: 'Magazine (1)' })).toBeInTheDocument()
+    expect(stores.getByText('Responsabil: Ana Pop')).toBeInTheDocument()
+    expect(stores.queryByText('Piață')).not.toBeInTheDocument()
+    const managers = within(screen.getByRole('region', { name: 'Responsabili' }))
+    expect(managers.getByText('ana@example.com · 0722 000 000')).toBeInTheDocument()
+    expect(managers.getByText('Fără parolă încă')).toBeInTheDocument()
+  })
+
+  test('one can be changed even when its stores cannot be read', async () => {
+    serve({
+      ...emails,
+      ...network,
+      'GET /api/admin/companies': () => json([company]),
+      'GET /api/admin/stores': () => failure(500, 'INTERNAL_ERROR'),
+    })
+    open('/admin/firme/7')
+
+    expect(await screen.findByRole('button', { name: 'Dezactivează firma' })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  test('disabled one is seen on its stores at once', async () => {
+    let companyEnabled = true
+    serve({
+      ...emails,
+      ...network,
+      'GET /api/admin/companies': () => json([{ ...company, enabled: companyEnabled }]),
+      'GET /api/admin/stores': () =>
+        json([{ ...companyStore(1, 'Colț'), companyId: 7, companyEnabled }]),
+      'PATCH /api/admin/companies/7': () => {
+        companyEnabled = false
+        return json(company)
+      },
+    })
+    const user = open('/admin/firme/7')
+
+    await user.click(await screen.findByRole('button', { name: 'Dezactivează firma' }))
+    await user.click(screen.getByRole('button', { name: 'Dezactivează' }))
+
+    expect(await screen.findByText('Firmă dezactivată')).toBeInTheDocument()
+  })
+
   test('a new email gets a link, which can be sent again', async () => {
     let current = company
     const calls = serve({
+      ...network,
       ...emails,
       'GET /api/admin/companies': () => json([current]),
       'PUT /api/admin/companies/7/email': () => {
@@ -303,6 +366,7 @@ describe('companies', () => {
 
   test('a new password is sent once and leaves the page', async () => {
     const calls = serve({
+      ...network,
       ...noEmails,
       'GET /api/admin/companies': () => json([company]),
       'PATCH /api/admin/companies/7': () => json(company),
@@ -320,6 +384,7 @@ describe('companies', () => {
   test('is disabled only after a second click, and can be enabled again', async () => {
     let enabled = true
     const calls = serve({
+      ...network,
       ...emails,
       'GET /api/admin/companies': () => json([{ ...company, enabled }]),
       'PATCH /api/admin/companies/7': (call) => {

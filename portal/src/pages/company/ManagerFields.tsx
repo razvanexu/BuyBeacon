@@ -15,7 +15,13 @@ export function readManager(form: FormData): ManagerInput {
   }
 }
 
-export function ManagerFields({ manager }: { manager?: Manager }) {
+interface ManagerFieldsProps {
+  manager?: Manager
+  draft?: ManagerInput | null
+}
+
+export function ManagerFields({ manager, draft }: ManagerFieldsProps) {
+  const known = manager ?? draft
   return (
     <>
       <TextField
@@ -24,7 +30,7 @@ export function ManagerFields({ manager }: { manager?: Manager }) {
         maxLength={100}
         autoComplete="off"
         required
-        defaultValue={manager?.name}
+        defaultValue={known?.name}
       />
       <TextField
         label="Emailul responsabilului"
@@ -32,7 +38,7 @@ export function ManagerFields({ manager }: { manager?: Manager }) {
         type="email"
         autoComplete="off"
         required
-        defaultValue={manager?.email}
+        defaultValue={known?.email}
         hint={
           manager
             ? 'Dacă îl schimbi, primește un link nou, iar parola veche nu mai merge.'
@@ -45,7 +51,7 @@ export function ManagerFields({ manager }: { manager?: Manager }) {
         type="tel"
         maxLength={30}
         autoComplete="off"
-        defaultValue={manager?.phone ?? ''}
+        defaultValue={known?.phone ?? ''}
       />
     </>
   )

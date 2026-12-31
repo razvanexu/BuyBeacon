@@ -75,6 +75,7 @@ This monorepo has three parts:
 | POST   | `/api/admin/companies`        | Create a company and its admin account, admins |
 | PATCH  | `/api/admin/companies/{id}`   | Rename, disable or enable a company, set a new password, admins |
 | PUT    | `/api/admin/companies/{id}/email` | Change the email of a company admin, admins |
+| GET    | `/api/admin/companies/{id}/managers` | The store managers of a company, admins |
 | POST   | `/api/admin/companies/{id}/password-link` | Email the password link again, admins |
 | GET    | `/api/admin/stores?status=`   | Stores of all companies, admins           |
 | PATCH  | `/api/admin/stores/{id}/status` | Disable or activate a store, admins     |
@@ -91,6 +92,7 @@ This monorepo has three parts:
 | PUT    | `/api/company/stores/{id}`    | Change a store                            |
 | DELETE | `/api/company/stores/{id}`    | Delete a store, `?version=` required      |
 | GET    | `/api/company/map/address`    | Find an address on the map                |
+| GET    | `/api/company/map/store-place` | Find a store from its name and address, for the file import |
 | GET    | `/api/company/map/address-check` | Compare an address with a place on the map |
 | GET    | `/api/company/map/shops`      | OpenStreetMap shops around a place        |
 | GET    | `/api/company/stores/{id}/products` | The products of a store, with stock |
