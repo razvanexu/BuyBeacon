@@ -77,17 +77,17 @@ public class StoreProductService {
 
     @Transactional(readOnly = true)
     public StoreProductsDto getProducts(CompanySession session, long storeId) {
-        long companyId = companyAccess.companyId(session);
-        ProductsVersion version = findVersion(companyId, storeId);
+        CompanyAccess.Scope scope = companyAccess.scope(session);
+        ProductsVersion version = findVersion(scope, storeId);
         StockAge stockAge = StockAge.now(clock, appSettingsService)
-                .within(companyRepository.findById(companyId).map(Company::getStockDays).orElse(null));
+                .within(companyRepository.findById(scope.companyId()).map(Company::getStockDays).orElse(null));
         return StoreProductsDto.from(version, productRepository.findByStoreId(storeId).stream()
                 .map(product -> toDto(product, stockAge.availability(product)))
                 .toList());
     }
 
     public String getFile(CompanySession session, long storeId) {
-        findVersion(companyAccess.companyId(session), storeId);
+        findVersion(companyAccess.scope(session), storeId);
         List<StoreProduct> products = productRepository.findByStoreId(storeId);
         Map<String, String> categories = categoriesInFile(
                 products.stream().filter(StoreProduct::categoryChosen).toList());
@@ -124,14 +124,14 @@ public class StoreProductService {
         }
         Instant uploadedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         List<ProductFile.Row> rows = ProductFile.read(file);
-        checkUnchanged(findVersion(companyAccess.companyId(session), storeId), seen);
+        checkUnchanged(findVersion(companyAccess.scope(session), storeId), seen);
         if (rows.isEmpty() && !removeAll) {
             throw new ApiException(ErrorCode.EMPTY_PRODUCT_FILE);
         }
         List<StoreProduct> products = toProducts(storeId, rows, uploadedAt);
 
-        transactionTemplate.executeWithoutResult(status -> save(companyAccess.lockActiveCompany(session).getId(),
-                storeId, seen, products, uploadedAt));
+        transactionTemplate.executeWithoutResult(status ->
+                save(companyAccess.lock(session), storeId, seen, products, uploadedAt));
         return toResult(storeId, products);
     }
 
@@ -142,23 +142,24 @@ public class StoreProductService {
         }
         Instant copiedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         List<StoreProduct> products = transactionTemplate.execute(status -> {
-            long companyId = companyAccess.lockActiveCompany(session).getId();
-            findVersion(companyId, fromStoreId);
+            CompanyAccess.Scope scope = companyAccess.lock(session);
+            findVersion(scope, fromStoreId);
             List<StoreProduct> copied = productRepository.findByStoreId(fromStoreId).stream()
                     .map(product -> product.withoutStock(storeId, copiedAt))
                     .toList();
             if (copied.isEmpty()) {
                 throw new ApiException(ErrorCode.NO_PRODUCTS_TO_COPY);
             }
-            save(companyId, storeId, seen, copied, copiedAt);
+            save(scope, storeId, seen, copied, copiedAt);
             return copied;
         });
         return toResult(storeId, products);
     }
 
-    private void save(long companyId, long storeId, ProductsVersion seen, List<StoreProduct> products,
+    private void save(CompanyAccess.Scope scope, long storeId, ProductsVersion seen, List<StoreProduct> products,
                       Instant uploadedAt) {
-        Store store = storeRepository.findByIdAndCompanyIdForUpdate(storeId, companyId)
+        companyAccess.requireStore(scope, storeId);
+        Store store = storeRepository.findByIdAndCompanyIdForUpdate(storeId, scope.companyId())
                 .orElseThrow(() -> new ApiException(ErrorCode.STORE_NOT_FOUND));
         checkUnchanged(store.getProductsVersion(), seen);
         productRepository.replaceAll(storeId, products);
@@ -173,8 +174,9 @@ public class StoreProductService {
                 .toList());
     }
 
-    private ProductsVersion findVersion(long companyId, long storeId) {
-        return storeRepository.findProductsVersion(storeId, companyId)
+    private ProductsVersion findVersion(CompanyAccess.Scope scope, long storeId) {
+        companyAccess.requireStore(scope, storeId);
+        return storeRepository.findProductsVersion(storeId, scope.companyId())
                 .orElseThrow(() -> new ApiException(ErrorCode.STORE_NOT_FOUND));
     }
 

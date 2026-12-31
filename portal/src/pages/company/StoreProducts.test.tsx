@@ -13,6 +13,7 @@ const store: Store = {
   latitude: 44.4,
   longitude: 26.1,
   shopId: null,
+  manager: null,
   status: 'ACTIVE',
   disabledReason: null,
   version: 3,
@@ -67,6 +68,11 @@ async function upload(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.click(screen.getByRole('button', { name: 'Încarcă lista' }))
 }
 
+function serveCompany(handlers: Parameters<typeof serve>[0]) {
+  const account = { name: 'Lactate SRL', email: 'firma@example.com', role: 'ADMIN' }
+  return serve({ 'GET /api/company/me': () => json(account), ...handlers })
+}
+
 function changesIn(calls: Call[]) {
   return calls.filter((call) => call.method !== 'GET')
 }
@@ -87,7 +93,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('the products of a store', () => {
   test('are shown as the app shows them', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () =>
         list([
@@ -108,7 +114,7 @@ describe('the products of a store', () => {
   })
 
   test('say when a low stock is no longer shown', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () =>
         list([
@@ -122,7 +128,7 @@ describe('the products of a store', () => {
   })
 
   test('without stock are not old', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () =>
         list([milk, { ...milk, name: 'Unt', stock: null, availability: 'SOLD_HERE' }]),
@@ -134,7 +140,7 @@ describe('the products of a store', () => {
   })
 
   test('must be uploaded again after the store moved', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([{ ...store, productsOutdated: true }]),
       [PRODUCTS]: () => list([{ ...milk, availability: 'OLD_STOCK' }]),
     })
@@ -145,18 +151,18 @@ describe('the products of a store', () => {
   })
 
   test('of a store that does not exist are not asked for', async () => {
-    const calls = serve({ [STORES]: () => json([other]) })
+    const calls = serveCompany({ [STORES]: () => json([other]) })
     open()
 
     expect(await screen.findByText('Magazinul nu există.')).toBeInTheDocument()
-    expect(calls).toHaveLength(1)
+    expect(calls.map((call) => call.path)).toEqual(['/api/company/me', '/api/company/stores'])
   })
 })
 
 describe('uploading a list', () => {
   test('sends the file as it is and shows the new products', async () => {
     let products: StoreProduct[] = []
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list(products),
       [UPLOAD]: () => {
@@ -181,7 +187,7 @@ describe('uploading a list', () => {
   test.each([STORES, PRODUCTS] as const)('is still confirmed if %s fails after it', async (path) => {
     let isDown = false
     const answers = { [STORES]: () => json([store]), [PRODUCTS]: () => list([milk]) }
-    serve({
+    serveCompany({
       ...answers,
       [path]: () => (isDown ? new Response('', { status: 502 }) : answers[path]()),
       [UPLOAD]: () => {
@@ -206,7 +212,7 @@ describe('uploading a list', () => {
     ['the server stops answering', () => new Response('', { status: 504 })],
   ])('shows what was saved when %s', async (_, lostAnswer) => {
     let isSaved = false
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list(isSaved ? [{ ...milk, name: 'Lapte nou' }] : [milk]),
       [UPLOAD]: () => {
@@ -223,7 +229,7 @@ describe('uploading a list', () => {
   })
 
   test('sends the version of the list on screen, even if the store was read later', async () => {
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () =>
         json([{ ...store, locationVersion: 9, productsUploadedAt: '2026-12-31T12:00:00Z' }]),
       [PRODUCTS]: () => list([milk]),
@@ -239,7 +245,7 @@ describe('uploading a list', () => {
   test('waits for the new list before another change', async () => {
     let finish: (() => void) | null = null
     let uploads = 0
-    serve({
+    serveCompany({
       [STORES]: () => json([store, other]),
       [PRODUCTS]: () =>
         uploads === 0
@@ -267,7 +273,7 @@ describe('uploading a list', () => {
   })
 
   test('shows every wrong row and keeps the old list', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([milk]),
       [UPLOAD]: () =>
@@ -307,7 +313,7 @@ describe('uploading a list', () => {
   test('asks before a file without products empties the list', async () => {
     let products = [milk]
     let removals = 0
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list(products),
       [UPLOAD]: () => failure(400, 'EMPTY_PRODUCT_FILE'),
@@ -332,7 +338,7 @@ describe('uploading a list', () => {
   })
 
   test('without products has nothing to empty in a new store', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([], { productsUploadedAt: null }),
       'PUT /api/company/stores/4/products?locationVersion=2': () =>
@@ -347,7 +353,7 @@ describe('uploading a list', () => {
 
   test('shows the list saved meanwhile instead of replacing it', async () => {
     let isSaved = false
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => (isSaved ? list([milk]) : list([], { productsUploadedAt: null })),
       'PUT /api/company/stores/4/products?locationVersion=2': () => {
@@ -364,7 +370,7 @@ describe('uploading a list', () => {
 
   test('reads the store again when it changed meanwhile', async () => {
     let locationVersion = 2
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([milk], { locationVersion }),
       [UPLOAD]: () => {
@@ -389,7 +395,7 @@ describe('uploading a list', () => {
 
 describe('copying from another store', () => {
   test('replaces the list only after a second click', async () => {
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () =>
         json([store, other, { ...store, id: 6, name: 'Gol', hasProducts: false }]),
       [PRODUCTS]: () => list([milk]),
@@ -413,7 +419,7 @@ describe('copying from another store', () => {
   })
 
   test('needs no question when the store has no products', async () => {
-    const calls = serve({
+    const calls = serveCompany({
       [STORES]: () => json([store, other]),
       [PRODUCTS]: () => list([], { productsUploadedAt: null }),
       'POST /api/company/stores/4/products/copy?locationVersion=2&from=5': () =>
@@ -430,7 +436,7 @@ describe('copying from another store', () => {
 
 describe('downloading the list', () => {
   test('saves the file of the server under the name of the store', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([milk]),
       'GET /api/company/stores/4/products/file': () => new Response('\uFEFFnume;stoc\r\nLapte;3'),
@@ -460,7 +466,7 @@ describe('downloading the list', () => {
   })
 
   test('shows why it did not work', async () => {
-    serve({
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([milk]),
       'GET /api/company/stores/4/products/file': () => failure(404, 'STORE_NOT_FOUND'),
@@ -473,14 +479,8 @@ describe('downloading the list', () => {
 })
 
 describe('the list of stores', () => {
-  const me = {
-    'GET /api/company/me': () =>
-      json({ id: 1, name: 'Lactate SRL', email: 'firma@example.com', enabled: true }),
-  }
-
   test('shows the products of the only store on the same page', async () => {
-    serve({
-      ...me,
+    serveCompany({
       [STORES]: () => json([store]),
       [PRODUCTS]: () => list([milk]),
       [UPLOAD]: () => json(saved),
@@ -495,9 +495,9 @@ describe('the list of stores', () => {
 
   test('an upload that ends later does not leave the page opened meanwhile', async () => {
     let finish: (answer: Response) => void = () => undefined
-    const calls = serve({
-      ...me,
+    const calls = serveCompany({
       [STORES]: () => json([store]),
+      'GET /api/company/managers': () => json([]),
       [PRODUCTS]: () => list([milk]),
       [UPLOAD]: () => new Promise<Response>((resolve) => (finish = resolve)),
     })
@@ -514,8 +514,7 @@ describe('the list of stores', () => {
   })
 
   test('links to the products of each store', async () => {
-    serve({
-      ...me,
+    serveCompany({
       [STORES]: () =>
         json([
           store,

@@ -105,7 +105,7 @@ class CompanyIntegrationTest {
 
         send(HttpMethod.GET, ME, token, null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(company.id()))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
                 .andExpect(jsonPath("$.name").value("Firma Ana"))
                 .andExpect(jsonPath("$.email").value(EMAIL))
                 .andExpect(content().string(not(containsString("$2"))));

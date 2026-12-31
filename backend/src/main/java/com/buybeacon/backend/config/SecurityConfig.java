@@ -36,7 +36,7 @@ public class SecurityConfig {
                                                           SecurityErrorHandler errorHandler) throws Exception {
         return tokenSecurity(http.securityMatcher("/api/company/**"), authenticationConverter, errorHandler)
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/company/auth/login").permitAll()
+                        .requestMatchers("/api/company/auth/**").permitAll()
                         .anyRequest().authenticated())
                 .build();
     }

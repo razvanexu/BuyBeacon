@@ -3,12 +3,14 @@ package com.buybeacon.backend.service;
 import com.buybeacon.backend.dto.SaveStoreRequestDto;
 import com.buybeacon.backend.dto.StoreDto;
 import com.buybeacon.backend.entity.Company;
+import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
 import com.buybeacon.backend.model.CompanySession;
 import com.buybeacon.backend.model.StoreDetails;
 import com.buybeacon.backend.model.StoreStatus;
+import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,6 +27,7 @@ public class StoreService {
     private static final int MAX_TEXT_LENGTH = 255;
 
     private final StoreRepository storeRepository;
+    private final CompanyAccountRepository accountRepository;
     private final ShoppingListItemRepository itemRepository;
     private final CompanyAccess companyAccess;
     private final MapShopFinder mapShopFinder;
@@ -32,12 +35,14 @@ public class StoreService {
     private final Clock clock;
 
     public StoreService(StoreRepository storeRepository,
+                        CompanyAccountRepository accountRepository,
                         ShoppingListItemRepository itemRepository,
                         CompanyAccess companyAccess,
                         MapShopFinder mapShopFinder,
                         TransactionTemplate transactionTemplate,
                         Clock clock) {
         this.storeRepository = storeRepository;
+        this.accountRepository = accountRepository;
         this.itemRepository = itemRepository;
         this.companyAccess = companyAccess;
         this.mapShopFinder = mapShopFinder;
@@ -47,37 +52,46 @@ public class StoreService {
 
     @Transactional(readOnly = true)
     public List<StoreDto> getStores(CompanySession session) {
-        return storeRepository.findByCompanyIdOrderById(companyAccess.companyId(session)).stream()
+        CompanyAccess.Scope scope = companyAccess.scope(session);
+        List<Store> stores = scope.isAdmin()
+                ? storeRepository.findByCompanyIdOrderById(scope.companyId())
+                : storeRepository.findByManagerIdOrderById(scope.accountId());
+        return stores.stream()
                 .map(StoreDto::from)
                 .toList();
     }
 
     public StoreDto addStore(CompanySession session, SaveStoreRequestDto request) {
+        companyAccess.requireAdmin(session);
         StoreDetails details = validDetails(request);
         checkMapShop(details);
-        return transactionTemplate.execute(status -> addStore(session, details));
+        return transactionTemplate.execute(status -> addStore(session, details, request.managerId()));
     }
 
-    private StoreDto addStore(CompanySession session, StoreDetails details) {
-        Company company = companyAccess.lockActiveCompany(session);
+    private StoreDto addStore(CompanySession session, StoreDetails details, Long managerId) {
+        Company company = companyAccess.lockAsAdmin(session);
         checkNotAdded(company.getId(), details.shopId(), null);
         checkNotClaimed(details.shopId(), null);
-        return save(new Store(company, details, clock.instant()));
+        Store store = new Store(company, details, clock.instant());
+        store.setManager(findManager(company.getId(), managerId));
+        return save(store);
     }
 
     public StoreDto updateStore(CompanySession session, long storeId, SaveStoreRequestDto request) {
+        long companyId = companyAccess.requireAdmin(session);
         StoreDetails details = validDetails(request);
-        storeRepository.findDetails(storeId, companyAccess.companyId(session))
+        storeRepository.findDetails(storeId, companyId)
                 .filter(saved -> !details.hasSameMapShopAs(saved))
                 .ifPresent(saved -> checkMapShop(details));
-        return transactionTemplate.execute(status -> updateStore(session, storeId, details, request.version()));
+        return transactionTemplate.execute(status -> updateStore(session, storeId, details, request));
     }
 
-    private StoreDto updateStore(CompanySession session, long storeId, StoreDetails details, Integer version) {
-        long companyId = companyAccess.lockActiveCompany(session).getId();
-        Store store = findStore(companyId, storeId, version);
+    private StoreDto updateStore(CompanySession session, long storeId, StoreDetails details, SaveStoreRequestDto request) {
+        long companyId = companyAccess.lockAsAdmin(session).getId();
+        Store store = findStore(companyId, storeId, request.version());
+        store.setManager(findManager(companyId, request.managerId()));
         if (details.equals(store.getDetails())) {
-            return StoreDto.from(store);
+            return save(store);
         }
         checkNotAdded(companyId, details.shopId(), storeId);
         if (store.isPublic()) {
@@ -93,7 +107,7 @@ public class StoreService {
 
     @Transactional
     public void deleteStore(CompanySession session, long storeId, Integer version) {
-        Store store = findStore(companyAccess.lockActiveCompany(session).getId(), storeId, version);
+        Store store = findStore(companyAccess.lockAsAdmin(session).getId(), storeId, version);
         if (store.getStatus() == StoreStatus.DISABLED) {
             throw new ApiException(ErrorCode.STORE_DISABLED);
         }
@@ -111,6 +125,11 @@ public class StoreService {
             throw new ApiException(ErrorCode.STORE_CHANGED);
         }
         return store;
+    }
+
+    private CompanyAccount findManager(long companyId, Long managerId) {
+        return managerId == null ? null : accountRepository.findManager(managerId, companyId)
+                .orElseThrow(() -> new ApiException(ErrorCode.MANAGER_NOT_FOUND));
     }
 
     private void checkMapShop(StoreDetails details) {

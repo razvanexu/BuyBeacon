@@ -318,7 +318,7 @@ class StoreIntegrationTest {
     void adminCannotChangeTheStatusOfAStoreThatChangedMeanwhile() throws Exception {
         StoreDto seen = add(first, "Colț", SHOP_ID);
         StoreDto changed = storeService.updateStore(session(first), seen.id(), 
-                new SaveStoreRequestDto("Altceva", "Str. Mare 1", 44.45, 26.07, "osm:node:999", seen.version()));
+                new SaveStoreRequestDto("Altceva", "Str. Mare 1", 44.45, 26.07, "osm:node:999", null, seen.version()));
 
         for (String change : List.of("{\"status\":\"ACTIVE\"}", "{\"status\":\"DISABLED\",\"reason\":\"Nu\"}")) {
             changeStatusOf(seen, seen.version(), change).andExpect(status().isConflict())
@@ -462,7 +462,7 @@ class StoreIntegrationTest {
     }
 
     private SaveStoreRequestDto storeRequest(String name, String shopId) {
-        return new SaveStoreRequestDto(name, "Str. Mare 1", 44.45, 26.07, shopId, null);
+        return new SaveStoreRequestDto(name, "Str. Mare 1", 44.45, 26.07, shopId, null, null);
     }
 
     private String body(String name, String shopId) {
@@ -471,12 +471,12 @@ class StoreIntegrationTest {
     }
 
     private CompanySession session(CompanyDto company) {
-        CompanyAccount account = companyAccountRepository.findByCompanyId(company.id()).orElseThrow();
+        CompanyAccount account = companyAccountRepository.findAdmin(company.id()).orElseThrow();
         return new CompanySession(account.getId(), account.getTokenVersion());
     }
 
     private String token(CompanyDto company) {
-        return jwtTokenService.issueToken(companyAccountRepository.findByCompanyId(company.id()).orElseThrow()).token();
+        return jwtTokenService.issueToken(companyAccountRepository.findAdmin(company.id()).orElseThrow()).token();
     }
 
     private String adminToken() {

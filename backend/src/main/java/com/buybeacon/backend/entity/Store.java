@@ -35,6 +35,10 @@ public class Store {
     @JoinColumn(name = "company_id", updatable = false)
     private Company company;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "manager_id")
+    private CompanyAccount manager;
+
     @Column(nullable = false)
     private String name;
 
@@ -144,6 +148,14 @@ public class Store {
 
     public Company getCompany() {
         return company;
+    }
+
+    public CompanyAccount getManager() {
+        return manager;
+    }
+
+    public void setManager(CompanyAccount manager) {
+        this.manager = manager;
     }
 
     public String getShopId() {

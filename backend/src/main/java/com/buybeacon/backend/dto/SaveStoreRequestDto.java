@@ -11,9 +11,11 @@ public record SaveStoreRequestDto(
         Double latitude,
         @Schema(example = "26.0730")
         Double longitude,
-        @Schema(description = "The same store on the map, if it is there: an OpenStreetMap or Google Places shopId",
+        @Schema(description = "The same store on OpenStreetMap, if it is there",
                 example = "osm:node:123456")
         String shopId,
+        @Schema(description = "Store manager who handles its products, null for nobody", example = "7")
+        Long managerId,
         @Schema(description = "Version of the store the caller has seen, required for a change, ignored for a new store",
                 example = "0")
         Integer version) {

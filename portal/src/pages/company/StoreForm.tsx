@@ -1,17 +1,19 @@
 import { type SubmitEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { UserError } from '../../api/errorMessage'
-import type { MapShop, Store } from '../../api/types'
+import type { Manager, MapShop, Store } from '../../api/types'
 import { Button } from '../../components/Button'
 import { Message } from '../../components/Message'
 import { TextField } from '../../components/TextField'
 import { useAction } from '../../components/useAction'
 import { AddressAdvice } from './AddressAdvice'
 import { AddressField } from './AddressField'
+import { ManagerChoice } from './ManagerChoice'
 import type { Position } from './position'
 import { ShopChoice } from './ShopChoice'
 import { StoreMap } from './StoreMap'
 import { useAddressCheck } from './useAddressCheck'
+import { useManagerChoice } from './useManagerChoice'
 import { useNearbyShops } from './useNearbyShops'
 import { useStorePlace } from './useStorePlace'
 
@@ -21,16 +23,18 @@ export interface StoreInput {
   latitude: number
   longitude: number
   shopId: string | null
+  managerId: number | null
 }
 
 interface StoreFormProps {
   store?: Store
-  onSave: (input: StoreInput) => Promise<void>
+  managers: Manager[]
+  onSave: (input: StoreInput, invited: Manager | undefined) => Promise<void>
 }
 
 const NO_SHOPS: MapShop[] = []
 
-export function StoreForm({ store, onSave }: StoreFormProps) {
+export function StoreForm({ store, managers, onSave }: StoreFormProps) {
   const { isRunning, error, run } = useAction()
   const place = useStorePlace(store)
   const { position, center } = place
@@ -38,6 +42,7 @@ export function StoreForm({ store, onSave }: StoreFormProps) {
   const addressCheck = useAddressCheck()
   const [address, setAddress] = useState(store?.address ?? '')
   const [hasMap, setHasMap] = useState(store !== undefined)
+  const manager = useManagerChoice(managers, store)
   const nameInput = useRef<HTMLInputElement>(null)
   const filledName = useRef('')
 
@@ -72,12 +77,17 @@ export function StoreForm({ store, onSave }: StoreFormProps) {
           hasMap ? 'Apasă pe hartă pe locul magazinului.' : 'Apasă întâi „Arată pe hartă”.',
         )
       }
-      await onSave({
-        name: form.get('name') as string,
-        address,
-        ...position,
-        shopId: (form.get('shopId') as string | null) || null,
-      })
+      const { managerId, invited } = await manager.save(form)
+      await onSave(
+        {
+          name: form.get('name') as string,
+          address,
+          ...position,
+          shopId: (form.get('shopId') as string | null) || null,
+          managerId,
+        },
+        invited,
+      )
     })
   }
 
@@ -129,6 +139,11 @@ export function StoreForm({ store, onSave }: StoreFormProps) {
           }
         />
       )}
+      <ManagerChoice
+        managers={manager.managers}
+        chosen={manager.chosen}
+        onChoose={manager.choose}
+      />
       {store?.hasProducts && (
         <Message kind="warning">Dacă schimbi adresa sau locul, încarcă din nou produsele.</Message>
       )}

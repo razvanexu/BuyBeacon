@@ -72,12 +72,20 @@ This monorepo has three parts:
 | GET    | `/api/admin/users`            | List the accounts, admins only            |
 | PUT    | `/api/admin/users/{id}`       | Change a role, disable or enable, admins  |
 | GET    | `/api/admin/companies`        | List the companies, admins only           |
-| POST   | `/api/admin/companies`        | Create a company and its account, admins  |
+| POST   | `/api/admin/companies`        | Create a company and its admin account, admins |
 | PATCH  | `/api/admin/companies/{id}`   | Rename, disable or enable a company, set a new password, admins |
+| PUT    | `/api/admin/companies/{id}/email` | Change the email of a company admin, admins |
+| POST   | `/api/admin/companies/{id}/password-link` | Email the password link again, admins |
 | GET    | `/api/admin/stores?status=`   | Stores of all companies, admins           |
 | PATCH  | `/api/admin/stores/{id}/status` | Disable or activate a store, admins     |
 | POST   | `/api/company/auth/login`     | Log in as a company                       |
-| GET    | `/api/company/me`             | The logged-in company                     |
+| POST   | `/api/company/auth/password-link` | Email a link for a new password       |
+| POST   | `/api/company/auth/password`  | Choose a password with the emailed link   |
+| GET    | `/api/company/me`             | The logged-in account and its company     |
+| GET    | `/api/company/managers`       | The store managers of the company         |
+| POST   | `/api/company/managers`       | Add a store manager, who gets a link by email |
+| PATCH  | `/api/company/managers/{id}`  | Change, disable or enable a store manager |
+| POST   | `/api/company/managers/{id}/password-link` | Email the password link again |
 | GET    | `/api/company/stores`         | The company's stores                      |
 | POST   | `/api/company/stores`         | Add a store, active right away            |
 | PUT    | `/api/company/stores/{id}`    | Change a store                            |
@@ -96,7 +104,14 @@ This monorepo has three parts:
 | DELETE | `/api/admin/category-mappings/{id}` | Delete a mapping, admins            |
 
 Company accounts are separate from app accounts: a company token works only
-under `/api/company`, and an app token never does.
+under `/api/company`, and an app token never does. A company has one admin and
+any number of store managers. A manager sees only their stores and handles only
+the products of those stores; everything else needs the company admin.
+
+Nobody chooses a password for somebody else: the company admin and the managers
+get a link by email (3 days, one use). A forgotten password gets a new link for
+one hour. With account emails off (`accountEmailsEnabled`), a company is created
+with a password chosen by the general admin and managers cannot be added.
 
 ### Product list of a store
 
@@ -145,6 +160,7 @@ ADMIN_PASSWORD=...           # used only when that account is created
 DEBUG_LOG_TOKEN=...          # enables the temporary /api/debug/log sink
 OVERPASS_URL=...             # default: https://overpass-api.de/api/interpreter
 OVERPASS_ENABLED=true
+PORTAL_URL=...               # used in emailed links, default: https://buybeacon.cloudavenue.ro
 ```
 
 **Docker (backend + PostgreSQL + Overpass):**

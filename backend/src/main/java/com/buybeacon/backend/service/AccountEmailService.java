@@ -1,7 +1,6 @@
 package com.buybeacon.backend.service;
 
 import com.buybeacon.backend.dto.AuthResponseDto;
-import com.buybeacon.backend.config.JwtProperties;
 import com.buybeacon.backend.entity.User;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
@@ -18,16 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.HexFormat;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 @Service
 public class AccountEmailService {
@@ -41,18 +36,17 @@ public class AccountEmailService {
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final JwtTokenService tokens;
-    private final CodeRequestLimiter requests;
+    private final AccountEmailRequests requests;
     private final LoginAttemptLimiter loginAttempts;
     private final AccountEmailDelivery delivery;
     private final Clock clock;
     private final CredentialRules credentialRules;
-    private final SecretKeySpec emailRateKey;
     private final SecureRandom random = new SecureRandom();
 
     public AccountEmailService(AccountService accounts, AppSettingsService settings,
                                AccountCodeRepository codes, UserRepository users, PasswordEncoder encoder,
-                               JwtTokenService tokens, CodeRequestLimiter requests, LoginAttemptLimiter loginAttempts,
-                               AccountEmailDelivery delivery, Clock clock, JwtProperties jwtProperties,
+                               JwtTokenService tokens, AccountEmailRequests requests, LoginAttemptLimiter loginAttempts,
+                               AccountEmailDelivery delivery, Clock clock,
                                CredentialRules credentialRules) {
         this.accounts = accounts;
         this.settings = settings;
@@ -65,7 +59,6 @@ public class AccountEmailService {
         this.delivery = delivery;
         this.clock = clock;
         this.credentialRules = credentialRules;
-        this.emailRateKey = new SecretKeySpec(jwtProperties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
     public boolean isEnabled() {
@@ -130,7 +123,7 @@ public class AccountEmailService {
     public void requestReset(String email, String ip) {
         requireEnabled();
         String normalized = accounts.validateEmailAddress(email);
-        if (!allowRequest(normalized, ip)) {
+        if (!requests.tryAcquire(EmailPurpose.ACCOUNT_CODE, normalized, ip)) {
             return;
         }
         String code = generateCode();
@@ -227,22 +220,8 @@ public class AccountEmailService {
     }
 
     private void acquireRequest(String email, String ip) {
-        if (!allowRequest(email, ip)) {
+        if (!requests.tryAcquire(EmailPurpose.ACCOUNT_CODE, email, ip)) {
             throw new ApiException(ErrorCode.TOO_MANY_ATTEMPTS);
-        }
-    }
-
-    private boolean allowRequest(String email, String ip) {
-        return requests.tryAcquire(email, ip) && codes.recordRequest(emailKey(email), clock.instant());
-    }
-
-    private String emailKey(String email) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(emailRateKey);
-            return HexFormat.of().formatHex(mac.doFinal(("account-email-rate:" + email).getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Cannot hash email rate-limit key", e);
         }
     }
 

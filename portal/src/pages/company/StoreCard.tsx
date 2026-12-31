@@ -7,6 +7,7 @@ import { Message } from '../../components/Message'
 import { StoreStatusBadge } from '../../components/StoreStatusBadge'
 import { useAction } from '../../components/useAction'
 import { useSession } from '../../session/SessionContext'
+import { useAccount } from './AccountContext'
 
 interface StoreCardProps {
   store: Store
@@ -17,6 +18,7 @@ interface StoreCardProps {
 export function StoreCard({ store, isOnly, onChanged }: StoreCardProps) {
   const { call } = useSession()
   const { isRunning, error, run } = useAction()
+  const isAdmin = useAccount().role === 'ADMIN'
 
   async function remove() {
     try {
@@ -35,6 +37,7 @@ export function StoreCard({ store, isOnly, onChanged }: StoreCardProps) {
         <StoreStatusBadge status={store.status} />
       </div>
       <p>{store.address}</p>
+      {isAdmin && store.manager && <p>Responsabil: {store.manager.name}</p>}
       {store.disabledReason && (
         <Message kind="warning">Nu apare în aplicație. Motiv: {store.disabledReason}</Message>
       )}
@@ -46,10 +49,12 @@ export function StoreCard({ store, isOnly, onChanged }: StoreCardProps) {
             Produse
           </Link>
         )}
-        <Link className="button" to={`/firma/magazine/${store.id}`}>
-          Modifică
-        </Link>
-        {store.status === 'ACTIVE' && (
+        {isAdmin && (
+          <Link className="button" to={`/firma/magazine/${store.id}`}>
+            Modifică
+          </Link>
+        )}
+        {isAdmin && store.status === 'ACTIVE' && (
           <ConfirmButton
             label="Șterge"
             question="Se șterge și lista lui de produse."

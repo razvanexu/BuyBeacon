@@ -6,13 +6,13 @@ import com.buybeacon.backend.entity.CompanyAccount;
 import com.buybeacon.backend.entity.Store;
 import com.buybeacon.backend.exception.ApiException;
 import com.buybeacon.backend.exception.ErrorCode;
+import com.buybeacon.backend.model.CompanyRole;
 import com.buybeacon.backend.repository.CompanyAccountRepository;
 import com.buybeacon.backend.repository.CompanyRepository;
 import com.buybeacon.backend.repository.ShoppingListItemRepository;
 import com.buybeacon.backend.repository.StoreRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +35,7 @@ public class CompanyAdminService {
     private final ShoppingListItemRepository itemRepository;
     private final CredentialRules credentialRules;
     private final PasswordEncoder passwordEncoder;
-    private final LoginAttemptLimiter loginAttemptLimiter;
+    private final CompanyAccountService accountService;
     private final Clock clock;
 
     public CompanyAdminService(CompanyRepository companyRepository,
@@ -44,7 +44,7 @@ public class CompanyAdminService {
                                ShoppingListItemRepository itemRepository,
                                CredentialRules credentialRules,
                                PasswordEncoder passwordEncoder,
-                               LoginAttemptLimiter loginAttemptLimiter,
+                               CompanyAccountService accountService,
                                Clock clock) {
         this.companyRepository = companyRepository;
         this.accountRepository = accountRepository;
@@ -52,34 +52,27 @@ public class CompanyAdminService {
         this.itemRepository = itemRepository;
         this.credentialRules = credentialRules;
         this.passwordEncoder = passwordEncoder;
-        this.loginAttemptLimiter = loginAttemptLimiter;
+        this.accountService = accountService;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public List<CompanyDto> getCompanies() {
-        return accountRepository.findAllByOrderByCompanyId().stream().map(CompanyDto::from).toList();
+        return accountRepository.findByRoleOrderByCompanyId(CompanyRole.ADMIN).stream().map(CompanyDto::from).toList();
     }
 
     @Transactional
     public CompanyDto createCompany(long adminId, String name, String email, String password) {
         String cleanName = validName(name);
         String normalizedEmail = credentialRules.validateEmail(email);
-        credentialRules.validatePassword(password);
-        if (accountRepository.existsByEmail(normalizedEmail)) {
-            throw new ApiException(ErrorCode.EMAIL_ALREADY_USED);
+        if (password != null) {
+            credentialRules.validatePassword(password);
         }
         Instant now = clock.instant();
         Company company = companyRepository.save(new Company(cleanName, now));
-        CompanyAccount account = new CompanyAccount(company, normalizedEmail, passwordEncoder.encode(password), now);
-        try {
-            accountRepository.saveAndFlush(account);
-        } catch (DataIntegrityViolationException e) {
-            if (!UniqueKeys.isViolated(e, UniqueKeys.COMPANY_EMAIL)) {
-                throw e;
-            }
-            throw new ApiException(ErrorCode.EMAIL_ALREADY_USED);
-        }
+        CompanyAccount account = CompanyAccount.admin(company, normalizedEmail,
+                password == null ? null : passwordEncoder.encode(password), now);
+        accountService.create(account);
         logger.info("Admin {} created company {}", adminId, company.getId());
         return CompanyDto.from(account);
     }
@@ -97,10 +90,8 @@ public class CompanyAdminService {
         if (password != null) {
             credentialRules.validatePassword(password);
         }
-        Company company = companyRepository.findByIdForUpdate(companyId)
-                .orElseThrow(() -> new ApiException(ErrorCode.COMPANY_NOT_FOUND));
-        CompanyAccount account = accountRepository.findByCompanyId(companyId)
-                .orElseThrow(() -> new ApiException(ErrorCode.COMPANY_NOT_FOUND));
+        CompanyAccount account = lockAdminAccount(companyId);
+        Company company = account.getCompany();
         if (cleanName != null) {
             company.setName(cleanName);
         }
@@ -111,19 +102,38 @@ public class CompanyAdminService {
             boolean wasEnabled = company.isEnabled();
             company.setEnabled(enabled);
             if (wasEnabled && !enabled) {
-                account.revokeTokens();
+                accountRepository.findByCompanyId(companyId).forEach(CompanyAccount::revokeTokens);
                 clearTargetShops(companyId);
             } else if (!wasEnabled && enabled) {
                 updateTargetShops(companyId);
             }
         }
         if (password != null) {
-            account.changePassword(passwordEncoder.encode(password));
-            loginAttemptLimiter.clearAccountAfterCommit(account.getEmail(), PasswordCheck.COMPANY_LOGIN);
+            accountService.changePassword(account, passwordEncoder.encode(password));
         }
         logger.info("Admin {} updated company {}: enabled {}, password changed {}, stock days {}",
                 adminId, companyId, company.isEnabled(), password != null, company.getStockDays());
         return CompanyDto.from(account);
+    }
+
+    @Transactional
+    public CompanyDto changeEmail(long adminId, long companyId, String email) {
+        CompanyAccount account = lockAdminAccount(companyId);
+        accountService.changeEmail(account, email);
+        logger.info("Admin {} changed the email of company {}", adminId, companyId);
+        return CompanyDto.from(account);
+    }
+
+    @Transactional
+    public void sendLink(long adminId, long companyId) {
+        accountService.sendLinkAgain(lockAdminAccount(companyId));
+        logger.info("Admin {} sent the password link of company {}", adminId, companyId);
+    }
+
+    private CompanyAccount lockAdminAccount(long companyId) {
+        return companyRepository.findByIdForUpdate(companyId)
+                .flatMap(company -> accountRepository.findAdmin(company.getId()))
+                .orElseThrow(() -> new ApiException(ErrorCode.COMPANY_NOT_FOUND));
     }
 
     private void updateTargetShops(long companyId) {

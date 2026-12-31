@@ -41,6 +41,7 @@ services:
       - MAIL_PASSWORD=${MAIL_PASSWORD:-}
       - MAIL_FROM=${MAIL_FROM:-}
       - MAIL_REPLY_TO=${MAIL_REPLY_TO:-buybeacon.dev@gmail.com}
+      - PORTAL_URL=${PORTAL_URL:-https://buybeacon.cloudavenue.ro}
       - OVERPASS_URL=http://overpass/api/interpreter
     # No depends_on for overpass: OSM discovery is optional, and the backend
     # degrades to Places-only while the Overpass import is still running.

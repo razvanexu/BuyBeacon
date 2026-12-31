@@ -18,6 +18,7 @@ function companyStore(id: number, name: string, changes: Partial<CompanyStore['s
       latitude: 44.4268,
       longitude: 26.1025,
       shopId: null,
+      manager: null,
       status: 'ACTIVE',
       disabledReason: null,
       version: 3,
@@ -36,6 +37,7 @@ const company: Company = {
   id: 7,
   name: 'Lactate SRL',
   email: 'lactate@example.com',
+  passwordSet: true,
   enabled: true,
   stockDays: 30,
   createdAt: '2026-12-30T10:00:00Z',
@@ -157,29 +159,60 @@ describe('stores', () => {
 
 describe('companies', () => {
   const settings = { 'GET /api/admin/settings': () => json({ highStockHours: 168 }) }
+  const emails = { 'GET /api/auth/options': () => json({ accountEmailsEnabled: true }) }
+  const noEmails = { 'GET /api/auth/options': () => json({ accountEmailsEnabled: false }) }
 
-  test('a new one gets a generated password', async () => {
+  test('a new one gets a link by email', async () => {
+    const created = { ...company, passwordSet: false }
     const companies: Company[] = []
     const calls = serve({
       ...settings,
+      ...emails,
       'GET /api/admin/companies': () => json(companies),
       'POST /api/admin/companies': () => {
-        companies.push(company)
-        return json(company, 201)
+        companies.push(created)
+        return json(created, 201)
       },
     })
     const user = open('/admin')
     expect(await screen.findByText('Nu există firme.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Firmă nouă' }))
-    await user.type(screen.getByLabelText('Nume'), 'Lactate SRL')
-    await user.type(screen.getByLabelText('Email'), 'lactate@example.com')
+    await user.type(await screen.findByLabelText('Numele firmei'), 'Lactate SRL')
+    expect(screen.queryByLabelText('Parolă')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Emailul adminului ei'), 'lactate@example.com')
+    await user.click(screen.getByRole('button', { name: 'Creează' }))
+
+    expect(
+      await screen.findByText(
+        'Firma „Lactate SRL” a fost creată. Am trimis un link la lactate@example.com.',
+      ),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Lactate SRL' })).toBeInTheDocument()
+    expect(screen.getByText('Fără parolă încă')).toBeInTheDocument()
+    expect(changesIn(calls)[0]?.body).toEqual({
+      name: 'Lactate SRL',
+      email: 'lactate@example.com',
+    })
+  })
+
+  test('a new one gets a generated password while emails are off', async () => {
+    const calls = serve({
+      ...settings,
+      ...noEmails,
+      'GET /api/admin/companies': () => json([company]),
+      'POST /api/admin/companies': () => json(company, 201),
+    })
+    const user = open('/admin/firme')
+
+    await user.click(await screen.findByRole('button', { name: 'Firmă nouă' }))
+    await user.type(await screen.findByLabelText('Numele firmei'), 'Lactate SRL')
+    await user.type(screen.getByLabelText('Emailul adminului ei'), 'lactate@example.com')
     await user.click(screen.getByRole('button', { name: 'Generează o parolă' }))
     const password = screen.getByLabelText<HTMLInputElement>('Parolă').value
     await user.click(screen.getByRole('button', { name: 'Creează' }))
 
     expect(await screen.findByText('Firma „Lactate SRL” a fost creată.')).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: 'Lactate SRL' })).toBeInTheDocument()
     expect(password).toMatch(/^[a-z2-9]{16}$/)
     expect(changesIn(calls)[0]?.body).toEqual({
       name: 'Lactate SRL',
@@ -191,19 +224,19 @@ describe('companies', () => {
   test('a used email keeps the form open', async () => {
     serve({
       ...settings,
+      ...emails,
       'GET /api/admin/companies': () => json([]),
       'POST /api/admin/companies': () => failure(409, 'EMAIL_ALREADY_USED'),
     })
     const user = open('/admin/firme')
     await user.click(await screen.findByRole('button', { name: 'Firmă nouă' }))
-    await user.type(screen.getByLabelText('Nume'), 'Lactate SRL')
-    await user.type(screen.getByLabelText('Email'), 'lactate@example.com')
-    await user.type(screen.getByLabelText('Parolă'), 'parola-buna')
+    await user.type(await screen.findByLabelText('Numele firmei'), 'Lactate SRL')
+    await user.type(screen.getByLabelText('Emailul adminului ei'), 'lactate@example.com')
 
     await user.click(screen.getByRole('button', { name: 'Creează' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Emailul este deja folosit.')
-    expect(screen.getByLabelText('Nume')).toHaveValue('Lactate SRL')
+    expect(screen.getByLabelText('Numele firmei')).toHaveValue('Lactate SRL')
   })
 
   test('the general limit for old stock is set in days', async () => {
@@ -226,6 +259,7 @@ describe('companies', () => {
 
   test('an empty limit means the general one', async () => {
     const calls = serve({
+      ...emails,
       'GET /api/admin/companies': () => json([company]),
       'PATCH /api/admin/companies/7': () => json({ ...company, stockDays: null }),
     })
@@ -240,8 +274,36 @@ describe('companies', () => {
     expect(changesIn(calls)[0]?.body).toEqual({ name: 'Lactate SRL', stockDays: 0 })
   })
 
+  test('a new email gets a link, which can be sent again', async () => {
+    let current = company
+    const calls = serve({
+      ...emails,
+      'GET /api/admin/companies': () => json([current]),
+      'PUT /api/admin/companies/7/email': () => {
+        current = { ...company, email: 'corect@example.com', passwordSet: false }
+        return json(current)
+      },
+      'POST /api/admin/companies/7/password-link': () => failure(429, 'TOO_MANY_ATTEMPTS'),
+    })
+    const user = open('/admin/firme/7')
+    const email = await screen.findByLabelText('Emailul adminului firmei')
+    expect(screen.queryByLabelText('Parolă nouă')).not.toBeInTheDocument()
+
+    await user.clear(email)
+    await user.type(email, 'corect@example.com')
+    await user.click(screen.getByRole('button', { name: 'Schimbă emailul' }))
+    expect(
+      await screen.findByText('Am trimis un link la corect@example.com.'),
+    ).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'Retrimite linkul' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Prea multe încercări')
+    expect(changesIn(calls)[0]?.body).toEqual({ email: 'corect@example.com' })
+  })
+
   test('a new password is sent once and leaves the page', async () => {
     const calls = serve({
+      ...noEmails,
       'GET /api/admin/companies': () => json([company]),
       'PATCH /api/admin/companies/7': () => json(company),
     })
@@ -258,6 +320,7 @@ describe('companies', () => {
   test('is disabled only after a second click, and can be enabled again', async () => {
     let enabled = true
     const calls = serve({
+      ...emails,
       'GET /api/admin/companies': () => json([{ ...company, enabled }]),
       'PATCH /api/admin/companies/7': (call) => {
         enabled = (call.body as { enabled: boolean }).enabled

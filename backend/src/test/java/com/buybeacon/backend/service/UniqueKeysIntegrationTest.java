@@ -56,8 +56,8 @@ class UniqueKeysIntegrationTest {
 
     @Test
     void duplicateCompanyEmailIsRecognised() {
-        accountRepository.saveAndFlush(new CompanyAccount(company(), EMAIL, "hash", Instant.now()));
-        CompanyAccount second = new CompanyAccount(company(), EMAIL, "hash", Instant.now());
+        accountRepository.saveAndFlush(CompanyAccount.admin(company(), EMAIL, "hash", Instant.now()));
+        CompanyAccount second = CompanyAccount.admin(company(), EMAIL, "hash", Instant.now());
 
         assertOnlyViolates(() -> accountRepository.saveAndFlush(second), UniqueKeys.COMPANY_EMAIL);
     }

@@ -15,6 +15,8 @@ public record StoreDto(
         double longitude,
         @Schema(example = "osm:node:123456")
         String shopId,
+        @Schema(description = "Who handles its products besides the company admin, null if nobody")
+        StoreManagerDto manager,
         StoreStatus status,
         @Schema(description = "Filled in only for disabled stores")
         String disabledReason,
@@ -33,7 +35,7 @@ public record StoreDto(
     public static StoreDto from(Store store) {
         StoreDetails details = store.getDetails();
         return new StoreDto(store.getId(), details.name(), details.address(), details.latitude(), details.longitude(),
-                details.shopId(), store.getStatus(), store.getDisabledReason(),
+                details.shopId(), StoreManagerDto.from(store.getManager()), store.getStatus(), store.getDisabledReason(),
                 store.getVersion(), store.getLocationVersion(), store.areProductsOutdated(),
                 store.hasProducts(),
                 store.getProductsUploadedAt(),
