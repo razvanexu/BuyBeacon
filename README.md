@@ -211,7 +211,12 @@ After a base-image or dependency change, rebuild with
 cd backend
 ./mvnw spring-boot:run
 ./mvnw test
+./mvnw verify    # tests, plus at least 70% line coverage
 ```
+
+`test` and `verify` write the coverage report to
+`backend/target/site/jacoco/index.html`. In CI, the percentages are in the
+summary of the run and the report is the artifact `backend-coverage`.
 
 ## Running the app
 
