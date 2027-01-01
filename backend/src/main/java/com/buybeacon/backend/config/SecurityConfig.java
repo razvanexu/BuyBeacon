@@ -49,7 +49,7 @@ public class SecurityConfig {
         return tokenSecurity(http, authenticationConverter, errorHandler)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/auth/**", "/api/shops/find", "/api/shops/stock", "/api/products/**",
-                                "/api/taxonomy/**", "/api/limits", "/api/debug/log")
+                                "/api/taxonomy/**", "/api/limits", "/api/store/products", "/api/debug/log")
                         .permitAll()
                         .requestMatchers("/api/admin/**").hasRole(UserRole.ADMIN.name())
                         .requestMatchers("/api/**").authenticated()

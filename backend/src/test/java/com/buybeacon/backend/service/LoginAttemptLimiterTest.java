@@ -10,6 +10,7 @@ import java.time.Instant;
 import static com.buybeacon.backend.service.PasswordCheck.COMPANY_LOGIN;
 import static com.buybeacon.backend.service.PasswordCheck.LOGIN;
 import static com.buybeacon.backend.service.PasswordCheck.PASSWORD_CHANGE;
+import static com.buybeacon.backend.service.PasswordCheck.STORE_API_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -146,6 +147,20 @@ class LoginAttemptLimiterTest {
 
         assertThat(limiter.tryAcquire(LOGIN, "dan@example.com", IP)).isTrue();
         assertThat(limiter.tryAcquire(LOGIN, EMAIL, IP)).isFalse();
+    }
+
+    @Test
+    void onlyReportedFailuresBlockAClient() {
+        for (int i = 0; i < LoginAttemptLimiter.MAX_ATTEMPTS_PER_CLIENT; i++) {
+            assertThat(limiter.isBlocked(STORE_API_KEY, IP)).isFalse();
+            limiter.addFailure(STORE_API_KEY, IP);
+        }
+
+        assertThat(limiter.isBlocked(STORE_API_KEY, IP)).isTrue();
+        assertThat(limiter.isBlocked(STORE_API_KEY, "203.0.113.2")).isFalse();
+        assertThat(limiter.tryAcquire(LOGIN, EMAIL, IP)).isTrue();
+        now = now.plus(LoginAttemptLimiter.WINDOW);
+        assertThat(limiter.isBlocked(STORE_API_KEY, IP)).isFalse();
     }
 
     private void useAllAttempts() {

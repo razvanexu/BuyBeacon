@@ -112,6 +112,10 @@ class ConnectionUseIntegrationTest {
         mockMvc.perform(request(HttpMethod.PUT, "/api/company/stores/" + store + "/products?locationVersion=0")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner)
                 .contentType("text/csv").content("nume;stoc\nLapte Zuzu 1L;9")).andExpect(status().isOk());
+        String key = json.readTree(send(HttpMethod.POST, "/api/company/stores/" + store + "/api-key", owner, "")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("key").asString();
+        mockMvc.perform(request(HttpMethod.PUT, "/api/store/products").header("X-Api-Key", key)
+                .contentType("text/csv").content("nume;stoc\nLapte Zuzu 1L;9")).andExpect(status().isOk());
         send(HttpMethod.GET, "/api/company/stores", owner, "").andExpect(status().isOk());
         send(HttpMethod.GET, "/api/company/stores/" + store + "/products", owner, "").andExpect(status().isOk());
 

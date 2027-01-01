@@ -21,6 +21,7 @@ const store: Store = {
   productsOutdated: false,
   hasProducts: true,
   productsUploadedAt: '2026-12-31T10:00:00Z',
+  apiKeyCreatedAt: null,
   createdAt: '2026-12-30T10:00:00Z',
   updatedAt: '2026-12-30T10:00:00Z',
 }
@@ -431,6 +432,243 @@ describe('copying from another store', () => {
 
     expect(await screen.findByText('Magazinul ales nu are produse.')).toBeInTheDocument()
     expect(changesIn(calls)).toHaveLength(1)
+  })
+})
+
+describe('the key for programs', () => {
+  const KEY = 'bb_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'
+  const CREATED_AT = '2027-01-01T09:00:00Z'
+  const CREATE = 'POST /api/company/stores/4/api-key'
+  const REPLACE = `${CREATE}?replace=true`
+  const STOP = 'DELETE /api/company/stores/4/api-key'
+
+  function serveKey(createdAt: string | null, handlers: Parameters<typeof serve>[0] = {}) {
+    let apiKeyCreatedAt = createdAt
+    const newKey = () => {
+      apiKeyCreatedAt = CREATED_AT
+      return json({ key: KEY, createdAt: CREATED_AT }, 201)
+    }
+    return serveCompany({
+      [STORES]: () => json([{ ...store, apiKeyCreatedAt }]),
+      [PRODUCTS]: () => list([milk]),
+      [CREATE]: () => (apiKeyCreatedAt ? failure(409, 'API_KEY_EXISTS') : newKey()),
+      [REPLACE]: newKey,
+      [STOP]: () => {
+        apiKeyCreatedAt = null
+        return new Response(null, { status: 204 })
+      },
+      ...handlers,
+    })
+  }
+
+  test('is shown until it is copied and never again', async () => {
+    const calls = serveKey(null)
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Creează cheie' }))
+
+    expect(await screen.findByLabelText('Cheia magazinului')).toHaveValue(KEY)
+    expect(screen.getByText(/Nu o mai poți vedea altă dată/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copiază cheia' }))
+    expect(await screen.findByText('Copiat.')).toBeInTheDocument()
+    expect(await navigator.clipboard.readText()).toBe(KEY)
+    await user.click(screen.getByRole('button', { name: 'Copiază comanda' }))
+    expect(await navigator.clipboard.readText()).toBe(
+      `curl -T produse.csv -H "Content-Type: text/csv" -H "X-Api-Key: ${KEY}" ` +
+        'http://localhost/api/store/products',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Am copiat cheia' }))
+
+    expect(await screen.findByText(/Cheie creată: .*2027/)).toBeInTheDocument()
+    expect(screen.queryByDisplayValue(KEY)).not.toBeInTheDocument()
+    expect(changesIn(calls)).toHaveLength(1)
+  })
+
+  test('stays on the page while a list is uploaded', async () => {
+    serveKey(null, { [UPLOAD]: () => json(saved) })
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Creează cheie' }))
+    await screen.findByLabelText('Cheia magazinului')
+
+    await upload(user, 'nume\nLapte')
+
+    expect(await screen.findByText('Lista are acum 1 produs.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Cheia magazinului')).toHaveValue(KEY)
+  })
+
+  test('is kept until it is copied even if the page changes', async () => {
+    let stores = [store]
+    serveKey(null, {
+      [STORES]: () => json(stores),
+      'GET /api/company/managers': () => json([]),
+      [UPLOAD]: () => json(saved),
+    })
+    const user = open('/firma')
+    const create = await screen.findByRole('button', { name: 'Creează cheie' })
+    const withKey = { ...store, apiKeyCreatedAt: CREATED_AT }
+    stores = [withKey]
+    await user.click(create)
+    await screen.findByLabelText('Cheia magazinului')
+
+    stores = [withKey, other]
+    await upload(user, 'nume\nLapte')
+    const card = within(await screen.findByRole('article', { name: 'Piață' }))
+    expect(card.getByRole('link', { name: 'Produse' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Cheia magazinului')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Responsabili' }))
+    await user.click(screen.getByRole('link', { name: 'Magazinele mele' }))
+    const first = within(await screen.findByRole('article', { name: 'Colț' }))
+    await user.click(first.getByRole('link', { name: 'Produse' }))
+
+    expect(await screen.findByLabelText('Cheia magazinului')).toHaveValue(KEY)
+    await user.click(screen.getByRole('button', { name: 'Am copiat cheia' }))
+    await waitFor(() => expect(screen.queryByDisplayValue(KEY)).not.toBeInTheDocument())
+  })
+
+  test.each([
+    ['replaced', '2027-01-01T10:00:00Z', 'Cheie nouă'],
+    ['stopped', null, 'Creează cheie'],
+  ])('is no longer shown after it was %s in another tab', async (_, createdAt, button) => {
+    let apiKeyCreatedAt: string | null = null
+    serveKey(null, {
+      [STORES]: () => json([{ ...store, apiKeyCreatedAt }]),
+      [UPLOAD]: () => json(saved),
+    })
+    const user = open()
+    const create = await screen.findByRole('button', { name: 'Creează cheie' })
+    apiKeyCreatedAt = CREATED_AT
+    await user.click(create)
+    await screen.findByLabelText('Cheia magazinului')
+
+    apiKeyCreatedAt = createdAt
+    await upload(user, 'nume\nLapte')
+
+    expect(await screen.findByRole('button', { name: button })).toBeInTheDocument()
+    expect(screen.queryByDisplayValue(KEY)).not.toBeInTheDocument()
+  })
+
+  test('stays on the page when older data of the store arrives after it', async () => {
+    const old = () => json([{ ...store, apiKeyCreatedAt: null }])
+    let finish: (answer: Response) => void = () => undefined
+    const answers = [
+      old,
+      () => new Promise<Response>((resolve) => (finish = resolve)),
+      () => json([{ ...store, apiKeyCreatedAt: CREATED_AT }]),
+    ]
+    const calls = serveKey(null, {
+      [STORES]: () => (answers.shift() ?? old)(),
+      [UPLOAD]: () => json(saved),
+    })
+    const user = open()
+    await upload(user, 'nume\nLapte')
+    await waitFor(() => expect(answers).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: 'Creează cheie' }))
+    await screen.findByLabelText('Cheia magazinului')
+    await waitFor(() => expect(answers).toHaveLength(0))
+
+    finish(old())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(screen.getByLabelText('Cheia magazinului')).toHaveValue(KEY)
+    expect(changesIn(calls)).toHaveLength(2)
+  })
+
+  test('can be selected by hand when copying is not allowed', async () => {
+    serveKey(null)
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Creează cheie' }))
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('NotAllowed'))
+
+    await user.click(await screen.findByRole('button', { name: 'Copiază cheia' }))
+
+    expect(await screen.findByText(/Nu s-a putut copia/)).toBeInTheDocument()
+  })
+
+  test('is replaced only after a second click', async () => {
+    const calls = serveKey('2026-12-31T09:00:00Z')
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Cheie nouă' }))
+    expect(screen.getByText('Cheia de acum nu va mai merge.')).toBeInTheDocument()
+    expect(changesIn(calls)).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Înlocuiește cheia' }))
+
+    expect(await screen.findByLabelText('Cheia magazinului')).toHaveValue(KEY)
+  })
+
+  test('made in another tab is not replaced without asking', async () => {
+    let apiKeyCreatedAt: string | null = null
+    const calls = serveKey(CREATED_AT, {
+      [STORES]: () => json([{ ...store, apiKeyCreatedAt }]),
+    })
+    const user = open()
+    const create = await screen.findByRole('button', { name: 'Creează cheie' })
+    apiKeyCreatedAt = CREATED_AT
+    await user.click(create)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Magazinul are deja o cheie.')
+    expect(await screen.findByRole('button', { name: 'Cheie nouă' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Cheia magazinului')).not.toBeInTheDocument()
+    expect(changesIn(calls).map((call) => call.path)).toEqual(['/api/company/stores/4/api-key'])
+  })
+
+  test('is not replaced if the page could not find out that it exists', async () => {
+    let isDown = false
+    serveKey(null, {
+      [STORES]: () =>
+        isDown ? new TypeError('Failed to fetch') : json([{ ...store, apiKeyCreatedAt: null }]),
+    })
+    const user = open()
+    const create = await screen.findByRole('button', { name: 'Creează cheie' })
+    isDown = true
+    await user.click(create)
+    await screen.findByLabelText('Cheia magazinului')
+    await user.click(screen.getByRole('button', { name: 'Am copiat cheia' }))
+    await user.click(await screen.findByRole('button', { name: 'Creează cheie' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Magazinul are deja o cheie.')
+    expect(screen.queryByLabelText('Cheia magazinului')).not.toBeInTheDocument()
+  })
+
+  test('is stopped only after a second click', async () => {
+    const calls = serveKey('2026-12-31T09:00:00Z')
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Oprește cheia' }))
+    expect(changesIn(calls)).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Oprește încărcarea' }))
+
+    expect(await screen.findByText('Cheia a fost oprită.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Creează cheie' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Lapte Zuzu' })).toBeInTheDocument()
+  })
+
+  test('that may exist after a lost answer is not replaced without asking', async () => {
+    let apiKeyCreatedAt: string | null = null
+    serveKey(null, {
+      [STORES]: () => json([{ ...store, apiKeyCreatedAt }]),
+      [CREATE]: () => {
+        apiKeyCreatedAt = CREATED_AT
+        return new TypeError('Failed to fetch')
+      },
+    })
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Creează cheie' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/legătura cu serverul/)
+    expect(screen.getByRole('button', { name: 'Cheie nouă' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Creează cheie' })).not.toBeInTheDocument()
+  })
+
+  test('is not for store managers', async () => {
+    serveKey(null, {
+      'GET /api/company/me': () =>
+        json({ name: 'Lactate SRL', email: 'ana@example.com', role: 'MANAGER' }),
+    })
+    open()
+
+    expect(await screen.findByRole('cell', { name: 'Lapte Zuzu' })).toBeInTheDocument()
+    expect(screen.queryByText('Încărcare automată')).not.toBeInTheDocument()
   })
 })
 

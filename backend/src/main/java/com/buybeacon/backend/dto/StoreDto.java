@@ -29,6 +29,8 @@ public record StoreDto(
         boolean hasProducts,
         @Schema(description = "Null if no products were uploaded yet")
         Instant productsUploadedAt,
+        @Schema(description = "Null if programs cannot upload products for this store")
+        Instant apiKeyCreatedAt,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -38,7 +40,7 @@ public record StoreDto(
                 details.shopId(), StoreManagerDto.from(store.getManager()), store.getStatus(), store.getDisabledReason(),
                 store.getVersion(), store.getLocationVersion(), store.areProductsOutdated(),
                 store.hasProducts(),
-                store.getProductsUploadedAt(),
+                store.getProductsUploadedAt(), store.getApiKeyCreatedAt(),
                 store.getCreatedAt(), store.getUpdatedAt());
     }
 }

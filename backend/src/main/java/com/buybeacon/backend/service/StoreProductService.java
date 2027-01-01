@@ -49,6 +49,7 @@ public class StoreProductService {
     private final StoreRepository storeRepository;
     private final CompanyRepository companyRepository;
     private final CompanyAccess companyAccess;
+    private final StoreApiKeyService apiKeyService;
     private final CategorySearchService categorySearchService;
     private final TaxonomyCatalog catalog;
     private final AppSettingsService appSettingsService;
@@ -59,6 +60,7 @@ public class StoreProductService {
                                StoreRepository storeRepository,
                                CompanyRepository companyRepository,
                                CompanyAccess companyAccess,
+                               StoreApiKeyService apiKeyService,
                                CategorySearchService categorySearchService,
                                TaxonomyCatalog catalog,
                                AppSettingsService appSettingsService,
@@ -68,6 +70,7 @@ public class StoreProductService {
         this.storeRepository = storeRepository;
         this.companyRepository = companyRepository;
         this.companyAccess = companyAccess;
+        this.apiKeyService = apiKeyService;
         this.categorySearchService = categorySearchService;
         this.catalog = catalog;
         this.appSettingsService = appSettingsService;
@@ -122,7 +125,7 @@ public class StoreProductService {
         if (seen.locationVersion() == null) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);
         }
-        Instant uploadedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant uploadedAt = now();
         List<ProductFile.Row> rows = ProductFile.read(file);
         checkUnchanged(findVersion(companyAccess.scope(session), storeId), seen);
         if (rows.isEmpty() && !removeAll) {
@@ -135,12 +138,31 @@ public class StoreProductService {
         return toResult(storeId, products);
     }
 
+    public ProductImportResultDto replaceProducts(String apiKey, String clientIp, InputStream file) {
+        Instant uploadedAt = now();
+        long storeId = apiKeyService.findStoreId(apiKey, clientIp);
+        List<ProductFile.Row> rows = ProductFile.read(file);
+        if (rows.isEmpty()) {
+            throw new ApiException(ErrorCode.EMPTY_PRODUCT_FILE, "The product file has no products. Nothing was changed.");
+        }
+        List<StoreProduct> products = toProducts(storeId, rows, uploadedAt);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            Instant savedAt = apiKeyService.lockStore(apiKey).getProductsUploadedAt();
+            if (savedAt != null && savedAt.isAfter(uploadedAt)) {
+                throw new ApiException(ErrorCode.NEWER_PRODUCTS_UPLOADED);
+            }
+            save(storeId, products, uploadedAt);
+        });
+        return toResult(storeId, products);
+    }
+
     public ProductImportResultDto copyProducts(CompanySession session, long storeId, ProductsVersion seen,
                                                Long fromStoreId) {
         if (seen.locationVersion() == null || fromStoreId == null || fromStoreId == storeId) {
             throw new ApiException(ErrorCode.MALFORMED_REQUEST);
         }
-        Instant copiedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant copiedAt = now();
         List<StoreProduct> products = transactionTemplate.execute(status -> {
             CompanyAccess.Scope scope = companyAccess.lock(session);
             findVersion(scope, fromStoreId);
@@ -162,8 +184,16 @@ public class StoreProductService {
         Store store = storeRepository.findByIdAndCompanyIdForUpdate(storeId, scope.companyId())
                 .orElseThrow(() -> new ApiException(ErrorCode.STORE_NOT_FOUND));
         checkUnchanged(store.getProductsVersion(), seen);
+        save(storeId, products, uploadedAt);
+    }
+
+    private void save(long storeId, List<StoreProduct> products, Instant uploadedAt) {
         productRepository.replaceAll(storeId, products);
         storeRepository.saveProductUpload(storeId, uploadedAt);
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private ProductImportResultDto toResult(long storeId, List<StoreProduct> products) {

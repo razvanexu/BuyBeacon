@@ -17,14 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -32,7 +26,6 @@ public class CompanyAccountService {
 
     static final Duration INVITATION_LIFETIME = Duration.ofDays(3);
     static final Duration RESET_LIFETIME = Duration.ofHours(1);
-    private static final int TOKEN_BYTES = 32;
     private static final String PASSWORD_PAGE = "/firma/parola";
 
     private final CompanyRepository companyRepository;
@@ -47,7 +40,6 @@ public class CompanyAccountService {
     private final AccountEmailDelivery delivery;
     private final Clock clock;
     private final String passwordPage;
-    private final SecureRandom random = new SecureRandom();
 
     public CompanyAccountService(CompanyRepository companyRepository,
                                  CompanyAccountRepository accountRepository,
@@ -92,7 +84,7 @@ public class CompanyAccountService {
     @Transactional
     public AuthResponseDto setPassword(String token, String password) {
         credentialRules.validatePassword(password);
-        String tokenHash = hash(token == null ? "" : token);
+        String tokenHash = SecretTokens.hash(token == null ? "" : token);
         long accountId = linkRepository.findAccountId(tokenHash, clock.instant()).orElseThrow(this::invalidLink);
         String passwordHash = passwordEncoder.encode(password);
 
@@ -172,10 +164,10 @@ public class CompanyAccountService {
     }
 
     private AccountEmails newLink(CompanyAccount account) {
-        String token = newToken();
+        String token = SecretTokens.create();
         String url = passwordPage + "#" + token;
         Duration lifetime = account.hasPassword() ? RESET_LIFETIME : INVITATION_LIFETIME;
-        linkRepository.save(hash(token), account.getId(), clock.instant().plus(lifetime));
+        linkRepository.save(SecretTokens.hash(token), account.getId(), clock.instant().plus(lifetime));
         return account.hasPassword()
                 ? AccountEmails.companyPasswordReset(url)
                 : AccountEmails.companyInvitation(account.getCompany().getName(), account.getRole(), url);
@@ -211,21 +203,6 @@ public class CompanyAccountService {
         return accountRepository.findById(accountId)
                 .filter(CompanyAccount::isEnabled)
                 .orElseThrow(this::invalidLink);
-    }
-
-    private String newToken() {
-        byte[] token = new byte[TOKEN_BYTES];
-        random.nextBytes(token);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
-    }
-
-    private static String hash(String token) {
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is missing", e);
-        }
     }
 
     private ApiException invalidLink() {

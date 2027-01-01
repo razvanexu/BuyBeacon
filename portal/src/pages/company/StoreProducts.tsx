@@ -16,6 +16,8 @@ import { saveFile } from '../../components/saveFile'
 import { useAction } from '../../components/useAction'
 import { useLoad } from '../../components/useLoad'
 import { useSession } from '../../session/SessionContext'
+import { useAccount } from './AccountContext'
+import { ApiKeyCard } from './ApiKeyCard'
 import { ImportResult } from './ImportResult'
 import { ProductCopy } from './ProductCopy'
 import { ProductTable } from './ProductTable'
@@ -33,6 +35,7 @@ interface StoreProductsProps {
 
 export function StoreProducts({ store, stores, onChanged }: StoreProductsProps) {
   const { call } = useSession()
+  const isAdmin = useAccount().role === 'ADMIN'
   const { isRunning, error, run } = useAction()
   const [result, setResult] = useState<ProductImportResult | null>(null)
   const [fileError, setFileError] = useState<ProductFileError | null>(null)
@@ -141,6 +144,7 @@ export function StoreProducts({ store, stores, onChanged }: StoreProductsProps) 
                 onCopy={(fromStoreId) => void copy(fromStoreId, list)}
               />
             </div>
+            {isAdmin && <ApiKeyCard store={store} onChanged={onChanged} />}
             {list.products.length === 0 ? (
               <p>Magazinul nu are produse.</p>
             ) : (

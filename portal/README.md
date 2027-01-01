@@ -7,6 +7,8 @@ One web app with two sections:
   stores can be added from a CSV file
   (`magazin;adresa;cod postal;responsabil;email;telefon`, the first three are
   required): the portal adds them one by one and must stay open until it ends.
+  On the products page of a store, the company admin can create a key with which
+  a program uploads the list; the key is shown only once.
 - `/admin`: an admin manages companies, can disable a store and settles disputed
   product categories.
 

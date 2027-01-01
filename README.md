@@ -101,6 +101,9 @@ This monorepo has three parts:
 | PUT    | `/api/company/stores/{id}/products` | Replace them with a CSV file        |
 | GET    | `/api/company/stores/{id}/products/file` | Download them as a CSV file    |
 | POST   | `/api/company/stores/{id}/products/copy` | Copy them from another store, without stock |
+| POST   | `/api/company/stores/{id}/api-key` | Create the key for uploads from a program, shown once, `?replace=true` if it has one |
+| DELETE | `/api/company/stores/{id}/api-key` | Stop the key                         |
+| PUT    | `/api/store/products`         | Replace the products of the store that has the key |
 | GET    | `/api/admin/product-categories/disputes` | Products voted in different categories, admins |
 | PUT    | `/api/admin/product-categories/override` | Choose the category of a product, admins |
 | DELETE | `/api/admin/product-categories/override?product=` | Let the votes decide again, admins |
@@ -150,6 +153,24 @@ Whiskas pui 1,4kg;Hrană pentru pisici;
 - `POST /api/shops/stock` returns the same data without searching the map: the stores near
   the user and at most 10 of the chosen shops (`shopIds`), at any distance. Nothing is
   known about the stock of a shop missing from the answer.
+
+### Uploads from a program
+
+The company admin creates a key for a store. The key is shown once, only its SHA-256 hash
+is stored. A store has one key: a new one replaces it only with `?replace=true`, otherwise
+the answer is 409. The program sends the same CSV file:
+
+```
+curl -T produse.csv -H "Content-Type: text/csv" -H "X-Api-Key: bb_..." \
+  https://buybeacon.cloudavenue.ro/api/store/products
+```
+
+- The store is found from the key, so no id or version is needed. The list replaces the
+  current one, unless a newer one was saved while the file was being sent (409).
+- A file without products is refused, so a failed export does not empty the store.
+- Uploads stop while the store (409) or its company (403) is disabled.
+- After 100 wrong keys in 15 minutes from one address, its uploads are refused (429) until
+  the 15 minutes end.
 
 Interactive docs are at `/swagger-ui.html` when running locally (disabled
 under the `prod` profile).
