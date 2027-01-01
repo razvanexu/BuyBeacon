@@ -14,6 +14,7 @@ import 'package:buy_beacon/services/notification_decision_service.dart';
 import 'package:buy_beacon/services/notification_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/settings_service.dart';
+import 'package:buy_beacon/theme/app_theme.dart';
 import 'package:buy_beacon/utils/startup_step.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -133,10 +134,7 @@ class BuyBeaconApp extends StatelessWidget {
     return MaterialApp(
       navigatorKey: navigatorKey,
       title: 'BuyBeacon',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        visualDensity: VisualDensity.adaptivePlatformDensity,
-      ),
+      theme: AppTheme.light,
       home: const HomeScreen(),
     );
   }

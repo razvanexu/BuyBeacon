@@ -21,7 +21,7 @@ class EmailCodeField extends StatelessWidget {
       validator: (value) =>
           RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : 'Introdu codul format din 6 cifre.',
       onFieldSubmitted: (_) => onSubmitted?.call(),
-      decoration: const InputDecoration(labelText: 'Cod', border: OutlineInputBorder()),
+      decoration: const InputDecoration(labelText: 'Cod'),
     );
   }
 }

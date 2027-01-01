@@ -101,7 +101,6 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
               decoration: const InputDecoration(
                 labelText: 'Caută o categorie',
                 prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
               ),
               textInputAction: TextInputAction.search,
               onChanged: _onTextChanged,

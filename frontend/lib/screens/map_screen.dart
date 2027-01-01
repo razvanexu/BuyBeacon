@@ -129,6 +129,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final shopPreference = context.watch<SettingsService>().shopPreference;
     // The top-level consumer listens for user location changes.
     return Consumer2<LocationService, ShoppingOrchestrator>(
@@ -192,14 +193,14 @@ class _MapScreenState extends State<MapScreen> {
                       bottom: 8,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: theme.colorScheme.surface.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                           child: Text(
                             'Date magazine © OpenStreetMap contributors',
-                            style: TextStyle(fontSize: 10),
+                            style: theme.textTheme.labelSmall,
                           ),
                         ),
                       ),

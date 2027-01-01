@@ -24,6 +24,7 @@ import 'package:buy_beacon/utils/stock_texts.dart';
 import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:buy_beacon/widgets/account_button.dart';
 import 'package:buy_beacon/widgets/add_product_dialog.dart';
+import 'package:buy_beacon/widgets/app_logo.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
@@ -171,7 +172,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : null,
           title: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(isSelecting ? 'Selectate: ${selected.length}' : 'BuyBeacon'),
+            child: isSelecting ? Text('Selectate: ${selected.length}') : const AppLogo(),
           ),
           actions: isSelecting
               ? [
@@ -284,10 +285,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Expanded(
             child: TextField(
               controller: _textController,
-              decoration: const InputDecoration(
-                labelText: 'Adaugă un produs',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Adaugă un produs'),
               onSubmitted: (value) {
                 _addProduct();
               },
@@ -303,7 +301,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(width: 16.0),
           ElevatedButton(
             onPressed: _isAdding ? null : () => _addProduct(),
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16.0)),
             child: const Icon(Icons.add),
           ),
         ],
@@ -426,7 +423,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onPressed: () => _chooseStore([product]),
                   ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
                   tooltip: 'Șterge',
                   onPressed: () => _deleteProduct(product.id!),
                 ),

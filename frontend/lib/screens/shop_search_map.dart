@@ -157,7 +157,7 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
               ),
               Align(
                 alignment: Alignment.topLeft,
-                child: FilledButton.tonalIcon(
+                child: OutlinedButton.icon(
                   icon: const Icon(Icons.search),
                   label: const Text('Caută în această zonă'),
                   onPressed: widget.onSearch == null

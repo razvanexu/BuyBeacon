@@ -120,7 +120,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: TextField(
                 controller: _name,
                 textInputAction: TextInputAction.search,
@@ -128,7 +128,6 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                 decoration: InputDecoration(
                   labelText: 'Numele magazinului',
                   counterText: '',
-                  border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
                     tooltip: 'Caută magazinul',
                     icon: const Icon(Icons.search),
@@ -241,7 +240,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
               _buildOption(store, subtitle: _distance(distance)),
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(_sources(), style: const TextStyle(fontSize: 12)),
+              child: Text(_sources(), style: Theme.of(context).textTheme.bodySmall),
             ),
           ],
         ],
