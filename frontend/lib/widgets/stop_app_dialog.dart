@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buy_beacon/orchestrators/shopping_orchestrator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 
 Future<void> confirmAndStopApp(BuildContext context) async {
   final orchestrator = context.read<ShoppingOrchestrator>();
+  final navigator = Navigator.of(context, rootNavigator: true);
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
@@ -41,7 +44,38 @@ Future<void> confirmAndStopApp(BuildContext context) async {
       );
     },
   );
-  if (confirmed != true) return;
-  await orchestrator.shutdown();
+  if (confirmed != true || !navigator.mounted) return;
+  unawaited(
+    showDialog<void>(
+      context: navigator.context,
+      barrierDismissible: false,
+      builder: (_) => const _Stopping(),
+    ),
+  );
+  try {
+    await orchestrator.shutdown();
+  } finally {
+    navigator.pop();
+  }
   await SystemNavigator.pop();
+}
+
+class _Stopping extends StatelessWidget {
+  const _Stopping();
+
+  @override
+  Widget build(BuildContext context) {
+    return const PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          spacing: 16,
+          children: [
+            SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+            Expanded(child: Text('Se oprește BuyBeacon...')),
+          ],
+        ),
+      ),
+    );
+  }
 }

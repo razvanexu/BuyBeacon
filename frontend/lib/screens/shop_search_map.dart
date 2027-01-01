@@ -160,15 +160,19 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
               Positioned(
                 left: 12,
                 top: 12,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.search),
-                  label: const Text('Caută în această zonă'),
-                  onPressed: widget.onSearch == null
-                      ? null
-                      : () async {
-                          final bounds = await _map?.getVisibleRegion();
-                          if (mounted && bounds != null) widget.onSearch?.call(bounds);
-                        },
+                right: 72,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.search),
+                    label: const Text('Caută în această zonă'),
+                    onPressed: widget.onSearch == null
+                        ? null
+                        : () async {
+                            final bounds = await _map?.getVisibleRegion();
+                            if (mounted && bounds != null) widget.onSearch?.call(bounds);
+                          },
+                  ),
                 ),
               ),
             ],

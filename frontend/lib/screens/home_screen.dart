@@ -65,6 +65,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _isAdding = false;
 
+  Future<void>? _openAction;
+  bool _isErrorWaiting = false;
+
   @override
   void initState() {
     super.initState();
@@ -126,8 +129,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _showConnectionErrorSnackbar() {
+  Future<void> _showConnectionErrorSnackbar() async {
     log('_showConnectionErrorSnackbar called');
+    if (_isErrorWaiting) return;
+    if (_openAction != null) {
+      _isErrorWaiting = true;
+      while (_openAction != null) {
+        await _openAction;
+      }
+      _isErrorWaiting = false;
+      if (!mounted || !_isInFront) return;
+      if (!context.read<ShoppingOrchestrator>().currentState.hasConnectionError) return;
+    }
     _scaffoldMessengerKey.currentState?.removeCurrentSnackBar();
     _scaffoldMessengerKey.currentState?.showSnackBar(
       const SnackBar(
@@ -447,7 +460,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _showMessage(String message, {SnackBarAction? action}) {
     final messenger = _scaffoldMessengerKey.currentState;
-    if (messenger != null) showMessageOn(messenger, message, action: action);
+    if (messenger == null) return;
+    final closed = showMessageOn(messenger, message, action: action);
+    _openAction = action == null ? null : closed;
+    closed.whenComplete(() {
+      if (identical(_openAction, closed)) _openAction = null;
+    });
   }
 
   Future<void> _openLogin() async {
@@ -473,10 +491,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _restoreProduct(Product product) async {
     try {
-      await context.read<ProductProvider>().addProduct(
-        product.name,
-        store: StoreChoice.of(product),
-      );
+      await context.read<ProductProvider>().restoreProduct(product);
       _showMessage('Produsul e din nou în listă.');
     } catch (e, s) {
       log('Could not restore the product.', name: 'HomeScreen', error: e, stackTrace: s);

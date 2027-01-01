@@ -326,6 +326,15 @@ class MockProductRepository extends _i1.Mock implements _i13.ProductRepository {
           as _i6.Future<void>);
 
   @override
+  _i6.Future<void> restoreProduct(_i14.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
+
+  @override
   _i6.Future<void> checkGuestLimit() =>
       (super.noSuchMethod(
             Invocation.method(#checkGuestLimit, []),
@@ -674,6 +683,15 @@ class MockProductProvider extends _i1.Mock implements _i19.ProductProvider {
             ),
           )
           as _i6.Future<List<_i16.StoreChain>>);
+
+  @override
+  _i6.Future<void> restoreProduct(_i14.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
 
   @override
   _i6.Future<void> deleteProduct(int? id) =>

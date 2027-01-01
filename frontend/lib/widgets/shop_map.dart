@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:developer';
 
 import 'package:buy_beacon/utils/map_pins.dart';
 import 'package:buy_beacon/utils/pin_icons.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -46,6 +48,17 @@ class ShopMap extends StatefulWidget {
 }
 
 class _ShopMapState extends State<ShopMap> {
+  final Map<int, Offset> _touches = {};
+  final Map<String, BitmapDescriptor> _shownIcons = {};
+  final Set<PinLook> _failedLooks = {};
+
+  void _onPointerMove(PointerMoveEvent event) {
+    final start = _touches[event.pointer];
+    if (start == null || (event.position - start).distance <= kTouchSlop) return;
+    _touches.remove(event.pointer);
+    widget.onMoved?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final onLocate = widget.onLocate;
@@ -53,7 +66,10 @@ class _ShopMapState extends State<ShopMap> {
       fit: StackFit.expand,
       children: [
         Listener(
-          onPointerMove: (_) => widget.onMoved?.call(),
+          onPointerDown: (event) => _touches[event.pointer] = event.position,
+          onPointerMove: _onPointerMove,
+          onPointerUp: (event) => _touches.remove(event.pointer),
+          onPointerCancel: (event) => _touches.remove(event.pointer),
           child: GoogleMap(
             initialCameraPosition: widget.initialCameraPosition,
             markers: _markers(MediaQuery.devicePixelRatioOf(context)),
@@ -89,11 +105,12 @@ class _ShopMapState extends State<ShopMap> {
     final missing = <PinLook>{};
     final markers = <Marker>{};
     for (final pin in widget.pins) {
-      final icon = PinIcons.find(pin.look, isSelected: pin.isSelected, pixelRatio: pixelRatio);
-      if (icon == null) {
-        missing.add(pin.look);
-        continue;
-      }
+      final drawn = PinIcons.find(pin.look, isSelected: pin.isSelected, pixelRatio: pixelRatio);
+      final hasFailed = _failedLooks.contains(pin.look);
+      if (drawn == null && !hasFailed) missing.add(pin.look);
+      final icon = drawn ?? (hasFailed ? BitmapDescriptor.defaultMarker : _shownIcons[pin.id]);
+      if (icon == null) continue;
+      _shownIcons[pin.id] = icon;
       markers.add(
         Marker(
           markerId: MarkerId(pin.id),
@@ -111,7 +128,12 @@ class _ShopMapState extends State<ShopMap> {
   }
 
   Future<void> _loadIcons(Set<PinLook> looks, double pixelRatio) async {
-    await PinIcons.load(looks, pixelRatio);
+    try {
+      await PinIcons.load(looks, pixelRatio);
+    } catch (e, s) {
+      log('Could not draw the pins.', name: 'ShopMap', error: e, stackTrace: s);
+      _failedLooks.addAll(looks);
+    }
     if (mounted) setState(() {});
   }
 }

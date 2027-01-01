@@ -239,6 +239,15 @@ class MockProductProvider extends _i1.Mock implements _i5.ProductProvider {
           as _i8.Future<List<_i12.StoreChain>>);
 
   @override
+  _i8.Future<void> restoreProduct(_i6.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
+            returnValue: _i8.Future<void>.value(),
+            returnValueForMissingStub: _i8.Future<void>.value(),
+          )
+          as _i8.Future<void>);
+
+  @override
   _i8.Future<void> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),

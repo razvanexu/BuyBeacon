@@ -128,27 +128,56 @@ void main() {
     expect(find.text('Cel mai apropiat sau ales'), findsOneWidget);
   });
 
-  testWidgets('follows the user until the map is moved or a shop is opened', (tester) async {
+  testWidgets('follows the user until the map is moved', (tester) async {
+    await open(tester);
+    final map = find.byType(ShopMap);
+
+    location.moveTo(44.451);
+    expect(maps.cameraMoves, hasLength(1));
+    location.moveTo(44.451);
+    expect(maps.cameraMoves, hasLength(1));
+
+    final touch = await tester.startGesture(tester.getCenter(map));
+    await touch.moveBy(const Offset(5, 0));
+    await touch.up();
+    location.moveTo(44.452);
+    expect(maps.cameraMoves, hasLength(2));
+
+    await tester.drag(map, const Offset(60, 0), warnIfMissed: false);
+    location.moveTo(44.453);
+    expect(maps.cameraMoves, hasLength(2));
+
+    await tester.tap(find.byTooltip('Poziția mea'));
+    expect(maps.cameraMoves, hasLength(3));
+    location.moveTo(44.454);
+    expect(maps.cameraMoves, hasLength(4));
+  });
+
+  testWidgets('stays at an open shop, then follows the user again', (tester) async {
     await open(tester);
 
-    location.moveTo(44.451);
-    expect(maps.cameraMoves, hasLength(1));
-    location.moveTo(44.451);
-    expect(maps.cameraMoves, hasLength(1));
-
     pin(tester, 'a').onTap();
+    await tester.pump();
+    location.moveTo(44.451);
+    expect(maps.cameraMoves, isEmpty);
+
+    await tester.tap(find.byTooltip('Închide'));
+    await tester.pump();
     location.moveTo(44.452);
     expect(maps.cameraMoves, hasLength(1));
+  });
 
+  testWidgets('a map moved while a shop was open stays where it is', (tester) async {
+    await open(tester);
+
+    pin(tester, 'a').onTap();
     await tester.pump();
-    await tester.tap(find.byTooltip('Poziția mea'));
-    expect(maps.cameraMoves, hasLength(2));
-    location.moveTo(44.453);
-    expect(maps.cameraMoves, hasLength(3));
-
     await tester.drag(find.byType(ShopMap), const Offset(60, 0), warnIfMissed: false);
-    location.moveTo(44.454);
-    expect(maps.cameraMoves, hasLength(3));
+    await tester.tap(find.byTooltip('Închide'));
+    await tester.pump();
+    location.moveTo(44.452);
+
+    expect(maps.cameraMoves, isEmpty);
   });
 
   testWidgets('everything fits on a narrow screen with large text', (tester) async {

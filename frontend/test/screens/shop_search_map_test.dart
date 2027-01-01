@@ -88,5 +88,19 @@ void main() {
       expect(find.textContaining('Distanțe din centrul căutării'), findsOneWidget);
       expect(find.byTooltip('Poziția mea'), findsNothing);
     });
+
+    testWidgets('the two buttons on the map never overlap', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await open(tester);
+
+      final search = tester.getRect(find.widgetWithText(OutlinedButton, 'Caută în această zonă'));
+      final locate = tester.getRect(find.byTooltip('Poziția mea'));
+      expect(search.overlaps(locate), isFalse);
+    });
   });
 }

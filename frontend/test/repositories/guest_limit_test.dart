@@ -57,6 +57,15 @@ void main() {
     );
   });
 
+  test('a deleted product can be put back in its place, even over the limit', () async {
+    when(database.getProducts()).thenAnswer((_) async => products.take(4).toList());
+
+    await repository.restoreProduct(products.last);
+
+    final restored = verify(database.addProduct(captureAny)).captured.single as Product;
+    expect(restored.id, 5);
+  });
+
   test('a guest searches only for the first products', () async {
     await repository.findShopsForProducts(products);
 

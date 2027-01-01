@@ -1027,24 +1027,48 @@ void main() {
 
     testWidgets('a deleted product can be put back where it was', (tester) async {
       const penny = TargetShop(shopId: 'osm:way:7', name: 'Penny', latitude: 44, longitude: 26);
-      when(
-        mockProductProvider.products,
-      ).thenReturn(UnmodifiableListView([Product(id: 5, name: 'lapte', targetShop: penny)]));
+      final milk = Product(id: 5, name: 'lapte', targetShop: penny);
+      when(mockProductProvider.products).thenReturn(UnmodifiableListView([milk]));
       when(mockProductProvider.deleteProduct(5)).thenAnswer((_) async {});
-      when(mockProductProvider.addProduct(any, store: anyNamed('store'))).thenAnswer((_) async {});
+      when(mockProductProvider.restoreProduct(any)).thenAnswer((_) async {});
       await tester.pumpWidget(createHomeScreen());
 
       await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
       await tester.tap(find.text('Anulează'));
       await tester.pumpAndSettle();
 
-      verify(
-        mockProductProvider.addProduct(
-          'lapte',
-          store: const StoreChoice.shop('osm:way:7', 'Penny'),
-        ),
-      ).called(1);
+      verify(mockProductProvider.restoreProduct(milk)).called(1);
       expect(find.text('Produsul e din nou în listă.'), findsOneWidget);
+    });
+
+    testWidgets('a connection error waits until the product can no longer be put back', (
+      tester,
+    ) async {
+      final error = find.textContaining('Magazinele nu au putut fi actualizate.');
+      when(mockProductProvider.products).thenReturn(
+        UnmodifiableListView([Product(id: 5, name: 'lapte'), Product(id: 6, name: 'unt')]),
+      );
+      when(mockProductProvider.deleteProduct(any)).thenAnswer((_) async {});
+      await tester.pumpWidget(createHomeScreen());
+      await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
+
+      final failed = ShoppingState(hasConnectionError: true);
+      when(mockShoppingOrchestrator.currentState).thenReturn(failed);
+      orchestratorStreamController
+        ..add(failed)
+        ..add(failed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Anulează'), findsOneWidget);
+      expect(error, findsNothing);
+
+      await chooseFrom(tester, 'Opțiuni pentru unt', 'Șterge produsul');
+      expect(find.text('Anulează'), findsOneWidget);
+      expect(error, findsNothing);
+
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(find.text('Anulează'), findsNothing);
+      expect(error, findsOneWidget);
     });
   });
 
@@ -1212,6 +1236,25 @@ void main() {
       expect(find.text('Oprești BuyBeacon?'), findsNothing);
       verifyNever(mockShoppingOrchestrator.shutdown());
       expect(closedApp(), isFalse);
+    });
+
+    testWidgets('while it stops, nothing else can be pressed', (tester) async {
+      final stopping = Completer<void>();
+      when(mockShoppingOrchestrator.shutdown()).thenAnswer((_) => stopping.future);
+      await tester.pumpWidget(createHomeScreen());
+      await chooseFrom(tester, 'Meniu', 'Oprește BuyBeacon');
+
+      await tester.tap(find.text('Oprește'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Se oprește BuyBeacon...'), findsOneWidget);
+      expect(closedApp(), isFalse);
+
+      stopping.complete();
+      await tester.pumpAndSettle();
+      expect(closedApp(), isTrue);
     });
 
     testWidgets('confirming shuts everything down, then closes the app', (

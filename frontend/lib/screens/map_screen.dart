@@ -28,7 +28,8 @@ class _MapScreenState extends State<MapScreen> {
   late final LocationService _locationService = context.read<LocationService>();
   GoogleMapController? _map;
   LatLng? _center;
-  bool _followsUser = true;
+  bool _isMapMoved = false;
+  bool _isFollowPaused = false;
   String? _selectedKey;
 
   @override
@@ -51,7 +52,8 @@ class _MapScreenState extends State<MapScreen> {
 
   void _followUser() {
     final position = _userPosition;
-    if (!_followsUser || _map == null || position == null || position == _center) return;
+    if (_isMapMoved || _isFollowPaused) return;
+    if (_map == null || position == null || position == _center) return;
     _center = position;
     _map!.animateCamera(CameraUpdate.newLatLng(position));
   }
@@ -59,18 +61,22 @@ class _MapScreenState extends State<MapScreen> {
   void _returnToUser() {
     final position = _userPosition;
     if (position == null) return;
-    _followsUser = true;
+    _isMapMoved = false;
+    _isFollowPaused = false;
     _center = position;
     _map?.animateCamera(CameraUpdate.newLatLngZoom(position, _zoom));
   }
 
   void _select(ShopLocation shop) {
-    _followsUser = false;
+    _isFollowPaused = true;
     setState(() => _selectedKey = shop.key);
   }
 
   void _closeDetails() {
-    if (_selectedKey != null) setState(() => _selectedKey = null);
+    if (_selectedKey == null) return;
+    _isFollowPaused = false;
+    _center = null;
+    setState(() => _selectedKey = null);
   }
 
   @override
@@ -125,7 +131,7 @@ class _MapScreenState extends State<MapScreen> {
                   ],
                   onMapCreated: (map) => _map = map,
                   onLocate: _returnToUser,
-                  onMoved: () => _followsUser = false,
+                  onMoved: () => _isMapMoved = true,
                   onTap: _closeDetails,
                 ),
               ),
