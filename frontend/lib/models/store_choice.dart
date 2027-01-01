@@ -24,7 +24,7 @@ class StoreChoice {
   bool get isChain => chainId != null;
 
   String get label => isAnywhere
-      ? 'Oriunde'
+      ? 'Orice magazin'
       : isChain
       ? 'Orice $_name'
       : _name!;

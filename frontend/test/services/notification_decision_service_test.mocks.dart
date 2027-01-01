@@ -199,6 +199,11 @@ class MockLocationService extends _i1.Mock implements _i10.LocationService {
           as bool);
 
   @override
+  bool get isTracking =>
+      (super.noSuchMethod(Invocation.getter(#isTracking), returnValue: false)
+          as bool);
+
+  @override
   bool get hasListeners =>
       (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
           as bool);
@@ -227,6 +232,15 @@ class MockLocationService extends _i1.Mock implements _i10.LocationService {
   _i6.Future<void> openPowerManager() =>
       (super.noSuchMethod(
             Invocation.method(#openPowerManager, []),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> openBatterySettings() =>
+      (super.noSuchMethod(
+            Invocation.method(#openBatterySettings, []),
             returnValue: _i6.Future<void>.value(),
             returnValueForMissingStub: _i6.Future<void>.value(),
           )
@@ -306,6 +320,15 @@ class MockProductRepository extends _i1.Mock implements _i13.ProductRepository {
   }) =>
       (super.noSuchMethod(
             Invocation.method(#addProduct, [product], {#store: store}),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
+
+  @override
+  _i6.Future<void> restoreProduct(_i14.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
             returnValue: _i6.Future<void>.value(),
             returnValueForMissingStub: _i6.Future<void>.value(),
           )
@@ -660,6 +683,15 @@ class MockProductProvider extends _i1.Mock implements _i19.ProductProvider {
             ),
           )
           as _i6.Future<List<_i16.StoreChain>>);
+
+  @override
+  _i6.Future<void> restoreProduct(_i14.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
 
   @override
   _i6.Future<void> deleteProduct(int? id) =>

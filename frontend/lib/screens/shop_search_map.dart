@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 
+import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/repositories/shop_search_repository.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
+import 'package:buy_beacon/utils/map_pins.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
 import 'package:buy_beacon/widgets/shop_map.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -20,13 +24,6 @@ List<ShopDistance> shopsByDistance(List<ShopLocation> shops, LatLng origin) {
     final distance = a.meters.compareTo(b.meters);
     return distance != 0 ? distance : a.shop.shopId!.compareTo(b.shop.shopId!);
   });
-}
-
-String shopDistanceLabel(double meters, {required bool fromUser}) {
-  final distance = meters < 1000
-      ? '${meters.round()} m'
-      : '${(meters / 1000).toStringAsFixed(2).replaceAll(".", ",")} km';
-  return fromUser ? '$distance de tine' : '$distance de centrul căutării';
 }
 
 class ShopSearchMap extends StatefulWidget {
@@ -53,6 +50,8 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
   GoogleMapController? _map;
   ShopLocation? _selected;
   final _list = ScrollController();
+
+  static const double _rowHeight = 72;
 
   @override
   void dispose() {
@@ -115,13 +114,14 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_list.hasClients || _selected != shop) return;
-      final offset = index * 72.0;
+      final offset = index * _rowHeight;
       _list.jumpTo(math.min(offset, _list.position.maxScrollExtent));
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final (:center, :shops, :radiusMeters) = widget.results;
     final user = context.watch<LocationService>().userLocation;
     final origin = user == null ? center : LatLng(user.latitude, user.longitude);
@@ -136,52 +136,71 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
             children: [
               ShopMap(
                 initialCameraPosition: CameraPosition(target: center, zoom: 11),
-                locationAvailable: user != null,
                 picking: true,
                 onMapCreated: (controller) {
                   _map = controller;
                   _fit();
                 },
-                markers: {
+                onLocate: user == null
+                    ? null
+                    : () => _map?.animateCamera(CameraUpdate.newLatLngZoom(origin, 15)),
+                pins: [
                   for (final (index, row) in rows.indexed)
-                    Marker(
-                      markerId: MarkerId(row.shop.shopId!),
+                    ShopPin(
+                      id: row.shop.shopId!,
                       position: _point(row.shop),
-                      icon: BitmapDescriptor.defaultMarkerWithHue(
-                        selected == row.shop ? BitmapDescriptor.hueViolet : BitmapDescriptor.hueRed,
+                      look: (
+                        category: CategoryStyle.other,
+                        tone: selected == row.shop ? PinTone.picked : PinTone.result,
                       ),
-                      consumeTapEvents: true,
+                      isSelected: selected == row.shop,
                       onTap: () => _select(row.shop, index, fromPin: true),
                     ),
-                },
+                ],
               ),
-              Align(
-                alignment: Alignment.topLeft,
-                child: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.search),
-                  label: const Text('Caută în această zonă'),
-                  onPressed: widget.onSearch == null
-                      ? null
-                      : () async {
-                          final bounds = await _map?.getVisibleRegion();
-                          if (mounted && bounds != null) widget.onSearch?.call(bounds);
-                        },
+              Positioned(
+                left: 12,
+                top: 12,
+                right: 72,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.search),
+                    label: const Text('Caută în această zonă'),
+                    onPressed: widget.onSearch == null
+                        ? null
+                        : () async {
+                            final bounds = await _map?.getVisibleRegion();
+                            if (mounted && bounds != null) widget.onSearch?.call(bounds);
+                          },
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        if (!widget.nearby && !widget.viewport && radiusMeters != null && radiusMeters > 0)
-          Text(
-            'Rază de căutare: ${(radiusMeters / 1000).toStringAsFixed(1).replaceAll(".", ",")} km',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
         if (shops.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              '${shops.length} ${shops.length == 1 ? "magazin" : "magazine"} · ${shops.first.isOpenStreetMap ? "© OpenStreetMap contributors" : "Google Maps"}',
-              style: Theme.of(context).textTheme.bodySmall,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  shops.length == 1 ? '1 magazin' : '${shops.length} magazine',
+                  style: theme.textTheme.titleSmall,
+                ),
+                Text(
+                  [
+                    if (user == null) 'Distanțe din centrul căutării',
+                    if (!widget.nearby && !widget.viewport && (radiusMeters ?? 0) > 0)
+                      'Raza căutării: ${shortDistance(radiusMeters!.toDouble())}',
+                    shops.first.isOpenStreetMap ? '© OpenStreetMap contributors' : 'Google Maps',
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
         Expanded(
@@ -196,15 +215,22 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
               : ListView.builder(
                   controller: _list,
                   itemCount: shops.length,
-                  itemExtent: 72,
+                  itemExtent: _rowHeight,
                   itemBuilder: (_, index) {
                     final (:shop, :meters) = rows[index];
-                    return ListTile(
-                      selected: selected == shop,
-                      selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-                      leading: Icon(selected == shop ? Icons.check_circle : Icons.place_outlined),
-                      title: Text(shop.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(shopDistanceLabel(meters, fromUser: user != null)),
+                    return ChoiceTile(
+                      leading: Icon(
+                        CategoryStyle.other.icon,
+                        color: (selected == shop ? PinTone.picked : PinTone.result).color
+                            .readableOn(theme.brightness),
+                      ),
+                      title: shop.name,
+                      titleMaxLines: 1,
+                      trailing: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text(shortDistance(meters), style: theme.textTheme.bodyMedium),
+                      ),
+                      isSelected: selected == shop,
                       onTap: () => _select(shop, index),
                     );
                   },
@@ -212,16 +238,12 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
         ),
         if (selected != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: SizedBox(
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => widget.onChoose(StoreChoice.shop(selected.shopId!, selected.name)),
-                child: Text(
-                  'Alege ${selected.name} · ${shopDistanceLabel(calculateDistance(origin, _point(selected)), fromUser: user != null)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text('Alege ${selected.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ),
           ),

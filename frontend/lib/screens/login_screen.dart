@@ -6,6 +6,7 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/account_validators.dart';
 import 'package:buy_beacon/widgets/account_form.dart';
 import 'package:buy_beacon/widgets/email_field.dart';
+import 'package:buy_beacon/widgets/form_link.dart';
 import 'package:buy_beacon/widgets/password_field.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -73,6 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
       future: _emailOptions,
       builder: (context, options) => AccountForm(
         title: 'Conectare',
+        intro: 'Intră în cont ca să îți folosești lista de cumpărături.',
         submitLabel: 'Conectează-te',
         onSubmit: _login,
         fields: (submit) => [
@@ -85,13 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
         footer: [
-          if (options.data == true)
-            TextButton(onPressed: _openReset, child: const Text('Ai uitat parola?')),
-          OutlinedButton(onPressed: _openRegister, child: const Text('Creează cont')),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Continuă fără cont'),
-          ),
+          if (options.data == true) FormLink('Ai uitat parola?', onPressed: _openReset),
+          FormLink('Creează cont', onPressed: _openRegister),
+          FormLink('Continuă fără cont', onPressed: () => Navigator.pop(context)),
         ],
       ),
     );

@@ -2,6 +2,7 @@ import 'package:buy_beacon/screens/account_code_screen.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/account_validators.dart';
 import 'package:buy_beacon/widgets/account_form.dart';
+import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/password_field.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -62,6 +63,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       submitLabel: 'Schimbă parola',
       onSubmit: _changePassword,
       fields: (submit) => [
+        const Notice('Pe celelalte telefoane va trebui să te conectezi din nou.', isWarning: true),
         PasswordField(
           controller: _currentController,
           label: 'Parola actuală',
@@ -72,6 +74,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           label: 'Parola nouă',
           validator: _validateChangedPassword,
           isNew: true,
+          hint: newPasswordHint,
         ),
         PasswordField(
           controller: _repeatedController,
@@ -80,7 +83,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           isNew: true,
           onSubmitted: submit,
         ),
-        const Text('Pe celelalte telefoane va trebui să te conectezi din nou.'),
       ],
     );
   }

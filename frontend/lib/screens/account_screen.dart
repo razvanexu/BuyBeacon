@@ -1,6 +1,7 @@
 import 'package:buy_beacon/screens/change_password_screen.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -34,25 +35,46 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final email = context.watch<SessionService>().email;
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Contul meu')),
       body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
         children: [
-          ListTile(
-            leading: const Icon(Icons.account_circle),
-            title: Text(email ?? 'Nu ești conectat.'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      'Contul tău BuyBeacon',
+                      style: theme.textTheme.bodyMedium!.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(email ?? 'Nu ești conectat.', style: theme.textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ),
           ),
           if (email != null) ...[
-            const Divider(),
-            ListTile(
+            ChoiceTile(
               leading: const Icon(Icons.lock_outline),
-              title: const Text('Schimbă parola'),
+              title: 'Schimbă parola',
+              trailing: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Icon(Icons.chevron_right),
+              ),
               onTap: _changePassword,
             ),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Deconectare'),
-              onTap: _logout,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: OutlinedButton(onPressed: _logout, child: const Text('Deconectare')),
             ),
           ],
         ],

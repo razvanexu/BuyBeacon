@@ -239,6 +239,15 @@ class MockProductProvider extends _i1.Mock implements _i5.ProductProvider {
           as _i8.Future<List<_i12.StoreChain>>);
 
   @override
+  _i8.Future<void> restoreProduct(_i6.Product? product) =>
+      (super.noSuchMethod(
+            Invocation.method(#restoreProduct, [product]),
+            returnValue: _i8.Future<void>.value(),
+            returnValueForMissingStub: _i8.Future<void>.value(),
+          )
+          as _i8.Future<void>);
+
+  @override
   _i8.Future<void> deleteProduct(int? id) =>
       (super.noSuchMethod(
             Invocation.method(#deleteProduct, [id]),
@@ -369,6 +378,11 @@ class MockLocationService extends _i1.Mock implements _i16.LocationService {
           as bool);
 
   @override
+  bool get isTracking =>
+      (super.noSuchMethod(Invocation.getter(#isTracking), returnValue: false)
+          as bool);
+
+  @override
   bool get hasListeners =>
       (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
           as bool);
@@ -397,6 +411,15 @@ class MockLocationService extends _i1.Mock implements _i16.LocationService {
   _i8.Future<void> openPowerManager() =>
       (super.noSuchMethod(
             Invocation.method(#openPowerManager, []),
+            returnValue: _i8.Future<void>.value(),
+            returnValueForMissingStub: _i8.Future<void>.value(),
+          )
+          as _i8.Future<void>);
+
+  @override
+  _i8.Future<void> openBatterySettings() =>
+      (super.noSuchMethod(
+            Invocation.method(#openBatterySettings, []),
             returnValue: _i8.Future<void>.value(),
             returnValueForMissingStub: _i8.Future<void>.value(),
           )

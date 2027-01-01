@@ -36,6 +36,7 @@ void main() {
     await open(tester, ' lapte ');
 
     verify(provider.searchCategories('lapte')).called(1);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
     expect(find.text('în Produse lactate'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Lapte')).dy,
@@ -55,6 +56,18 @@ void main() {
 
     verify(provider.searchCategories('lapt')).called(1);
     verifyNoMoreInteractions(provider);
+  });
+
+  testWidgets('an emptied field shows the suggestions for the product again', (tester) async {
+    await open(tester, 'x');
+    await tester.enterText(find.byType(TextField), 'cuie');
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
+    clearInteractions(provider);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+    verify(provider.searchCategories('x')).called(1);
   });
 
   testWidgets('an older answer does not replace a newer one', (tester) async {

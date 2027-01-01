@@ -265,6 +265,11 @@ class ProductProvider extends ChangeNotifier {
 
   Future<List<StoreChain>> getChains() => _productRepository.getChains();
 
+  Future<void> restoreProduct(Product product) async {
+    _validName(product.name);
+    await _changeList(() => _productRepository.restoreProduct(product));
+  }
+
   Future<void> deleteProduct(int id) {
     return _changeList(() => _productRepository.deleteProduct(id));
   }

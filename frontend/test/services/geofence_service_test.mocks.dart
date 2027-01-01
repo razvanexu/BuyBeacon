@@ -118,6 +118,11 @@ class MockLocationService extends _i1.Mock implements _i6.LocationService {
           as bool);
 
   @override
+  bool get isTracking =>
+      (super.noSuchMethod(Invocation.getter(#isTracking), returnValue: false)
+          as bool);
+
+  @override
   bool get hasListeners =>
       (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
           as bool);
@@ -146,6 +151,15 @@ class MockLocationService extends _i1.Mock implements _i6.LocationService {
   _i3.Future<void> openPowerManager() =>
       (super.noSuchMethod(
             Invocation.method(#openPowerManager, []),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
+  _i3.Future<void> openBatterySettings() =>
+      (super.noSuchMethod(
+            Invocation.method(#openBatterySettings, []),
             returnValue: _i3.Future<void>.value(),
             returnValueForMissingStub: _i3.Future<void>.value(),
           )

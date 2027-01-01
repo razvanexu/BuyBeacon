@@ -28,6 +28,7 @@ class LocationService extends ChangeNotifier {
   // OEMs known to aggressively kill background apps (MIUI/HyperOS, etc.) that
   // haven't yet exempted the app from battery optimization.
   bool _needsPowerManagerPrompt = false;
+  bool? _hasBatteryLimits;
   late final TrackingStarter _starter = TrackingStarter(
     isPermitted: () async => _allowsTracking(await tl.Tracelet.getLocationAuthorization()),
     requestPermission: _requestPermission,
@@ -35,6 +36,10 @@ class LocationService extends ChangeNotifier {
   );
 
   bool get needsPowerManagerPrompt => _needsPowerManagerPrompt;
+
+  bool? get hasBatteryLimits => _hasBatteryLimits;
+
+  bool get isTracking => _starter.isStarted;
 
   AppLocation _toAppLocation(tl.Location location) => AppLocation(
     latitude: location.coords.latitude,
@@ -59,6 +64,7 @@ class LocationService extends ChangeNotifier {
     // (CannotPostForegroundServiceNotificationException), not just log an
     // error.
     await _starter.start();
+    notifyListeners();
 
     if (await tl.Tracelet.getLocationAuthorization() == tl.AuthorizationStatus.whenInUse) {
       _requestPermission();
@@ -68,6 +74,7 @@ class LocationService extends ChangeNotifier {
   Future<void> startIfPermitted() async {
     try {
       await _starter.retry();
+      notifyListeners();
     } catch (e) {
       log('[LocationService] Could not check the permission: $e', name: 'LocationService', error: e);
       DebugFileLogger().log('LocationService.startIfPermitted failed: $e');
@@ -171,6 +178,7 @@ class LocationService extends ChangeNotifier {
       final isIgnoringBatteryOptimizations =
           health['isIgnoringBatteryOptimizations'] == true;
       _needsPowerManagerPrompt = isAggressiveOem;
+      _hasBatteryLimits = !isIgnoringBatteryOptimizations;
       log(
         '[LocationService] Settings health: isAggressiveOem=$isAggressiveOem, '
         'isIgnoringBatteryOptimizations=$isIgnoringBatteryOptimizations',
@@ -197,6 +205,15 @@ class LocationService extends ChangeNotifier {
     } catch (e) {
       log('[LocationService] showPowerManager() failed: $e', name: 'LocationService', error: e);
       DebugFileLogger().log('LocationService.openPowerManager failed: $e');
+    }
+  }
+
+  Future<void> openBatterySettings() async {
+    try {
+      if (!await tl.Tracelet.openBatterySettings()) await tl.Tracelet.openAppSettings();
+    } catch (e) {
+      log('Could not open the battery settings.', name: 'LocationService', error: e);
+      DebugFileLogger().log('LocationService.openBatterySettings failed: $e');
     }
   }
 

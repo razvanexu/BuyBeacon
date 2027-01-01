@@ -2,8 +2,14 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:buy_beacon/models/category_option.dart';
+import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
+import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/loading_bar.dart';
+import 'package:buy_beacon/widgets/screen_title.dart';
+import 'package:buy_beacon/widgets/section_title.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -20,10 +26,8 @@ class CategoryPickerScreen extends StatefulWidget {
 class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
   static const Duration _typingPause = Duration(milliseconds: 400);
 
-  late final TextEditingController _searchController = TextEditingController(
-    text: widget.productName.trim(),
-  );
-  late String _searchedText = _searchController.text;
+  final TextEditingController _searchController = TextEditingController();
+  late String _searchedText = _query;
   Timer? _typingTimer;
   int _searchNumber = 0;
   List<CategoryOption> _suggestions = [];
@@ -44,9 +48,14 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
     super.dispose();
   }
 
-  void _onTextChanged(String text) {
+  String get _query {
+    final typed = _searchController.text.trim();
+    return typed.isEmpty ? widget.productName.trim() : typed;
+  }
+
+  void _onTextChanged(String _) {
     _typingTimer?.cancel();
-    if (text.trim() == _searchedText) return;
+    if (_query == _searchedText) return;
     _typingTimer = Timer(_typingPause, _load);
   }
 
@@ -54,7 +63,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
     _typingTimer?.cancel();
     final provider = context.read<ProductProvider>();
     final number = ++_searchNumber;
-    final text = _searchController.text.trim();
+    final text = _query;
     setState(() {
       _searchedText = text;
       _isLoading = true;
@@ -86,10 +95,10 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Alege categoria'),
+        title: ScreenTitle('Alege categoria', subtitle: widget.productName),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4.0),
-          child: _isLoading ? const LinearProgressIndicator() : const SizedBox(height: 4.0),
+          child: _isLoading ? const LoadingBar() : const SizedBox(height: 4.0),
         ),
       ),
       body: Column(
@@ -101,7 +110,6 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
               decoration: const InputDecoration(
                 labelText: 'Caută o categorie',
                 prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
               ),
               textInputAction: TextInputAction.search,
               onChanged: _onTextChanged,
@@ -125,7 +133,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
             trailing: TextButton(onPressed: _load, child: const Text('Reîncearcă')),
           ),
         if (_suggestions.isNotEmpty) ...[
-          _buildHeader('Sugestii'),
+          const SectionTitle('Sugestii'),
           ..._suggestions.map(_buildOption),
         ] else if (!_isLoading && error == null && _searchedText.isNotEmpty)
           ListTile(
@@ -136,26 +144,21 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
             ),
           ),
         if (_mainCategories.isNotEmpty) ...[
-          _buildHeader('Categorii principale'),
+          const SectionTitle('Categorii principale'),
           ..._mainCategories.map(_buildOption),
         ],
       ],
     );
   }
 
-  Widget _buildHeader(String text) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 4.0),
-      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-    );
-  }
-
   Widget _buildOption(CategoryOption option) {
     final parentName = option.parentName;
-    return ListTile(
-      title: Text(option.name),
+    final style = CategoryStyle.fromCategoryId(option.id);
+    return ChoiceTile(
+      leading: Icon(style.icon, color: style.color.readableOn(Theme.of(context).brightness)),
+      title: option.name,
       subtitle: parentName == null ? null : Text('în $parentName'),
-      selected: option.id == widget.selectedCategoryId,
+      isSelected: option.id == widget.selectedCategoryId,
       onTap: () => Navigator.pop(context, option),
     );
   }

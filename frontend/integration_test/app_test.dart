@@ -1,4 +1,5 @@
 import 'package:buy_beacon/main.dart' as app;
+import 'package:buy_beacon/widgets/product_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -13,6 +14,13 @@ void main() {
     print('${record.level.name}: ${record.time}: ${record.message}');
   });
 
+  Future<void> deleteFirstProduct(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.more_horiz).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Șterge produsul'));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  }
+
   group('E2E Test - Happy Path (BACKEND MUST BE RUNNING)', () {
     testWidgets('Full user journey: add, duplicate, delete, and receive notification', (
       WidgetTester tester,
@@ -25,7 +33,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
       //clear existing products from the list
-      final allListTiles = tester.widgetList<ListTile>(find.byType(ListTile));
+      final allListTiles = tester.widgetList<ProductTile>(find.byType(ProductTile));
       final initialItemCount = allListTiles.length;
 
       //find the widgets needed for interaction
@@ -37,13 +45,12 @@ void main() {
         log.info('Found $initialItemCount existing products. Clearing list...');
 
         for (int i = 0; i < initialItemCount; i++) {
-          await tester.tap(find.byIcon(Icons.delete_outline).first);
-          await tester.pumpAndSettle(Duration(seconds: 3));
+          await deleteFirstProduct(tester);
         }
         log.info('Finished clearing list');
       }
       //Verify clean state - list is cleared
-      expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
+      expect(find.text('Lista ta e goală'), findsOneWidget);
 
       //ACT & Assert
       //Simulate user input
@@ -59,9 +66,8 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 5));
 
       //Verify final state. New product should be visible in listview
-      expect(find.byType(ListView), findsOneWidget);
       expect(find.text(newProductText), findsOneWidget);
-      expect(find.text('Lista ta de cumpărături este goală.'), findsNothing);
+      expect(find.text('Lista ta e goală'), findsNothing);
 
       //ACT & ASSERT: Attempt to add duplicate
       await tester.enterText(textField, newProductText);
@@ -69,22 +75,18 @@ void main() {
       await tester.tap(addButton);
       await tester.pumpAndSettle(Duration(seconds: 5));
 
-      final listTiles = tester.widgetList<ListTile>(find.byType(ListTile));
+      final listTiles = tester.widgetList<ProductTile>(find.byType(ProductTile));
       expect(listTiles.length, 1, reason: 'List should not contain duplicate products');
 
       //ACT & ASSERT : Delete product
-      final deleteButton = find.byIcon(Icons.delete_outline);
-      expect(deleteButton, findsOneWidget);
-
-      await tester.tap(deleteButton);
-      await tester.pumpAndSettle(Duration(seconds: 5));
+      await deleteFirstProduct(tester);
 
       await Future.delayed(const Duration(milliseconds: 500));
       await tester.pump();
 
       //verify the list is empty again
-      expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
-      expect(find.byType(ListView), findsNothing);
+      expect(find.text('Lista ta e goală'), findsOneWidget);
+      expect(find.byType(ProductTile), findsNothing);
     });
   });
 

@@ -28,6 +28,10 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/session_store.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/notice.dart';
+import 'package:buy_beacon/widgets/product_tile.dart';
+import 'package:buy_beacon/widgets/store_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -73,6 +77,9 @@ void main() {
     when(mockShoppingOrchestrator.currentState).thenReturn(ShoppingState());
     when(mockLocationService.needsPowerManagerPrompt).thenReturn(false);
     when(mockLocationService.userLocation).thenReturn(null);
+    when(mockLocationService.isTracking).thenReturn(false);
+    when(mockLocationService.hasBatteryLimits).thenReturn(false);
+    when(mockLocationService.refreshSettingsHealth()).thenAnswer((_) async {});
   });
 
   tearDown(() {
@@ -92,6 +99,19 @@ void main() {
       ],
       child: const MaterialApp(home: HomeScreen()),
     );
+  }
+
+  Future<void> chooseFrom(WidgetTester tester, String menu, String action) async {
+    await tester.tap(find.byTooltip(menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> flagPowerManager() async {
+    FlutterSecureStorage.setMockInitialValues({'shop_preference': 'closest'});
+    await settingsService.initialize();
+    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
   }
 
   Future<void> logIn() async {
@@ -121,7 +141,12 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.text('Lista ta de cumpărături este goală.'), findsOneWidget);
+    expect(find.text('Lista ta e goală'), findsOneWidget);
+    expect(find.textContaining('Monitorizare'), findsNothing);
+
+    await tester.tap(find.text('Adaugă primul produs'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('should display a list of products when products exist', (WidgetTester tester) async {
@@ -133,8 +158,9 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.byType(ListView), findsOneWidget);
+    expect(find.byType(ProductTile), findsOneWidget);
     expect(find.text('Test Product'), findsOneWidget);
+    expect(find.text('1 produs'), findsOneWidget);
   });
 
   testWidgets('tapping the add button should add directly when the category is already known', (
@@ -228,11 +254,35 @@ void main() {
     );
     await tester.pumpWidget(createHomeScreen());
 
-    Text? subtitleOf(String product) =>
-        tester.widget<ListTile>(find.widgetWithText(ListTile, product)).subtitle as Text?;
-    expect(subtitleOf('lapte')?.data, 'În stoc la Prima · 200 m');
-    expect(subtitleOf('unt')?.data, 'Stoc vechi');
-    expect(subtitleOf('cafea'), isNull);
+    List<String?> textsOf(String product) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.widgetWithText(ProductTile, product),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data)
+        .toList();
+    expect(textsOf('lapte'), ['lapte', 'În stoc', 'Prima · 200 m']);
+    expect(textsOf('unt'), ['unt', 'Stoc vechi']);
+    expect(textsOf('cafea'), ['cafea', 'Posibil', 'Prima · 200 m']);
+    expect(
+      find.descendant(of: find.byType(StoreHeader).first, matching: find.text('16,7 km')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the list says when the shops nearby are watched', (tester) async {
+    when(
+      mockProductProvider.products,
+    ).thenReturn(UnmodifiableListView([for (var i = 1; i < 3; i++) Product(id: i, name: 'p$i')]));
+    await tester.pumpWidget(createHomeScreen());
+    expect(find.text('2 produse'), findsOneWidget);
+
+    when(mockLocationService.isTracking).thenReturn(true);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(createHomeScreen());
+    expect(find.text('2 produse · Monitorizare activă'), findsOneWidget);
   });
 
   testWidgets('asks which shop to show, and the answer can be changed later', (tester) async {
@@ -243,17 +293,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(settingsService.shopPreference, ShopPreference.inStock);
 
-    await tester.tap(find.byTooltip('Setări'));
-    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'Meniu', 'Setări');
     expect(find.text('Ce magazin îți arătăm?'), findsOneWidget);
     await tester.tap(find.text('Cel mai apropiat'));
     await tester.pumpAndSettle();
 
     expect(settingsService.shopPreference, ShopPreference.closest);
-    final radio = tester.widget<RadioGroup<ShopPreference>>(
-      find.byType(RadioGroup<ShopPreference>),
+    expect(
+      tester
+          .widget<ChoiceTile>(find.widgetWithText(ChoiceTile, ShopPreference.closest.label))
+          .isSelected,
+      isTrue,
     );
-    expect(radio.groupValue, ShopPreference.closest);
   });
 
   testWidgets('the name of the app is whole on a narrow screen', (tester) async {
@@ -265,10 +316,68 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     final title = tester.renderObject<RenderParagraph>(find.text('BuyBeacon'));
-    expect(
-      title.size.width,
-      greaterThanOrEqualTo(title.getMaxIntrinsicWidth(double.infinity)),
+    expect(title.size.width, greaterThanOrEqualTo(title.getMaxIntrinsicWidth(double.infinity)));
+  });
+
+  testWidgets('everything fits on a narrow screen with large text', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    const name = 'Lapte semidegresat fără lactoză 1,5%';
+    const shop = TargetShop(
+      shopId: 'store:7',
+      name: 'Magazinul de la colțul străzii',
+      latitude: 44.45,
+      longitude: 26.07,
     );
+    await flagPowerManager();
+    when(mockLocationService.userLocation).thenReturn(
+      const AppLocation(latitude: 44.45, longitude: 26.07, accuracy: 5, isMoving: false),
+    );
+    when(
+      mockProductProvider.products,
+    ).thenReturn(UnmodifiableListView([Product(id: 1, name: name, targetShop: shop)]));
+    when(mockProductProvider.searchCategories(any)).thenAnswer((_) async => []);
+    when(mockProductProvider.getMainCategories()).thenAnswer((_) async => []);
+    when(mockShoppingOrchestrator.knownShops()).thenAnswer((_) async => []);
+    when(mockShoppingOrchestrator.currentState).thenReturn(
+      ShoppingState(
+        shopLocations: [
+          ShopLocation(
+            shopId: 'store:7',
+            name: shop.name,
+            latitude: 44.45,
+            longitude: 26.07,
+            products: [name],
+            targetProducts: [name],
+            availability: const {name: StockState.notSold},
+          ),
+        ],
+      ),
+    );
+    await logIn();
+    await tester.pumpWidget(createHomeScreen());
+    await tester.scrollUntilVisible(
+      find.text('Nu se vinde aici'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    await chooseFrom(tester, 'Opțiuni pentru $name', 'Schimbă categoria');
+    expect(find.byType(CategoryPickerScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'Opțiuni pentru $name', 'Alege magazinul');
+    expect(find.byType(TargetShopScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text('Un produs selectat'), findsOneWidget);
   });
 
   testWidgets('coming back to the app reads the list, then the stock', (tester) async {
@@ -287,7 +396,6 @@ void main() {
       mockShoppingOrchestrator.refreshStock(onlyIfOld: true),
     ]);
     expect(find.textContaining('Stocul nu a putut fi actualizat.'), findsOneWidget);
-    expect(find.byTooltip('Actualizează stocul'), findsOneWidget);
   });
 
   testWidgets('an error that came while another screen was open is not shown later', (
@@ -295,9 +403,7 @@ void main() {
   ) async {
     await tester.pumpWidget(createHomeScreen());
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-    navigator.push(
-      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
-    );
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))));
     await tester.pumpAndSettle();
     orchestratorStreamController.add(ShoppingState(hasConnectionError: true));
     await tester.pumpAndSettle();
@@ -319,9 +425,7 @@ void main() {
     ).thenAnswer((_) async => StockRefresh.failed);
     await tester.pumpWidget(createHomeScreen());
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-    navigator.push(
-      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))),
-    );
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Harta'))));
     await tester.pumpAndSettle();
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -350,7 +454,7 @@ void main() {
     when(mockProductProvider.chooseCategory(any, any)).thenAnswer((_) async {});
     await tester.pumpWidget(createHomeScreen());
 
-    await tester.tap(find.text('Alege categoria ca să căutăm magazine'));
+    await tester.tap(find.text('Alege categoria'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Caiete'));
     await tester.pumpAndSettle();
@@ -361,12 +465,12 @@ void main() {
 
   testWidgets('a signed-in user can replace an existing product category', (tester) async {
     await logIn();
-    when(mockProductProvider.products).thenReturn(
-      UnmodifiableListView([Product(id: 1, name: 'cafea')]),
-    );
-    when(mockShoppingOrchestrator.currentState).thenReturn(
-      ShoppingState(productCategories: const {'cafea': food}),
-    );
+    when(
+      mockProductProvider.products,
+    ).thenReturn(UnmodifiableListView([Product(id: 1, name: 'cafea')]));
+    when(
+      mockShoppingOrchestrator.currentState,
+    ).thenReturn(ShoppingState(productCategories: const {'cafea': food}));
     when(mockProductProvider.searchCategories('cafea')).thenAnswer(
       (_) async => const [
         CategoryOption(id: 'fb-1-3', name: 'Cafea'),
@@ -377,8 +481,7 @@ void main() {
     when(mockProductProvider.chooseCategory(any, any)).thenAnswer((_) async {});
     await tester.pumpWidget(createHomeScreen());
 
-    await tester.tap(find.byTooltip('Schimbă categoria'));
-    await tester.pumpAndSettle();
+    await chooseFrom(tester, 'Opțiuni pentru cafea', 'Schimbă categoria');
     expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'Cafea')).selected, isTrue);
     await tester.tap(find.text('Pâine'));
     await tester.pumpAndSettle();
@@ -438,8 +541,7 @@ void main() {
         ],
       );
       await tester.pumpWidget(createHomeScreen());
-      await tester.tap(find.byTooltip('Alege magazinul'));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Opțiuni pentru cafea', 'Alege magazinul');
     }
 
     StoreChoice chosen() {
@@ -520,7 +622,7 @@ void main() {
       await logIn();
       await open(tester);
 
-      expect(find.text('La 0,35 km'), findsOneWidget);
+      expect(find.text('350 m'), findsOneWidget);
       expect(find.text('Date magazine: © OpenStreetMap contributors, Google Maps'), findsOneWidget);
       await tester.tap(find.text('Penny'));
       await tester.pumpAndSettle();
@@ -546,8 +648,7 @@ void main() {
       await open(tester, target: mega);
       await tester.tap(find.text('Mega Image'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Alege magazinul'));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Opțiuni pentru cafea', 'Alege magazinul');
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -562,8 +663,7 @@ void main() {
       when(
         mockShoppingOrchestrator.knownShops(),
       ).thenAnswer((_) async => throw const SocketException('x'));
-      await tester.tap(find.byTooltip('Alege magazinul'));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Opțiuni pentru cafea', 'Alege magazinul');
 
       expect(find.textContaining('Verifică internetul'), findsOneWidget);
       when(mockShoppingOrchestrator.knownShops()).thenAnswer((_) async => []);
@@ -592,6 +692,10 @@ void main() {
       when(mockProductProvider.moveProducts(any, any)).thenAnswer((_) async {});
       when(mockProductProvider.getChains()).thenAnswer((_) async => const [lidl]);
       when(mockShoppingOrchestrator.knownShops()).thenAnswer((_) async => []);
+      tester.view
+        ..physicalSize = const Size(400, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await logIn();
       await tester.pumpWidget(createHomeScreen());
       await tester.pump();
@@ -608,7 +712,15 @@ void main() {
       await open(tester);
 
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      final order = ['Orice Lidl', 'cheddar', 'unt', 'Penny', 'castraveti', 'Oriunde', 'cuie'];
+      final order = [
+        'Orice Lidl',
+        'cheddar',
+        'unt',
+        'Penny',
+        'castraveti',
+        'Orice magazin',
+        'cuie',
+      ];
       final sorted = [...order]..sort((a, b) => top(a).compareTo(top(b)));
       expect(sorted, order);
     });
@@ -617,7 +729,7 @@ void main() {
       await open(tester, [products.first]);
 
       expect(find.text('cuie'), findsOneWidget);
-      expect(find.text('Oriunde'), findsNothing);
+      expect(find.text('Orice magazin'), findsNothing);
     });
 
     testWidgets('a product is added straight to a store', (tester) async {
@@ -658,7 +770,7 @@ void main() {
       await addInDialog(tester, 'lapte');
 
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.textContaining('adăugat la „Oriunde”'), findsOneWidget);
+      expect(find.textContaining('adăugat la „Orice magazin”'), findsOneWidget);
     });
 
     testWidgets('the typed product can be added to a listed shop', (tester) async {
@@ -693,11 +805,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('cheddar'));
       await tester.pumpAndSettle();
-      expect(find.text('Selectate: 2'), findsOneWidget);
+      expect(find.text('2 produse selectate'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Mută la un magazin'));
+      await tester.tap(find.text('Mută la un magazin'));
       await tester.pumpAndSettle();
-      expect(find.text('Magazin pentru 2 produse'), findsOneWidget);
+      expect(find.text('2 produse'), findsOneWidget);
       await tester.tap(find.text('Penny'));
       await tester.pumpAndSettle();
 
@@ -723,7 +835,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('castraveti'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Mută la un magazin'));
+      await tester.tap(find.text('Mută la un magazin'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Penny'));
       await tester.pumpAndSettle();
@@ -756,7 +868,7 @@ void main() {
     });
   });
 
-  testWidgets('tapping the delete icon should call deleteProduct on the provider', (
+  testWidgets('deleting from the menu should call deleteProduct on the provider', (
     WidgetTester tester,
   ) async {
     // ARRANGE
@@ -766,8 +878,7 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ACT
-    await tester.tap(find.byIcon(Icons.delete_outline));
-    await tester.pump();
+    await chooseFrom(tester, 'Opțiuni pentru Item to delete', 'Șterge produsul');
 
     // ASSERT
     verify(mockProductProvider.deleteProduct(5)).called(1);
@@ -777,28 +888,37 @@ void main() {
     WidgetTester tester,
   ) async {
     // ARRANGE
-    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
+    await flagPowerManager();
 
     // ACT
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsOneWidget);
-    expect(find.text('Deschide setările'), findsOneWidget);
+    expect(find.byType(Notice), findsOneWidget);
+
+    await tester.tap(find.text('Vezi setările'));
+    await tester.pumpAndSettle();
+    expect(find.text('Baterie și fundal'), findsOneWidget);
   });
 
-  testWidgets('dismissing the power manager banner hides it', (WidgetTester tester) async {
+  testWidgets('a closed power manager banner never comes back', (WidgetTester tester) async {
     // ARRANGE
-    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
+    await flagPowerManager();
     await tester.pumpWidget(createHomeScreen());
-    expect(find.byType(MaterialBanner), findsOneWidget);
+    expect(find.byType(Notice), findsOneWidget);
 
     // ACT
     await tester.tap(find.text('Închide'));
     await tester.pump();
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsNothing);
+    expect(find.byType(Notice), findsNothing);
+
+    settingsService = SettingsService();
+    await settingsService.initialize();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(createHomeScreen());
+    expect(find.byType(Notice), findsNothing);
   });
 
   testWidgets('does not show the power manager banner when not flagged', (
@@ -808,7 +928,7 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsNothing);
+    expect(find.byType(Notice), findsNothing);
   });
 
   group('messages', () {
@@ -895,16 +1015,60 @@ void main() {
       when(mockProductProvider.deleteProduct(5)).thenAnswer((_) async {});
       await tester.pumpWidget(createHomeScreen());
 
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
       expect(find.text('Produsul a fost șters.'), findsOneWidget);
 
       when(
         mockProductProvider.deleteProduct(5),
       ).thenAnswer((_) async => throw const SocketException('x'));
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
       expect(find.textContaining('Verifică internetul'), findsOneWidget);
+    });
+
+    testWidgets('a deleted product can be put back where it was', (tester) async {
+      const penny = TargetShop(shopId: 'osm:way:7', name: 'Penny', latitude: 44, longitude: 26);
+      final milk = Product(id: 5, name: 'lapte', targetShop: penny);
+      when(mockProductProvider.products).thenReturn(UnmodifiableListView([milk]));
+      when(mockProductProvider.deleteProduct(5)).thenAnswer((_) async {});
+      when(mockProductProvider.restoreProduct(any)).thenAnswer((_) async {});
+      await tester.pumpWidget(createHomeScreen());
+
+      await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
+      await tester.tap(find.text('Anulează'));
+      await tester.pumpAndSettle();
+
+      verify(mockProductProvider.restoreProduct(milk)).called(1);
+      expect(find.text('Produsul e din nou în listă.'), findsOneWidget);
+    });
+
+    testWidgets('a connection error waits until the product can no longer be put back', (
+      tester,
+    ) async {
+      final error = find.textContaining('Magazinele nu au putut fi actualizate.');
+      when(mockProductProvider.products).thenReturn(
+        UnmodifiableListView([Product(id: 5, name: 'lapte'), Product(id: 6, name: 'unt')]),
+      );
+      when(mockProductProvider.deleteProduct(any)).thenAnswer((_) async {});
+      await tester.pumpWidget(createHomeScreen());
+      await chooseFrom(tester, 'Opțiuni pentru lapte', 'Șterge produsul');
+
+      final failed = ShoppingState(hasConnectionError: true);
+      when(mockShoppingOrchestrator.currentState).thenReturn(failed);
+      orchestratorStreamController
+        ..add(failed)
+        ..add(failed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Anulează'), findsOneWidget);
+      expect(error, findsNothing);
+
+      await chooseFrom(tester, 'Opțiuni pentru unt', 'Șterge produsul');
+      expect(find.text('Anulează'), findsOneWidget);
+      expect(error, findsNothing);
+
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(find.text('Anulează'), findsNothing);
+      expect(error, findsOneWidget);
     });
   });
 
@@ -1018,6 +1182,10 @@ void main() {
 
       expect(find.textContaining('doar pentru primele 3 din listă'), findsOneWidget);
       expect(find.text('p4'), findsOneWidget);
+
+      await tester.tap(find.text('Conectează-te'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continuă fără cont'), findsOneWidget);
     });
 
     testWidgets('nothing is shown within the limit or before it is known', (tester) async {
@@ -1056,19 +1224,10 @@ void main() {
 
     bool closedApp() => platformCalls.any((call) => call.method == 'SystemNavigator.pop');
 
-    testWidgets('sits to the right of the map button', (WidgetTester tester) async {
-      await tester.pumpWidget(createHomeScreen());
-
-      final mapX = tester.getCenter(find.byIcon(Icons.map)).dx;
-      final stopX = tester.getCenter(find.byIcon(Icons.power_settings_new)).dx;
-      expect(stopX, greaterThan(mapX));
-    });
-
     testWidgets('cancelling the dialog keeps the app running', (WidgetTester tester) async {
       await tester.pumpWidget(createHomeScreen());
 
-      await tester.tap(find.byIcon(Icons.power_settings_new));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Meniu', 'Oprește BuyBeacon');
       expect(find.text('Oprești BuyBeacon?'), findsOneWidget);
 
       await tester.tap(find.text('Anulează'));
@@ -1079,13 +1238,31 @@ void main() {
       expect(closedApp(), isFalse);
     });
 
+    testWidgets('while it stops, nothing else can be pressed', (tester) async {
+      final stopping = Completer<void>();
+      when(mockShoppingOrchestrator.shutdown()).thenAnswer((_) => stopping.future);
+      await tester.pumpWidget(createHomeScreen());
+      await chooseFrom(tester, 'Meniu', 'Oprește BuyBeacon');
+
+      await tester.tap(find.text('Oprește'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Se oprește BuyBeacon...'), findsOneWidget);
+      expect(closedApp(), isFalse);
+
+      stopping.complete();
+      await tester.pumpAndSettle();
+      expect(closedApp(), isTrue);
+    });
+
     testWidgets('confirming shuts everything down, then closes the app', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(createHomeScreen());
 
-      await tester.tap(find.byIcon(Icons.power_settings_new));
-      await tester.pumpAndSettle();
+      await chooseFrom(tester, 'Meniu', 'Oprește BuyBeacon');
       await tester.tap(find.text('Oprește'));
       await tester.pumpAndSettle();
 

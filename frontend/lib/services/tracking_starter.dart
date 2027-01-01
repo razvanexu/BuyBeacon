@@ -15,6 +15,8 @@ class TrackingStarter {
        _requestPermission = requestPermission,
        _start = start;
 
+  bool get isStarted => _isStarted;
+
   Future<void> start() async {
     _isRequested = true;
     if (await _isPermitted() || await _requestPermission()) await _startOnce();

@@ -90,6 +90,14 @@ class ProductRepository {
     }
   }
 
+  Future<void> restoreProduct(Product product) async {
+    if (_sessionService?.listOwner == null) {
+      await _databaseService.addProduct(product);
+    } else {
+      await addProduct(product, store: StoreChoice.of(product));
+    }
+  }
+
   Future<void> checkGuestLimit() async {
     if (_sessionService?.listOwner != null) return;
     await _guestService?.refreshLimit();

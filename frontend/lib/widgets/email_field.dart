@@ -15,7 +15,7 @@ class EmailField extends StatelessWidget {
       autofillHints: const [AutofillHints.email],
       textInputAction: TextInputAction.next,
       validator: validateEmail,
-      decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+      decoration: const InputDecoration(labelText: 'Email'),
     );
   }
 }
