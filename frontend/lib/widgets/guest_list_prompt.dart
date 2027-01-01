@@ -44,7 +44,7 @@ class _GuestListPromptState extends State<GuestListPrompt> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Nu'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Da'),
           ),

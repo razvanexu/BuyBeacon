@@ -13,9 +13,10 @@ is closed and the phone is in your pocket.
 - **Reminders on the go.** While you walk or drive, BuyBeacon watches for nearby
   shops that match your list and sends one notification for the closest one,
   instead of spamming you.
-- **A live map.** See every matching shop around you, colored by distance:
-  green for the closest, yellow within 500 m, red within 1 km. The pins update
-  as you move.
+- **A live map.** See every matching shop around you. The icon on a pin is the
+  category and the color is the distance: green for the closest or the one you
+  chose, yellow within 500 m, red farther. Tap a pin to see which of your
+  products it may have. The pins update as you move.
 - **What is in stock.** Companies upload the products of their stores in the web
   portal, and the app shows which shop near you has yours in stock.
 - **Small shops too.** Besides the big chains, it finds neighbourhood stores

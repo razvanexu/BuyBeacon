@@ -37,6 +37,7 @@ class _AccountCodeScreenState extends State<AccountCodeScreen> {
   Widget build(BuildContext context) {
     return AccountForm(
       title: widget.title,
+      intro: widget.description,
       submitLabel: 'Confirmă',
       onSubmit: () async {
         await widget.onConfirm(_codeController.text);
@@ -47,10 +48,7 @@ class _AccountCodeScreenState extends State<AccountCodeScreen> {
         _codeController.clear();
       },
       resendMessage: widget.resendMessage,
-      fields: (submit) => [
-        Text(widget.description),
-        EmailCodeField(controller: _codeController, onSubmitted: submit),
-      ],
+      fields: (submit) => [EmailCodeField(controller: _codeController, onSubmitted: submit)],
     );
   }
 }

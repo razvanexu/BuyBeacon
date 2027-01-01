@@ -238,6 +238,15 @@ class MockLocationService extends _i1.Mock implements _i10.LocationService {
           as _i6.Future<void>);
 
   @override
+  _i6.Future<void> openBatterySettings() =>
+      (super.noSuchMethod(
+            Invocation.method(#openBatterySettings, []),
+            returnValue: _i6.Future<void>.value(),
+            returnValueForMissingStub: _i6.Future<void>.value(),
+          )
+          as _i6.Future<void>);
+
+  @override
   _i6.Future<void> refreshSettingsHealth() =>
       (super.noSuchMethod(
             Invocation.method(#refreshSettingsHealth, []),

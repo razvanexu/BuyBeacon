@@ -28,6 +28,8 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/services/session_store.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/product_tile.dart';
 import 'package:buy_beacon/widgets/store_header.dart';
 import 'package:flutter/material.dart';
@@ -76,6 +78,8 @@ void main() {
     when(mockLocationService.needsPowerManagerPrompt).thenReturn(false);
     when(mockLocationService.userLocation).thenReturn(null);
     when(mockLocationService.isTracking).thenReturn(false);
+    when(mockLocationService.hasBatteryLimits).thenReturn(false);
+    when(mockLocationService.refreshSettingsHealth()).thenAnswer((_) async {});
   });
 
   tearDown(() {
@@ -102,6 +106,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(action));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> flagPowerManager() async {
+    FlutterSecureStorage.setMockInitialValues({'shop_preference': 'closest'});
+    await settingsService.initialize();
+    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
   }
 
   Future<void> logIn() async {
@@ -289,10 +299,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(settingsService.shopPreference, ShopPreference.closest);
-    final radio = tester.widget<RadioGroup<ShopPreference>>(
-      find.byType(RadioGroup<ShopPreference>),
+    expect(
+      tester
+          .widget<ChoiceTile>(find.widgetWithText(ChoiceTile, ShopPreference.closest.label))
+          .isSelected,
+      isTrue,
     );
-    expect(radio.groupValue, ShopPreference.closest);
   });
 
   testWidgets('the name of the app is whole on a narrow screen', (tester) async {
@@ -321,7 +333,7 @@ void main() {
       latitude: 44.45,
       longitude: 26.07,
     );
-    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
+    await flagPowerManager();
     when(mockLocationService.userLocation).thenReturn(
       const AppLocation(latitude: 44.45, longitude: 26.07, accuracy: 5, isMoving: false),
     );
@@ -876,28 +888,37 @@ void main() {
     WidgetTester tester,
   ) async {
     // ARRANGE
-    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
+    await flagPowerManager();
 
     // ACT
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsOneWidget);
-    expect(find.text('Deschide setările'), findsOneWidget);
+    expect(find.byType(Notice), findsOneWidget);
+
+    await tester.tap(find.text('Vezi setările'));
+    await tester.pumpAndSettle();
+    expect(find.text('Baterie și fundal'), findsOneWidget);
   });
 
-  testWidgets('dismissing the power manager banner hides it', (WidgetTester tester) async {
+  testWidgets('a closed power manager banner never comes back', (WidgetTester tester) async {
     // ARRANGE
-    when(mockLocationService.needsPowerManagerPrompt).thenReturn(true);
+    await flagPowerManager();
     await tester.pumpWidget(createHomeScreen());
-    expect(find.byType(MaterialBanner), findsOneWidget);
+    expect(find.byType(Notice), findsOneWidget);
 
     // ACT
     await tester.tap(find.text('Închide'));
     await tester.pump();
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsNothing);
+    expect(find.byType(Notice), findsNothing);
+
+    settingsService = SettingsService();
+    await settingsService.initialize();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(createHomeScreen());
+    expect(find.byType(Notice), findsNothing);
   });
 
   testWidgets('does not show the power manager banner when not flagged', (
@@ -907,7 +928,7 @@ void main() {
     await tester.pumpWidget(createHomeScreen());
 
     // ASSERT
-    expect(find.byType(MaterialBanner), findsNothing);
+    expect(find.byType(Notice), findsNothing);
   });
 
   group('messages', () {
@@ -1137,6 +1158,10 @@ void main() {
 
       expect(find.textContaining('doar pentru primele 3 din listă'), findsOneWidget);
       expect(find.text('p4'), findsOneWidget);
+
+      await tester.tap(find.text('Conectează-te'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continuă fără cont'), findsOneWidget);
     });
 
     testWidgets('nothing is shown within the limit or before it is known', (tester) async {

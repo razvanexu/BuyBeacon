@@ -13,12 +13,13 @@ import 'package:buy_beacon/providers/product_provider.dart';
 import 'package:buy_beacon/screens/category_picker_screen.dart';
 import 'package:buy_beacon/screens/login_screen.dart';
 import 'package:buy_beacon/screens/map_screen.dart';
+import 'package:buy_beacon/screens/settings_screen.dart';
 import 'package:buy_beacon/screens/target_shop_screen.dart';
 import 'package:buy_beacon/services/guest_limit_exception.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
+import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/services/store_choice_exceptions.dart';
-import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/messages.dart';
@@ -31,6 +32,7 @@ import 'package:buy_beacon/widgets/app_menu.dart';
 import 'package:buy_beacon/widgets/empty_list_card.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
+import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/product_tile.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
@@ -61,10 +63,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   StreamSubscription? _orchestratorSubscription;
   LocationService? _locationService;
 
-  // Dismissed for the current session only -- if the OEM health check still
-  // reports the app isn't whitelisted next time the app is opened, the
-  // banner reappears rather than being silenced forever.
-  bool _powerManagerBannerDismissed = false;
   bool _isAdding = false;
 
   @override
@@ -88,14 +86,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     _locationService ??= Provider.of<LocationService>(context, listen: false)
-      ..addListener(_handlePowerManagerPromptChanged);
+      ..addListener(_onLocationChanged);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The user may have just come back from the OEM settings screen opened
-    // via showPowerManager() -- re-check so the banner clears itself if
-    // they whitelisted the app.
     if (state == AppLifecycleState.resumed) {
       _locationService?.startIfPermitted();
       _locationService?.refreshSettingsHealth();
@@ -117,10 +112,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _handlePowerManagerPromptChanged() {
-    if (!_locationService!.needsPowerManagerPrompt) {
-      _powerManagerBannerDismissed = false;
-    }
+  void _onLocationChanged() {
     if (mounted) setState(() {});
   }
 
@@ -147,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _locationService?.removeListener(_handlePowerManagerPromptChanged);
+    _locationService?.removeListener(_onLocationChanged);
     WidgetsBinding.instance.removeObserver(this);
     _orchestratorSubscription?.cancel();
     _textController.dispose();
@@ -253,18 +245,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildSelectionHint() {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.blueSoft,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text('Atinge produsele pe care vrei să le muți.'),
-        ),
-      ),
+    return const Padding(
+      padding: EdgeInsets.all(16),
+      child: Notice('Atinge produsele pe care vrei să le muți.'),
     );
   }
 
@@ -285,7 +268,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SessionExpiredBanner(),
-        if (_locationService?.needsPowerManagerPrompt == true && !_powerManagerBannerDismissed)
+        if (_locationService?.needsPowerManagerPrompt == true &&
+            context.watch<SettingsService>().showsBatteryNotice)
           _buildPowerManagerBanner(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -331,25 +315,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildPowerManagerBanner() {
-    return MaterialBanner(
-      content: const Text(
-        'Telefonul poate opri BuyBeacon în fundal și nu mai primești notificări. '
-        'Setările de baterie nu sunt mereu de ajuns: activează și pornirea automată '
-        'și blochează aplicația în lista de aplicații recente.',
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Notice(
+        'Telefonul poate opri BuyBeacon în fundal și nu mai primești notificări.',
+        icon: Icons.battery_alert,
+        isWarning: true,
+        actions: [
+          TextButton(
+            onPressed: context.read<SettingsService>().closeBatteryNotice,
+            child: const Text('Închide'),
+          ),
+          TextButton(
+            onPressed: () => openAndShowResult(context, const SettingsScreen()),
+            child: const Text('Vezi setările'),
+          ),
+        ],
       ),
-      leading: const Icon(Icons.battery_alert),
-      actions: [
-        TextButton(
-          onPressed: () {
-            setState(() => _powerManagerBannerDismissed = true);
-          },
-          child: const Text('Închide'),
-        ),
-        TextButton(
-          onPressed: () => _locationService?.openPowerManager(),
-          child: const Text('Deschide setările'),
-        ),
-      ],
     );
   }
 

@@ -11,6 +11,8 @@ String? validateRequiredPassword(String? value) {
   return value == null || value.isEmpty ? 'Scrie parola.' : null;
 }
 
+const String newPasswordHint = 'Cel puțin $_minPasswordLength caractere.';
+
 String? validateNewPassword(String? value) {
   final password = value ?? '';
   if (password.trim().isEmpty || password.length < _minPasswordLength) {

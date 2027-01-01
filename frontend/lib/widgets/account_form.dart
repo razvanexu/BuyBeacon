@@ -1,10 +1,12 @@
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/utils/messages.dart';
+import 'package:buy_beacon/widgets/form_link.dart';
 import 'package:flutter/material.dart';
 
 class AccountForm extends StatefulWidget {
   final String title;
+  final String? intro;
   final String submitLabel;
   final Future<String?> Function() onSubmit;
   final List<Widget> Function(VoidCallback submit) fields;
@@ -15,6 +17,7 @@ class AccountForm extends StatefulWidget {
   const AccountForm({
     super.key,
     required this.title,
+    this.intro,
     required this.submitLabel,
     required this.onSubmit,
     required this.fields,
@@ -69,6 +72,8 @@ class _AccountFormState extends State<AccountForm> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final intro = widget.intro;
     return PopScope(
       canPop: !_submitting,
       child: Scaffold(
@@ -82,6 +87,13 @@ class _AccountFormState extends State<AccountForm> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 16,
                 children: [
+                  if (intro != null)
+                    Text(
+                      intro,
+                      style: theme.textTheme.bodyLarge!.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ...widget.fields(_submit),
                   FilledButton(
                     onPressed: _submitting ? null : _submit,
@@ -93,11 +105,8 @@ class _AccountFormState extends State<AccountForm> {
                         : Text(widget.submitLabel),
                   ),
                   if (widget.onResend != null)
-                    TextButton(
-                      onPressed: _submitting ? null : _resend,
-                      child: const Text('Retrimite codul'),
-                    ),
-                  if (!_submitting) ...widget.footer,
+                    FormLink('Retrimite codul', onPressed: _submitting ? null : _resend),
+                  if (!_submitting && widget.footer.isNotEmpty) Column(children: widget.footer),
                 ],
               ),
             ),

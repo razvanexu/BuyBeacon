@@ -59,7 +59,7 @@ class _AddProductDialogState extends State<AddProductDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Renunță')),
-        TextButton(onPressed: _isAdding ? null : _add, child: const Text('Adaugă')),
+        FilledButton(onPressed: _isAdding ? null : _add, child: const Text('Adaugă')),
       ],
     );
   }

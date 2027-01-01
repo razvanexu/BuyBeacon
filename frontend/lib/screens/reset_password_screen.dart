@@ -3,6 +3,7 @@ import 'package:buy_beacon/utils/account_validators.dart';
 import 'package:buy_beacon/widgets/account_form.dart';
 import 'package:buy_beacon/widgets/email_code_field.dart';
 import 'package:buy_beacon/widgets/email_field.dart';
+import 'package:buy_beacon/widgets/form_link.dart';
 import 'package:buy_beacon/widgets/password_field.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -56,7 +57,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   Widget build(BuildContext context) {
     final email = _requestedEmail;
     return AccountForm(
-      title: 'Resetează parola',
+      title: email == null ? 'Resetează parola' : 'Alege parola nouă',
+      intro: email == null
+          ? 'Dacă există un cont cu această adresă, vei primi un cod de resetare.'
+          : 'Dacă există un cont, vei primi un cod la $email. Codul este valabil 15 minute.',
       submitLabel: email == null ? 'Trimite codul' : 'Resetează parola',
       onSubmit: _submit,
       onResend: email == null
@@ -65,18 +69,18 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               await context.read<SessionService>().requestPasswordReset(email);
             },
       resendMessage: 'Dacă există un cont, vei primi un cod.',
+      footer: [FormLink('Înapoi la conectare', onPressed: () => Navigator.pop(context))],
       fields: (submit) => [
         if (email == null) ...[
           EmailField(controller: _emailController),
-          const Text('Dacă există un cont cu această adresă, vei primi un cod de resetare.'),
         ] else ...[
-          Text('Dacă există un cont, vei primi un cod la $email. Codul este valabil 15 minute.'),
           EmailCodeField(controller: _codeController),
           PasswordField(
             controller: _passwordController,
             label: 'Parola nouă',
             validator: validateNewPassword,
             isNew: true,
+            hint: newPasswordHint,
           ),
           PasswordField(
             controller: _repeatedController,

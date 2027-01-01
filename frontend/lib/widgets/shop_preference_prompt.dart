@@ -40,6 +40,7 @@ class _ShopPreferencePromptState extends State<ShopPreferencePrompt> {
                   preference == ShopPreference.closest ? Icons.near_me : Icons.inventory_2_outlined,
                 ),
                 title: Text(preference.label),
+                subtitle: Text(preference.description),
                 onTap: () => Navigator.pop(dialogContext, preference),
               ),
           ],

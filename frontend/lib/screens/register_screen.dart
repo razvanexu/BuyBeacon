@@ -4,6 +4,8 @@ import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/account_validators.dart';
 import 'package:buy_beacon/widgets/account_form.dart';
 import 'package:buy_beacon/widgets/email_field.dart';
+import 'package:buy_beacon/widgets/form_link.dart';
+import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/password_field.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -62,6 +64,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       future: _emailOptions,
       builder: (context, options) => AccountForm(
         title: 'Cont nou',
+        intro: options.data == true
+            ? 'Confirmi adresa de email cu un cod după ce completezi formularul.'
+            : null,
         submitLabel: 'Creează cont',
         onSubmit: _register,
         fields: (submit) => [
@@ -71,6 +76,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             label: 'Parola',
             validator: validateNewPassword,
             isNew: true,
+            hint: newPasswordHint,
           ),
           PasswordField(
             controller: _repeatedController,
@@ -80,10 +86,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
             onSubmitted: submit,
           ),
           if (options.data == false)
-            const Text(
+            const Notice(
               'Deocamdată, o parolă uitată nu poate fi recuperată. Păstreaz-o într-un loc sigur.',
+              isWarning: true,
             ),
         ],
+        footer: [FormLink('Înapoi la conectare', onPressed: () => Navigator.pop(context))],
       ),
     );
   }

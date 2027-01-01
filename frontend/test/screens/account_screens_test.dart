@@ -5,6 +5,7 @@ import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/auth_api_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/widgets/app_menu.dart';
+import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -399,7 +400,7 @@ void main() {
       await tap(tester, button('Schimbă parola'));
 
       expect(find.text('Lista'), findsOneWidget);
-      expect(find.byType(MaterialBanner), findsOneWidget);
+      expect(find.byType(Notice), findsOneWidget);
       expect(session.isLoggedIn, isFalse);
     });
   });
@@ -417,7 +418,7 @@ void main() {
 
       await tap(tester, find.text('Închide'));
 
-      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.byType(Notice), findsNothing);
       expect(session.hasExpired, isFalse);
     });
 
@@ -428,7 +429,7 @@ void main() {
       await tester.enterText(field('Parola'), password);
       await tap(tester, button('Conectează-te'));
 
-      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.byType(Notice), findsNothing);
       expect(find.text('Te-ai conectat.'), findsOneWidget);
     });
   });

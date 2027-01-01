@@ -5,6 +5,7 @@ class PasswordField extends StatefulWidget {
   final String label;
   final String? Function(String?) validator;
   final bool isNew;
+  final String? hint;
   final VoidCallback? onSubmitted;
 
   const PasswordField({
@@ -13,6 +14,7 @@ class PasswordField extends StatefulWidget {
     required this.label,
     required this.validator,
     this.isNew = false,
+    this.hint,
     this.onSubmitted,
   });
 
@@ -36,6 +38,7 @@ class _PasswordFieldState extends State<PasswordField> {
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
       decoration: InputDecoration(
         labelText: widget.label,
+        helperText: widget.hint,
         suffixIcon: IconButton(
           icon: Icon(_visible ? Icons.visibility_off : Icons.visibility),
           tooltip: _visible ? 'Ascunde parola' : 'Arată parola',
