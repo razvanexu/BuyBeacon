@@ -72,6 +72,11 @@ public class Store {
 
     private Instant productsUploadedAt;
 
+    @Column(length = 64)
+    private String apiKeyHash;
+
+    private Instant apiKeyCreatedAt;
+
     @Formula("EXISTS (SELECT 1 FROM store_products p WHERE p.store_id = id)")
     private boolean hasProducts;
 
@@ -184,6 +189,10 @@ public class Store {
 
     public Instant getProductsUploadedAt() {
         return productsUploadedAt;
+    }
+
+    public Instant getApiKeyCreatedAt() {
+        return apiKeyCreatedAt;
     }
 
     public boolean areProductsOutdated() {

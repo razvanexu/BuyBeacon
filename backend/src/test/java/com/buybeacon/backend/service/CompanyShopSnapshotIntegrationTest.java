@@ -80,6 +80,8 @@ class CompanyShopSnapshotIntegrationTest {
     @Autowired
     private CompanyAccess companyAccess;
     @Autowired
+    private StoreApiKeyService apiKeyService;
+    @Autowired
     private TaxonomyCatalog catalog;
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -163,7 +165,8 @@ class CompanyShopSnapshotIntegrationTest {
             return categorySearchService.findBestCategories(call.getArgument(0));
         }).when(movesTheStore).findBestCategories(any());
         StoreProductService service = new StoreProductService(productRepository, storeRepository,
-                companyRepository, companyAccess, movesTheStore, catalog, appSettingsService, transactionTemplate, clock);
+                companyRepository, companyAccess, apiKeyService, movesTheStore, catalog, appSettingsService,
+                transactionTemplate, clock);
 
         EntityManager entityManager = entityManagerFactory.createEntityManager();
         TransactionSynchronizationManager.bindResource(entityManagerFactory, new EntityManagerHolder(entityManager));

@@ -29,6 +29,7 @@ import com.buybeacon.backend.service.EmailSender;
 import com.buybeacon.backend.service.MapShopFinder;
 import com.buybeacon.backend.service.ShoppingListService;
 import com.buybeacon.backend.service.StoreAdminService;
+import com.buybeacon.backend.service.StoreApiKeyService;
 import com.buybeacon.backend.service.StoreProductService;
 import com.buybeacon.backend.service.StoreService;
 import com.buybeacon.backend.service.WebSearchService;
@@ -54,6 +55,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -98,6 +100,8 @@ class StoreConcurrencyIntegrationTest {
     private StoreService storeService;
     @Autowired
     private StoreProductService storeProductService;
+    @Autowired
+    private StoreApiKeyService apiKeyService;
     @Autowired
     private HikariDataSource dataSource;
     @Autowired
@@ -457,6 +461,97 @@ class StoreConcurrencyIntegrationTest {
                         e -> assertThat(e.getCode()).isEqualTo(ErrorCode.NEWER_PRODUCTS_UPLOADED));
         assertThat(storeProductService.getProducts(session, store.id()).products())
                 .extracting(StoreProductDto::name).containsExactly("Lapte nou");
+    }
+
+    @Test
+    void aSlowOlderUploadOfAProgramDoesNotReplaceANewerOne() throws Exception {
+        CompanySession session = session(createAccount("prima"));
+        StoreDto store = storeService.addStore(session, storeRequest(null));
+        String key = apiKeyService.createKey(session, store.id()).key();
+        InputStream slowFile = fileReadAfter("nume\nLapte vechi", () -> {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+            storeProductService.replaceProducts(key, testId, file("nume\nLapte nou"));
+        });
+
+        assertRefused(ErrorCode.NEWER_PRODUCTS_UPLOADED,
+                () -> storeProductService.replaceProducts(key, testId, slowFile));
+        assertThat(storeProductService.getProducts(session, store.id()).products())
+                .extracting(StoreProductDto::name).containsExactly("Lapte nou");
+    }
+
+    @Test
+    void aProgramIsRefusedIfItsKeyOrStoreIsStoppedWhileTheFileIsRead() throws Exception {
+        CompanySession session = session(createAccount("prima"));
+        StoreDto store = storeService.addStore(session, storeRequest(null));
+        Map<ErrorCode, Runnable> changes = Map.of(
+                ErrorCode.INVALID_API_KEY, () -> apiKeyService.deleteKey(session, store.id()),
+                ErrorCode.STORE_DISABLED, () -> storeAdminService.changeStatus(
+                        admin.getId(), store.id(), StoreStatus.DISABLED, "Alt loc", currentVersion(session)));
+
+        for (var change : changes.entrySet()) {
+            storeAdminService.changeStatus(admin.getId(), store.id(), StoreStatus.ACTIVE, null, currentVersion(session));
+            String key = apiKeyService.createKey(session, store.id()).key();
+            assertRefused(change.getKey(), () -> storeProductService.replaceProducts(
+                    key, testId, fileReadAfter("nume\nLapte", change.getValue())));
+        }
+        assertThat(storeProductService.getProducts(session, store.id()).products()).isEmpty();
+    }
+
+    @Test
+    void anUploadWaitingWhileTheKeyIsReplacedIsRefused() throws Exception {
+        CompanySession session = session(createAccount("prima"));
+        StoreDto store = storeService.addStore(session, storeRequest(null));
+        String key = apiKeyService.createKey(session, store.id()).key();
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<?> upload = transactionTemplate.execute(status -> {
+                apiKeyService.createKey(session, store.id());
+                Future<?> started = executor.submit(
+                        () -> storeProductService.replaceProducts(key, testId, file("nume\nLapte")));
+                assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+            assertThatThrownBy(() -> upload.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_API_KEY));
+        }
+        assertThat(storeProductService.getProducts(session, store.id()).products()).isEmpty();
+    }
+
+    @Test
+    void aSlowUploadOfAProgramDoesNotHoldADatabaseConnection() throws Exception {
+        CompanySession session = session(createAccount("prima"));
+        StoreDto store = storeService.addStore(session, storeRequest(null));
+        String key = apiKeyService.createKey(session, store.id()).key();
+        AtomicInteger connections = new AtomicInteger(-1);
+
+        storeProductService.replaceProducts(key, testId, fileReadAfter("nume\nLapte",
+                () -> connections.set(dataSource.getHikariPoolMXBean().getActiveConnections())));
+
+        assertThat(connections).hasValue(0);
+    }
+
+    private void assertRefused(ErrorCode code, Runnable upload) {
+        assertThatThrownBy(upload::run).isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.getCode()).isEqualTo(code));
+    }
+
+    private InputStream file(String text) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private InputStream fileReadAfter(String text, Runnable change) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)) {
+            private boolean changed;
+
+            @Override
+            public synchronized int read(byte[] target, int offset, int length) {
+                if (!changed) {
+                    changed = true;
+                    change.run();
+                }
+                return super.read(target, offset, length);
+            }
+        };
     }
 
     @Test

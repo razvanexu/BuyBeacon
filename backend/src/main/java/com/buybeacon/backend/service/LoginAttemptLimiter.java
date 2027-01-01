@@ -40,9 +40,18 @@ public class LoginAttemptLimiter {
         if (limits.entrySet().stream().anyMatch(limit -> count(limit.getKey(), now) >= limit.getValue())) {
             return false;
         }
-        limits.keySet().forEach(key -> attemptsByKey.merge(key, new Attempts(1, now),
-                (saved, first) -> saved.isExpired(now) ? first : saved.next()));
+        limits.keySet().forEach(key -> add(key, now));
         return true;
+    }
+
+    public synchronized boolean isBlocked(PasswordCheck check, String clientIp) {
+        return count(Key.client(check, clientIp), clock.instant()) >= MAX_ATTEMPTS_PER_CLIENT;
+    }
+
+    public synchronized void addFailure(PasswordCheck check, String clientIp) {
+        Instant now = clock.instant();
+        removeExpired(now);
+        add(Key.client(check, clientIp), now);
     }
 
     public synchronized void reset(PasswordCheck check, String email, String clientIp) {
@@ -68,6 +77,11 @@ public class LoginAttemptLimiter {
                 clearAccount(email, checks);
             }
         });
+    }
+
+    private void add(Key key, Instant now) {
+        attemptsByKey.merge(key, new Attempts(1, now),
+                (saved, first) -> saved.isExpired(now) ? first : saved.next());
     }
 
     private int count(Key key, Instant now) {

@@ -60,6 +60,17 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
             WHERE s.id = :id""")
     void saveProductUpload(@Param("id") long id, @Param("uploadedAt") Instant uploadedAt);
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Store s SET s.apiKeyHash = :keyHash, s.apiKeyCreatedAt = :createdAt WHERE s.id = :id")
+    void saveApiKey(@Param("id") long id, @Param("keyHash") String keyHash, @Param("createdAt") Instant createdAt);
+
+    @EntityGraph(attributePaths = "company")
+    Optional<Store> findByApiKeyHash(String apiKeyHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Store s WHERE s.apiKeyHash = :keyHash")
+    Optional<Store> findByApiKeyHashForUpdate(@Param("keyHash") String keyHash);
+
     @Query("""
             SELECT s FROM Store s
             WHERE s.status = com.buybeacon.backend.model.StoreStatus.ACTIVE AND s.company.enabled = true

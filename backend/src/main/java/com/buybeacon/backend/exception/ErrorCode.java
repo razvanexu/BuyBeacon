@@ -28,6 +28,7 @@ public enum ErrorCode {
     PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "The new password must be different from the current one."),
     WRONG_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "The current password is wrong."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
+    INVALID_API_KEY(HttpStatus.UNAUTHORIZED, "The API key is missing, wrong or stopped."),
     LOGIN_REQUIRED(HttpStatus.UNAUTHORIZED, "Login required or session expired."),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "This account is disabled."),
     EMAIL_NOT_CONFIRMED(HttpStatus.FORBIDDEN, "Email confirmation is required."),
