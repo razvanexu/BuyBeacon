@@ -27,8 +27,24 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - name: Run tests
-        run: mvn -B test
+      - name: Run tests and check the coverage
+        run: mvn -B verify
+      - name: Show the coverage
+        if: ${{ !cancelled() && hashFiles('backend/target/site/jacoco/jacoco.csv') != '' }}
+        run: |
+          awk -F, 'NR > 1 { branchMissed += $6; branches += $6 + $7; lineMissed += $8; lines += $8 + $9 }
+            END {
+              print "| Backend coverage | |"
+              print "|---|---|"
+              printf "| Lines | %.1f%% |\n", 100 * (lines - lineMissed) / lines
+              printf "| Branches | %.1f%% |\n", 100 * (branches - branchMissed) / branches
+            }' target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the coverage report
+        if: ${{ !cancelled() && hashFiles('backend/target/site/jacoco/jacoco.csv') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/target/site/jacoco
 
   frontend:
     name: Frontend analyze and tests
