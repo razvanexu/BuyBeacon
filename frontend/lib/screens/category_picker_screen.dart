@@ -4,8 +4,10 @@ import 'dart:developer';
 import 'package:buy_beacon/models/category_option.dart';
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:buy_beacon/providers/product_provider.dart';
+import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
 import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/loading_bar.dart';
 import 'package:buy_beacon/widgets/screen_title.dart';
 import 'package:buy_beacon/widgets/section_title.dart';
 import 'package:flutter/material.dart';
@@ -96,7 +98,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
         title: ScreenTitle('Alege categoria', subtitle: widget.productName),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4.0),
-          child: _isLoading ? const LinearProgressIndicator() : const SizedBox(height: 4.0),
+          child: _isLoading ? const LoadingBar() : const SizedBox(height: 4.0),
         ),
       ),
       body: Column(
@@ -153,7 +155,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
     final parentName = option.parentName;
     final style = CategoryStyle.fromCategoryId(option.id);
     return ChoiceTile(
-      leading: Icon(style.icon, color: style.color),
+      leading: Icon(style.icon, color: style.color.readableOn(Theme.of(context).brightness)),
       title: option.name,
       subtitle: parentName == null ? null : Text('în $parentName'),
       isSelected: option.id == widget.selectedCategoryId,

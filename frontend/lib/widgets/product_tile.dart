@@ -1,4 +1,5 @@
 import 'package:buy_beacon/models/category_style.dart';
+import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/product_status.dart';
 import 'package:buy_beacon/widgets/choice_tile.dart';
 import 'package:buy_beacon/widgets/product_label_chip.dart';
@@ -44,7 +45,7 @@ class ProductTile extends StatelessWidget {
             )
           : needsCategory
           ? const Icon(Icons.help_outline)
-          : Icon(category.icon, color: category.color),
+          : Icon(category.icon, color: category.color.readableOn(Theme.of(context).brightness)),
       subtitle: _subtitle(context),
       trailing: isSelecting
           ? null

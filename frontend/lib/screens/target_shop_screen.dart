@@ -12,8 +12,10 @@ import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/product_count.dart';
 import 'package:buy_beacon/utils/store_groups.dart';
 import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/loading_bar.dart';
 import 'package:buy_beacon/widgets/screen_title.dart';
 import 'package:buy_beacon/widgets/section_title.dart';
+import 'package:buy_beacon/widgets/segment_label.dart';
 import 'package:diacritic/diacritic.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -149,8 +151,8 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                 child: SegmentedButton<bool>(
                   showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: false, label: Text('În apropiere · 10 km')),
-                    ButtonSegment(value: true, label: Text('Oraș și împrejurimi')),
+                    ButtonSegment(value: false, label: SegmentLabel('În apropiere · 10 km')),
+                    ButtonSegment(value: true, label: SegmentLabel('Oraș și împrejurimi')),
                   ],
                   selected: {_inCity},
                   onSelectionChanged: (selected) => setState(() {
@@ -172,7 +174,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
                   onSubmitted: (_) => _search(),
                 ),
               ),
-            if (_searching || (_isLoadingShops && results == null)) const LinearProgressIndicator(),
+            if (_searching || (_isLoadingShops && results == null)) const LoadingBar(),
             if (_message != null) Padding(padding: const EdgeInsets.all(8), child: Text(_message!)),
             Expanded(
               child: results == null

@@ -87,7 +87,7 @@ abstract final class PinIcons {
       ..strokeWidth = width;
     if (isSelected) canvas.drawPath(shape, border(AppColors.ink, 7));
     canvas
-      ..drawPath(shape, border(AppColors.surface, isSelected ? 4 : 3))
+      ..drawPath(shape, border(AppColors.white, isSelected ? 4 : 3))
       ..drawPath(shape, Paint()..color = look.tone.color);
 
     final icon = look.category.icon;

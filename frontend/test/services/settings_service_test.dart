@@ -1,6 +1,7 @@
 import 'package:buy_beacon/models/shop_preference.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,5 +57,17 @@ void main() {
 
     await settings.chooseShopPreference(ShopPreference.inStock);
     expect(settings.shopPreference, ShopPreference.inStock);
+  });
+
+  test('the theme follows the phone until the user chooses one', () async {
+    final settings = SettingsService();
+    await settings.initialize();
+    expect(settings.themeMode, ThemeMode.system);
+
+    await settings.chooseThemeMode(ThemeMode.dark);
+
+    final reopened = SettingsService();
+    await reopened.initialize();
+    expect(reopened.themeMode, ThemeMode.dark);
   });
 }

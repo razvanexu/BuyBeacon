@@ -4,6 +4,7 @@ import 'package:buy_beacon/orchestrators/shopping_state.dart';
 import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/utils/map_pins.dart';
+import 'package:buy_beacon/widgets/loading_bar.dart';
 import 'package:buy_beacon/widgets/map_legend.dart';
 import 'package:buy_beacon/widgets/map_panel.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
@@ -111,7 +112,7 @@ class _MapScreenState extends State<MapScreen> {
             actions: const [RefreshStockButton()],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(4.0),
-              child: state.isLoading ? const LinearProgressIndicator() : const SizedBox.shrink(),
+              child: state.isLoading ? const LoadingBar() : const SizedBox.shrink(),
             ),
           ),
           body: Column(

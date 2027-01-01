@@ -48,7 +48,6 @@ void main() async {
   final guestReady = guestService.initialize();
 
   final settingsService = SettingsService();
-  unawaited(settingsService.initialize());
 
   final productRepository = ProductRepository(
     sessionService: sessionService,
@@ -78,6 +77,12 @@ void main() async {
     locationService: locationService,
   );
   log('[main] ShoppingOrchestrator created.', name: 'MyAppMain');
+
+  await runStartupStep(
+    'settings',
+    settingsService.initialize,
+    timeout: const Duration(seconds: 10),
+  );
 
   runApp(
     MultiProvider(
@@ -135,6 +140,8 @@ class BuyBeaconApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       title: 'BuyBeacon',
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: context.watch<SettingsService>().themeMode,
       home: const HomeScreen(),
     );
   }

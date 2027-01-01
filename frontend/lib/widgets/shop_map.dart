@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:buy_beacon/theme/dark_map_style.dart';
 import 'package:buy_beacon/utils/map_pins.dart';
 import 'package:buy_beacon/utils/pin_icons.dart';
 import 'package:flutter/gestures.dart';
@@ -62,6 +63,7 @@ class _ShopMapState extends State<ShopMap> {
   @override
   Widget build(BuildContext context) {
     final onLocate = widget.onLocate;
+    final colors = Theme.of(context).colorScheme;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -74,6 +76,7 @@ class _ShopMapState extends State<ShopMap> {
             initialCameraPosition: widget.initialCameraPosition,
             markers: _markers(MediaQuery.devicePixelRatioOf(context)),
             onMapCreated: widget.onMapCreated,
+            style: colors.brightness == Brightness.dark ? darkMapStyle : '',
             onTap: (_) => widget.onTap?.call(),
             myLocationEnabled: onLocate != null,
             myLocationButtonEnabled: false,
@@ -87,9 +90,12 @@ class _ShopMapState extends State<ShopMap> {
             top: 12,
             right: 12,
             child: Material(
-              color: Theme.of(context).colorScheme.surface,
+              color: colors.surface,
               elevation: 2,
-              borderRadius: BorderRadius.circular(8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: BorderSide(color: colors.outline),
+              ),
               child: IconButton(
                 icon: const Icon(Icons.my_location),
                 tooltip: 'Poziția mea',

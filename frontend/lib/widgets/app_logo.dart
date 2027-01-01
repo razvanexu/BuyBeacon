@@ -25,7 +25,7 @@ class AppLogo extends StatelessWidget {
               ),
             ],
           ),
-          style: TextStyle(color: AppColors.surface, fontWeight: FontWeight.w300),
+          style: TextStyle(color: AppColors.white, fontWeight: FontWeight.w300),
         ),
       ],
     );

@@ -12,11 +12,11 @@ const double nearRadiusMeters = 500;
 const double visibleRadiusMeters = 1000;
 
 enum PinTone {
-  far(AppColors.pinFar, AppColors.surface),
+  far(AppColors.pinFar, AppColors.white),
   near(AppColors.pinNear, AppColors.ink),
-  closest(AppColors.pinClosest, AppColors.surface),
-  result(AppColors.pinResult, AppColors.surface),
-  picked(AppColors.pinPicked, AppColors.surface);
+  closest(AppColors.pinClosest, AppColors.white),
+  result(AppColors.pinResult, AppColors.white),
+  picked(AppColors.pinPicked, AppColors.white);
 
   final Color color;
   final Color iconColor;

@@ -1,4 +1,6 @@
 import 'package:buy_beacon/models/category_style.dart';
+import 'package:buy_beacon/theme/app_theme.dart';
+import 'package:buy_beacon/theme/dark_map_style.dart';
 import 'package:buy_beacon/utils/map_pins.dart';
 import 'package:buy_beacon/utils/pin_icons.dart';
 import 'package:buy_beacon/widgets/shop_map.dart';
@@ -10,6 +12,28 @@ import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platf
 import '../screens/fake_maps.dart';
 
 void main() {
+  testWidgets('the map is dark only in the dark theme', (tester) async {
+    final platform = GoogleMapsFlutterPlatform.instance;
+    addTearDown(() => GoogleMapsFlutterPlatform.instance = platform);
+    final maps = FakeMaps();
+    GoogleMapsFlutterPlatform.instance = maps;
+    for (final (theme, style) in [(AppTheme.dark, darkMapStyle), (AppTheme.light, '')]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: ShopMap(
+            initialCameraPosition: const CameraPosition(target: LatLng(44, 26)),
+            pins: const [],
+            onMapCreated: (_) {},
+            onLocate: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(maps.style, style);
+    }
+  });
+
   testWidgets('a pin keeps its old look until the new one is drawn', (tester) async {
     final platform = GoogleMapsFlutterPlatform.instance;
     addTearDown(() => GoogleMapsFlutterPlatform.instance = platform);

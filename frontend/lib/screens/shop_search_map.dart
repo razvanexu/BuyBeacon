@@ -5,6 +5,7 @@ import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/store_choice.dart';
 import 'package:buy_beacon/repositories/shop_search_repository.dart';
 import 'package:buy_beacon/services/location_service.dart';
+import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/map_pins.dart';
 import 'package:buy_beacon/widgets/choice_tile.dart';
@@ -220,7 +221,8 @@ class _ShopSearchMapState extends State<ShopSearchMap> {
                     return ChoiceTile(
                       leading: Icon(
                         CategoryStyle.other.icon,
-                        color: selected == shop ? PinTone.picked.color : PinTone.result.color,
+                        color: (selected == shop ? PinTone.picked : PinTone.result).color
+                            .readableOn(theme.brightness),
                       ),
                       title: shop.name,
                       titleMaxLines: 1,

@@ -3,6 +3,7 @@ import 'package:buy_beacon/services/location_service.dart';
 import 'package:buy_beacon/services/settings_service.dart';
 import 'package:buy_beacon/widgets/choice_tile.dart';
 import 'package:buy_beacon/widgets/section_title.dart';
+import 'package:buy_beacon/widgets/segment_label.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -43,6 +44,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               isSelected: preference == settings.shopPreference,
               onTap: () => settings.chooseShopPreference(preference),
             ),
+          const SectionTitle('Aspect'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: SegmentLabel('Ca telefonul')),
+                ButtonSegment(value: ThemeMode.light, label: SegmentLabel('Luminos')),
+                ButtonSegment(value: ThemeMode.dark, label: SegmentLabel('Întunecat')),
+              ],
+              selected: {settings.themeMode},
+              onSelectionChanged: (selected) => settings.chooseThemeMode(selected.single),
+            ),
+          ),
           const SectionTitle('Baterie și fundal'),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

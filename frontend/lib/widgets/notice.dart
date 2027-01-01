@@ -1,4 +1,3 @@
-import 'package:buy_beacon/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class Notice extends StatelessWidget {
@@ -12,8 +11,10 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = this.icon;
+    final colors = Theme.of(context).colorScheme;
+    final foreground = isWarning ? colors.onTertiaryContainer : colors.onPrimaryContainer;
     return Material(
-      color: isWarning ? AppColors.amberSoft : AppColors.blueSoft,
+      color: isWarning ? colors.tertiaryContainer : colors.primaryContainer,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: EdgeInsets.fromLTRB(12, 12, 12, actions.isEmpty ? 12 : 0),
@@ -23,8 +24,10 @@ class Notice extends StatelessWidget {
             Row(
               spacing: 12,
               children: [
-                if (icon != null) Icon(icon),
-                Expanded(child: Text(text)),
+                if (icon != null) Icon(icon, color: foreground),
+                Expanded(
+                  child: Text(text, style: TextStyle(color: foreground)),
+                ),
               ],
             ),
             if (actions.isNotEmpty)

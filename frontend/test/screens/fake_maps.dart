@@ -6,6 +6,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 class FakeMaps extends Fake with MockPlatformInterfaceMixin implements GoogleMapsFlutterPlatform {
   final List<CameraUpdate> cameraMoves = [];
+  String? style;
 
   @override
   Widget buildViewWithConfiguration(
@@ -14,7 +15,15 @@ class FakeMaps extends Fake with MockPlatformInterfaceMixin implements GoogleMap
     required MapWidgetConfiguration widgetConfiguration,
     MapConfiguration mapConfiguration = const MapConfiguration(),
     MapObjects mapObjects = const MapObjects(),
-  }) => _FakeMapView(() => onPlatformViewCreated(creationId));
+  }) => _FakeMapView(() {
+    style = mapConfiguration.style;
+    onPlatformViewCreated(creationId);
+  });
+
+  @override
+  Future<void> updateMapConfiguration(MapConfiguration configuration, {required int mapId}) async {
+    style = configuration.style ?? style;
+  }
 
   @override
   Future<void> animateCamera(CameraUpdate cameraUpdate, {required int mapId}) async {

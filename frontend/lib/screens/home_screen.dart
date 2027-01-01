@@ -32,6 +32,7 @@ import 'package:buy_beacon/widgets/app_menu.dart';
 import 'package:buy_beacon/widgets/empty_list_card.dart';
 import 'package:buy_beacon/widgets/guest_limit_notice.dart';
 import 'package:buy_beacon/widgets/guest_list_prompt.dart';
+import 'package:buy_beacon/widgets/loading_bar.dart';
 import 'package:buy_beacon/widgets/notice.dart';
 import 'package:buy_beacon/widgets/product_tile.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
@@ -240,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(4.0),
-        child: state.isLoading ? const LinearProgressIndicator() : const SizedBox.shrink(),
+        child: state.isLoading ? const LoadingBar() : const SizedBox.shrink(),
       ),
     );
   }
