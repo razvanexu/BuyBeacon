@@ -33,6 +33,7 @@ const MESSAGES: Record<string, string> = {
   STORE_NOT_FOUND: 'Magazinul nu mai există.',
   STORE_CHANGED: 'Magazinul s-a schimbat între timp. Verifică-l din nou.',
   STORE_DISABLED: 'Magazinul e dezactivat și nu poate fi șters.',
+  API_KEY_EXISTS: 'Magazinul are deja o cheie.',
   MAP_SHOP_NOT_NEARBY: 'Magazinul ales pe hartă nu e aproape de locul tău. Alege altul.',
   SHOP_DETAILS_UNAVAILABLE:
     'Magazinul de pe hartă nu poate fi verificat acum. Încearcă mai târziu sau alege „Niciunul dintre ele”.',

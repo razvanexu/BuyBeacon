@@ -101,7 +101,7 @@ This monorepo has three parts:
 | PUT    | `/api/company/stores/{id}/products` | Replace them with a CSV file        |
 | GET    | `/api/company/stores/{id}/products/file` | Download them as a CSV file    |
 | POST   | `/api/company/stores/{id}/products/copy` | Copy them from another store, without stock |
-| POST   | `/api/company/stores/{id}/api-key` | Create the key for uploads from a program, shown once |
+| POST   | `/api/company/stores/{id}/api-key` | Create the key for uploads from a program, shown once, `?replace=true` if it has one |
 | DELETE | `/api/company/stores/{id}/api-key` | Stop the key                         |
 | PUT    | `/api/store/products`         | Replace the products of the store that has the key |
 | GET    | `/api/admin/product-categories/disputes` | Products voted in different categories, admins |
@@ -157,7 +157,8 @@ Whiskas pui 1,4kg;Hrană pentru pisici;
 ### Uploads from a program
 
 The company admin creates a key for a store. The key is shown once, only its SHA-256 hash
-is stored, and a new key replaces the old one. The program sends the same CSV file:
+is stored. A store has one key: a new one replaces it only with `?replace=true`, otherwise
+the answer is 409. The program sends the same CSV file:
 
 ```
 curl -T produse.csv -H "Content-Type: text/csv" -H "X-Api-Key: bb_..." \

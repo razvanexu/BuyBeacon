@@ -467,7 +467,7 @@ class StoreConcurrencyIntegrationTest {
     void aSlowOlderUploadOfAProgramDoesNotReplaceANewerOne() throws Exception {
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        String key = apiKeyService.createKey(session, store.id()).key();
+        String key = apiKeyService.createKey(session, store.id(), true).key();
         InputStream slowFile = fileReadAfter("nume\nLapte vechi", () -> {
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
             storeProductService.replaceProducts(key, testId, file("nume\nLapte nou"));
@@ -490,7 +490,7 @@ class StoreConcurrencyIntegrationTest {
 
         for (var change : changes.entrySet()) {
             storeAdminService.changeStatus(admin.getId(), store.id(), StoreStatus.ACTIVE, null, currentVersion(session));
-            String key = apiKeyService.createKey(session, store.id()).key();
+            String key = apiKeyService.createKey(session, store.id(), true).key();
             assertRefused(change.getKey(), () -> storeProductService.replaceProducts(
                     key, testId, fileReadAfter("nume\nLapte", change.getValue())));
         }
@@ -501,11 +501,11 @@ class StoreConcurrencyIntegrationTest {
     void anUploadWaitingWhileTheKeyIsReplacedIsRefused() throws Exception {
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        String key = apiKeyService.createKey(session, store.id()).key();
+        String key = apiKeyService.createKey(session, store.id(), true).key();
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<?> upload = transactionTemplate.execute(status -> {
-                apiKeyService.createKey(session, store.id());
+                apiKeyService.createKey(session, store.id(), true);
                 Future<?> started = executor.submit(
                         () -> storeProductService.replaceProducts(key, testId, file("nume\nLapte")));
                 assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
@@ -521,7 +521,7 @@ class StoreConcurrencyIntegrationTest {
     void aSlowUploadOfAProgramDoesNotHoldADatabaseConnection() throws Exception {
         CompanySession session = session(createAccount("prima"));
         StoreDto store = storeService.addStore(session, storeRequest(null));
-        String key = apiKeyService.createKey(session, store.id()).key();
+        String key = apiKeyService.createKey(session, store.id(), true).key();
         AtomicInteger connections = new AtomicInteger(-1);
 
         storeProductService.replaceProducts(key, testId, fileReadAfter("nume\nLapte",

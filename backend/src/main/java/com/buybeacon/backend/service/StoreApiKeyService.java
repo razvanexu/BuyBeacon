@@ -33,24 +33,28 @@ public class StoreApiKeyService {
     }
 
     @Transactional
-    public StoreApiKeyDto createKey(CompanySession session, long storeId) {
+    public StoreApiKeyDto createKey(CompanySession session, long storeId, boolean replace) {
+        lockCompanyOf(session, storeId);
+        if (!replace && storeRepository.existsByIdAndApiKeyHashIsNotNull(storeId)) {
+            throw new ApiException(ErrorCode.API_KEY_EXISTS);
+        }
         String key = KEY_PREFIX + SecretTokens.create();
         Instant createdAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        saveKey(session, storeId, hash(key), createdAt);
+        storeRepository.saveApiKey(storeId, hash(key), createdAt);
         return new StoreApiKeyDto(key, createdAt);
     }
 
     @Transactional
     public void deleteKey(CompanySession session, long storeId) {
-        saveKey(session, storeId, null, null);
+        lockCompanyOf(session, storeId);
+        storeRepository.saveApiKey(storeId, null, null);
     }
 
-    private void saveKey(CompanySession session, long storeId, String keyHash, Instant createdAt) {
+    private void lockCompanyOf(CompanySession session, long storeId) {
         long companyId = companyAccess.lockAsAdmin(session).getId();
         if (!storeRepository.existsByIdAndCompanyId(storeId, companyId)) {
             throw new ApiException(ErrorCode.STORE_NOT_FOUND);
         }
-        storeRepository.saveApiKey(storeId, keyHash, createdAt);
     }
 
     long findStoreId(String key, String clientIp) {

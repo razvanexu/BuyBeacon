@@ -37,6 +37,8 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     boolean existsByIdAndManagerId(long id, long managerId);
 
+    boolean existsByIdAndApiKeyHashIsNotNull(long id);
+
     @Query("""
             SELECT new com.buybeacon.backend.model.ProductsVersion(s.locationVersion, s.productsUploadedAt)
             FROM Store s WHERE s.id = :id AND s.company.id = :companyId""")

@@ -56,6 +56,7 @@ public enum ErrorCode {
     STORE_ALREADY_ADDED(HttpStatus.CONFLICT, "The company already has a store with this shop ID."),
     STORE_CHANGED(HttpStatus.CONFLICT, "The store changed meanwhile. Check it again."),
     NEWER_PRODUCTS_UPLOADED(HttpStatus.CONFLICT, "Other products were saved for this store meanwhile."),
+    API_KEY_EXISTS(HttpStatus.CONFLICT, "The store already has an API key. Use replace=true to replace it."),
     STORE_DISABLED(HttpStatus.CONFLICT, "An admin disabled this store, so its company cannot delete it."),
     STORE_ALREADY_CLAIMED(HttpStatus.CONFLICT, "This map shop already belongs to a store of another company."),
     CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT, "Admins cannot change their own role or status."),

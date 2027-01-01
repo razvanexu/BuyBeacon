@@ -135,7 +135,7 @@ class StoreApiKeyIntegrationTest {
     @Test
     void aNewKeyReplacesTheOldOneUntilItIsStopped() throws Exception {
         String old = createKey(first, store);
-        String current = createKey(first, store);
+        String current = createKey(first, store, "?replace=true");
 
         uploadIsRefused(old, 401, "INVALID_API_KEY");
         upload(current, FILE).andExpect(status().isOk());
@@ -147,6 +147,21 @@ class StoreApiKeyIntegrationTest {
         send(HttpMethod.GET, "/api/company/stores", token(first))
                 .andExpect(jsonPath("$[0].apiKeyCreatedAt").isEmpty());
         products(store).andExpect(jsonPath("$.products.length()").value(2));
+    }
+
+    @Test
+    void aKeyInUseIsReplacedOnlyWhenAsked() throws Exception {
+        String key = createKey(first, store);
+
+        for (String query : List.of("", "?replace=false")) {
+            send(HttpMethod.POST, keyPath(store) + query, token(first)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("API_KEY_EXISTS"))
+                    .andExpect(jsonPath("$.key").doesNotExist());
+        }
+        upload(key, FILE).andExpect(status().isOk());
+
+        send(HttpMethod.DELETE, keyPath(store), token(first)).andExpect(status().isNoContent());
+        upload(createKey(first, store), FILE).andExpect(status().isOk());
     }
 
     @Test
@@ -289,7 +304,11 @@ class StoreApiKeyIntegrationTest {
     }
 
     private String createKey(CompanyDto company, StoreDto target) throws Exception {
-        return JsonPath.read(send(HttpMethod.POST, keyPath(target), token(company))
+        return createKey(company, target, "");
+    }
+
+    private String createKey(CompanyDto company, StoreDto target, String query) throws Exception {
+        return JsonPath.read(send(HttpMethod.POST, keyPath(target) + query, token(company))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.createdAt").isNotEmpty())
                 .andReturn().getResponse().getContentAsString(), "$.key");

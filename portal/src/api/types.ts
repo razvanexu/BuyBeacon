@@ -44,8 +44,14 @@ export interface Store {
   productsOutdated: boolean
   hasProducts: boolean
   productsUploadedAt: string | null
+  apiKeyCreatedAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface StoreApiKey {
+  key: string
+  createdAt: string
 }
 
 export type ProductAvailability = 'IN_STOCK' | 'OLD_STOCK' | 'SOLD_HERE'

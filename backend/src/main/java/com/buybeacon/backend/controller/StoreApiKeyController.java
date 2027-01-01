@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,12 +29,16 @@ public class StoreApiKeyController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create the key of a store",
-            description = "The key is returned only now. An older key of the store stops working.")
+            description = "The key is returned only now. A store that has a key gets a new one only with "
+                    + "replace=true, and the old one stops working.")
     @ApiResponse(responseCode = "201", description = "Key created")
     @ApiResponse(responseCode = "403", description = "Only the company admin can do this")
     @ApiResponse(responseCode = "404", description = "The company has no such store")
-    public StoreApiKeyDto createKey(@PathVariable long storeId, JwtAuthenticationToken authentication) {
-        return apiKeyService.createKey(CompanySessions.from(authentication), storeId);
+    @ApiResponse(responseCode = "409", description = "The store already has a key")
+    public StoreApiKeyDto createKey(@PathVariable long storeId,
+                                    @RequestParam(defaultValue = "false") boolean replace,
+                                    JwtAuthenticationToken authentication) {
+        return apiKeyService.createKey(CompanySessions.from(authentication), storeId, replace);
     }
 
     @DeleteMapping
