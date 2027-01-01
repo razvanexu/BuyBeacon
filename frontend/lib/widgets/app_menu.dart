@@ -4,7 +4,7 @@ import 'package:buy_beacon/screens/settings_screen.dart';
 import 'package:buy_beacon/services/session_service.dart';
 import 'package:buy_beacon/utils/messages.dart';
 import 'package:buy_beacon/widgets/refresh_stock_button.dart';
-import 'package:buy_beacon/widgets/stop_app_button.dart';
+import 'package:buy_beacon/widgets/stop_app_dialog.dart';
 import 'package:buy_beacon/widgets/titled_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

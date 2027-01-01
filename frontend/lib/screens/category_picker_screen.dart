@@ -153,7 +153,7 @@ class _CategoryPickerScreenState extends State<CategoryPickerScreen> {
     final parentName = option.parentName;
     final style = CategoryStyle.fromCategoryId(option.id);
     return ChoiceTile(
-      leading: Icon(style.icon, color: style.notificationColor),
+      leading: Icon(style.icon, color: style.color),
       title: option.name,
       subtitle: parentName == null ? null : Text('în $parentName'),
       isSelected: option.id == widget.selectedCategoryId,

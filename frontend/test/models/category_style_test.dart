@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:buy_beacon/models/category_style.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 void main() {
   group('CategoryStyle', () {
@@ -35,13 +34,6 @@ void main() {
         shapes.add(RegExp('pathData="([^"]+)"').firstMatch(icon)!.group(1)!);
       }
       expect(shapes, hasLength(CategoryStyle.values.length));
-    });
-
-    test('category colours never reuse the distance colours', () {
-      final hues = CategoryStyle.values.map((style) => style.markerHue);
-
-      expect(hues, isNot(contains(BitmapDescriptor.hueYellow)));
-      expect(hues, isNot(contains(BitmapDescriptor.hueRed)));
     });
   });
 }

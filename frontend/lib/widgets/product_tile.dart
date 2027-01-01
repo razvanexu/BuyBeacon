@@ -44,7 +44,7 @@ class ProductTile extends StatelessWidget {
             )
           : needsCategory
           ? const Icon(Icons.help_outline)
-          : Icon(category.icon, color: category.notificationColor),
+          : Icon(category.icon, color: category.color),
       subtitle: _subtitle(context),
       trailing: isSelecting
           ? null

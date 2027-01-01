@@ -1,10 +1,6 @@
-import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/stock_state.dart';
 
 String chosenShopTitle(String shopName) => '$shopName · ales de tine';
-
-String stockAtShop(ShopLocation shop, List<String> products) =>
-    stockText({for (final product in products) product: shop.availability[product]});
 
 String stockText(Map<String, StockState?> products) {
   if (products.length == 1) {

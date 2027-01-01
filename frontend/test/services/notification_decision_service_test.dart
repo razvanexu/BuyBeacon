@@ -260,7 +260,7 @@ void main() {
       ),
       title: title ?? shop,
       body: body ?? 'Posibil: $products',
-      color: style.notificationColor,
+      color: style.color,
       icon: style.notificationIcon,
       silent: silent,
       payload: shop,

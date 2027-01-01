@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 class ChoiceTile extends StatelessWidget {
   final String title;
+  final int? titleMaxLines;
   final Widget? leading;
   final Widget? subtitle;
   final Widget? trailing;
@@ -12,6 +13,7 @@ class ChoiceTile extends StatelessWidget {
   const ChoiceTile({
     super.key,
     required this.title,
+    this.titleMaxLines,
     this.leading,
     this.subtitle,
     this.trailing,
@@ -31,7 +33,11 @@ class ChoiceTile extends StatelessWidget {
           horizontalTitleGap: 12,
           minLeadingWidth: 24,
           leading: leading,
-          title: Text(title),
+          title: Text(
+            title,
+            maxLines: titleMaxLines,
+            overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
+          ),
           subtitle: subtitle,
           trailing: trailing,
           selected: isSelected,

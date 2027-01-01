@@ -329,7 +329,7 @@ class NotificationDecisionService {
       id: notificationIdFor(reminder.key),
       title: reminder.isChosen ? chosenShopTitle(reminder.shopName) : reminder.shopName,
       body: stockText({for (final product in reminder.products) product.name: product.stock}),
-      color: reminder.style.notificationColor,
+      color: reminder.style.color,
       icon: reminder.style.notificationIcon,
       silent: silent,
       payload: reminder.shopName,

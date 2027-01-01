@@ -1,4 +1,3 @@
-import 'package:buy_beacon/models/shop_location.dart';
 import 'package:buy_beacon/models/stock_state.dart';
 import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/stock_texts.dart';
@@ -10,25 +9,6 @@ void main() {
   const soldHere = StockState.soldHere;
   const notSold = StockState.notSold;
 
-  ShopLocation shop(
-    String name,
-    Map<String, StockState?> stock, {
-    double latitude = 44.4518,
-    List<String> target = const [],
-    List<String> chain = const [],
-    String chainId = 'lidl',
-  }) => ShopLocation(
-    shopId: 'osm:node:$name',
-    name: name,
-    latitude: latitude,
-    longitude: 26.07,
-    products: stock.keys.toList(),
-    targetProducts: target,
-    chainProducts: chain,
-    chainId: chain.isEmpty ? null : chainId,
-    availability: {for (final MapEntry(:key, :value) in stock.entries) key: ?value},
-  );
-
   group('at a shop', () {
     test('one product is a short sentence', () {
       for (final (state, text) in [
@@ -38,29 +18,25 @@ void main() {
         (notSold, 'Lapte nu se vinde aici'),
         (null, 'Posibil: lapte'),
       ]) {
-        final corner = shop('Colț', {'lapte': state});
-        expect(stockAtShop(corner, corner.products), text);
+        expect(stockText({'lapte': state}), text);
       }
-      final phones = shop('Colț', {'iPhone 15': inStock});
-      expect(stockAtShop(phones, phones.products), 'iPhone 15 în stoc');
+      expect(stockText({'iPhone 15': inStock}), 'iPhone 15 în stoc');
     });
 
     test('several products are grouped, with the stock first', () {
-      final corner = shop('Colț', {
-        'mere': null,
-        'paine': soldHere,
-        'lapte': inStock,
-        'cuie': notSold,
-        'unt': oldStock,
-        'oua': inStock,
-      });
-
       expect(
-        stockAtShop(corner, corner.products),
+        stockText({
+          'mere': null,
+          'paine': soldHere,
+          'lapte': inStock,
+          'cuie': notSold,
+          'unt': oldStock,
+          'oua': inStock,
+        }),
         'În stoc: lapte, oua. Stoc vechi: unt. Vândute aici: paine. Posibil: mere. '
         'Nu se vând aici: cuie',
       );
-      expect(stockAtShop(corner, ['lapte', 'oua']), 'În stoc: lapte, oua');
+      expect(stockText({'lapte': inStock, 'oua': inStock}), 'În stoc: lapte, oua');
     });
   });
 

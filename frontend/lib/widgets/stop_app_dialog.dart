@@ -45,16 +45,3 @@ Future<void> confirmAndStopApp(BuildContext context) async {
   await orchestrator.shutdown();
   await SystemNavigator.pop();
 }
-
-class StopAppButton extends StatelessWidget {
-  const StopAppButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      icon: const Icon(Icons.power_settings_new),
-      tooltip: 'Oprește BuyBeacon',
-      onPressed: () => confirmAndStopApp(context),
-    );
-  }
-}
