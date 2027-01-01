@@ -17,7 +17,7 @@ String errorMessage(Object error) {
       'Fără cont poți avea cel mult ${productCount(maxProducts)}. '
           'Conectează-te ca să adaugi mai multe.',
     ProductAddedWithoutStoreException(:final cause) =>
-      'Produsul a fost adăugat la „Oriunde”, nu la magazinul ales. ${errorMessage(cause)}',
+      'Produsul a fost adăugat la „Orice magazin”, nu la magazinul ales. ${errorMessage(cause)}',
     ProductsPartlyMovedException(:final moved, :final total, :final cause) =>
       'Mutate: $moved din $total. ${errorMessage(cause)}',
     LocationUnavailableException() => 'Nu știm încă unde ești. Încearcă din nou.',

@@ -11,6 +11,7 @@ abstract final class AppColors {
 
   static const lime = Color(0xFFB7F000);
   static const limeSoft = Color(0xFFEAF9C2);
+  static const blueSoft = Color(0xFFEAF0F8);
   static const amberSoft = Color(0xFFFFF0D0);
   static const red = Color(0xFFA52A25);
   static const redSoft = Color(0xFFFBE9E7);

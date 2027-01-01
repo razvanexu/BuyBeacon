@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/services/auth_api_service.dart';
 import 'package:buy_beacon/services/session_service.dart';
-import 'package:buy_beacon/widgets/account_button.dart';
+import 'package:buy_beacon/widgets/app_menu.dart';
 import 'package:buy_beacon/widgets/session_expired_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -51,7 +51,7 @@ void main() {
         value: session,
         child: MaterialApp(
           home: Scaffold(
-            appBar: AppBar(actions: const [AccountButton()]),
+            appBar: AppBar(actions: const [AppMenu()]),
             body: const Column(children: [SessionExpiredBanner(), Text('Lista')]),
           ),
         ),
@@ -65,20 +65,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openAccount(WidgetTester tester) async {
+    await tap(tester, find.byTooltip('Meniu'));
+    await tap(tester, find.text(session.isLoggedIn ? 'Contul meu' : 'Conectare'));
+  }
+
   Finder button(String label) => find.widgetWithText(FilledButton, label);
 
   Finder field(String label) => find.widgetWithText(TextFormField, label);
 
   Future<void> openRegister(WidgetTester tester) async {
     await openHome(tester);
-    await tap(tester, find.byType(AccountButton));
+    await openAccount(tester);
     await tap(tester, find.text('Creează cont'));
   }
 
   Future<void> openChangePassword(WidgetTester tester) async {
     await session.login(email, password);
     await openHome(tester);
-    await tap(tester, find.byType(AccountButton));
+    await openAccount(tester);
     await tap(tester, find.text('Schimbă parola'));
   }
 
@@ -101,7 +106,7 @@ void main() {
   group('login', () {
     Future<void> openAndFill(WidgetTester tester) async {
       await openHome(tester);
-      await tap(tester, find.byType(AccountButton));
+      await openAccount(tester);
       await tester.enterText(field('Email'), email);
       await tester.enterText(field('Parola'), password);
     }
@@ -113,7 +118,7 @@ void main() {
       verify(mockAuthApiService.login(email, password)).called(1);
       expect(find.text('Lista'), findsOneWidget);
       expect(find.text('Te-ai conectat.'), findsOneWidget);
-      expect(find.byTooltip('Contul meu'), findsOneWidget);
+      expect(session.isLoggedIn, isTrue);
     });
 
     testWidgets('keeps the form and shows the reason when it fails', (tester) async {
@@ -159,7 +164,7 @@ void main() {
 
     testWidgets('empty fields are not sent', (tester) async {
       await openHome(tester);
-      await tap(tester, find.byType(AccountButton));
+      await openAccount(tester);
       await tap(tester, button('Conectează-te'));
 
       expect(find.text('Scrie adresa de email.'), findsOneWidget);
@@ -169,7 +174,7 @@ void main() {
 
     testWidgets('can be skipped', (tester) async {
       await openHome(tester);
-      await tap(tester, find.byType(AccountButton));
+      await openAccount(tester);
       await tap(tester, find.text('Continuă fără cont'));
 
       expect(find.text('Lista'), findsOneWidget);
@@ -349,13 +354,12 @@ void main() {
     testWidgets('shows the email and logs out', (tester) async {
       await session.login(email, password);
       await openHome(tester);
-      await tap(tester, find.byType(AccountButton));
+      await openAccount(tester);
       expect(find.text(email), findsOneWidget);
 
       await tap(tester, find.text('Deconectare'));
 
       expect(find.text('Te-ai deconectat.'), findsOneWidget);
-      expect(find.byTooltip('Conectare'), findsOneWidget);
       expect(session.isLoggedIn, isFalse);
     });
 

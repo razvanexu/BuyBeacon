@@ -393,6 +393,11 @@ class MockLocationService extends _i1.Mock implements _i15.LocationService {
           as bool);
 
   @override
+  bool get isTracking =>
+      (super.noSuchMethod(Invocation.getter(#isTracking), returnValue: false)
+          as bool);
+
+  @override
   bool get hasListeners =>
       (super.noSuchMethod(Invocation.getter(#hasListeners), returnValue: false)
           as bool);

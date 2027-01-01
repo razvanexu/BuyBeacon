@@ -8,8 +8,12 @@ import 'package:buy_beacon/repositories/shop_search_repository.dart';
 import 'package:buy_beacon/screens/shop_search_map.dart';
 import 'package:buy_beacon/services/api_exception.dart';
 import 'package:buy_beacon/utils/error_messages.dart';
+import 'package:buy_beacon/utils/location_utils.dart';
 import 'package:buy_beacon/utils/product_count.dart';
 import 'package:buy_beacon/utils/store_groups.dart';
+import 'package:buy_beacon/widgets/choice_tile.dart';
+import 'package:buy_beacon/widgets/screen_title.dart';
+import 'package:buy_beacon/widgets/section_title.dart';
 import 'package:diacritic/diacritic.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -115,7 +119,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
   Widget build(BuildContext context) {
     final results = _results;
     return Scaffold(
-      appBar: AppBar(title: Text(_title())),
+      appBar: AppBar(title: ScreenTitle('Alege magazinul', subtitle: _subtitle())),
       body: SafeArea(
         child: Column(
           children: [
@@ -139,39 +143,35 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: [
-                  DropdownButton<bool>(
-                    value: _inCity,
-                    items: const [
-                      DropdownMenuItem(value: false, child: Text('În apropiere · 10 km')),
-                      DropdownMenuItem(value: true, child: Text('Oraș și împrejurimi')),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _inCity = value!;
-                      _reset();
-                    }),
-                  ),
-                  if (_inCity) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _city,
-                        maxLength: 80,
-                        textInputAction: TextInputAction.search,
-                        decoration: const InputDecoration(
-                          hintText: 'Numele orașului',
-                          counterText: '',
-                        ),
-                        onChanged: (_) => setState(_reset),
-                        onSubmitted: (_) => _search(),
-                      ),
-                    ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('În apropiere · 10 km')),
+                    ButtonSegment(value: true, label: Text('Oraș și împrejurimi')),
                   ],
-                ],
+                  selected: {_inCity},
+                  onSelectionChanged: (selected) => setState(() {
+                    _inCity = selected.single;
+                    _reset();
+                  }),
+                ),
               ),
             ),
+            if (_inCity)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: TextField(
+                  controller: _city,
+                  maxLength: 80,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(labelText: 'Numele orașului', counterText: ''),
+                  onChanged: (_) => setState(_reset),
+                  onSubmitted: (_) => _search(),
+                ),
+              ),
             if (_searching || (_isLoadingShops && results == null)) const LinearProgressIndicator(),
             if (_message != null) Padding(padding: const EdgeInsets.all(8), child: Text(_message!)),
             Expanded(
@@ -195,6 +195,7 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
   Widget _suggestions() {
     final query = _searchKey(_name.text);
     final listed = _listedStores.where((s) => _searchKey(s.label).contains(query));
+    final others = listed.where((store) => !_isCurrent(store)).toList();
     final shops = [
       for (final (:shop, :distance) in _shops)
         if (_searchKey(shop.name).contains(query))
@@ -204,29 +205,19 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
     ];
     return ListView(
       children: [
-        if (query.isNotEmpty)
-          ListTile(
-            leading: const Icon(Icons.travel_explore),
-            title: Text('Caută „${_name.text.trim()}” pe hartă'),
-            subtitle: Text(
-              _inCity
-                  ? 'Din centru până la cel mai îndepărtat punct al graniței'
-                  : '10 km în jurul tău',
-            ),
-            onTap: _searching ? null : () => _search(),
-          ),
+        if (query.isNotEmpty) _buildSearchButton(),
         if (query.isEmpty && widget.products.isNotEmpty)
           _buildOption(
             const StoreChoice.anywhere(),
-            title: 'Orice magazin',
             subtitle: 'Te anunțăm lângă cel mai apropiat magazin potrivit',
           ),
         if (!_inCity) ...[
-          for (final store in listed)
-            _buildOption(
-              store,
-              subtitle: _isCurrent(store) ? 'Magazinul ales acum' : 'Din lista ta',
-            ),
+          for (final store in listed.where(_isCurrent))
+            _buildOption(store, subtitle: 'Magazinul ales acum'),
+          if (others.isNotEmpty) ...[
+            const SectionTitle('Din lista ta'),
+            for (final store in others) _buildOption(store),
+          ],
           if (_shopsError case final error?)
             _buildError(error, _loadShops)
           else if (!_isLoadingShops &&
@@ -235,9 +226,8 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
               widget.products.length == 1)
             const ListTile(title: Text('Caută un magazin după nume pentru a-l vedea pe hartă.')),
           if (shops.isNotEmpty) ...[
-            _buildHeader('Magazine apropiate'),
-            for (final (:store, :distance) in shops)
-              _buildOption(store, subtitle: _distance(distance)),
+            const SectionTitle('Magazine apropiate'),
+            for (final (:store, :distance) in shops) _buildOption(store, distance: distance),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(_sources(), style: Theme.of(context).textTheme.bodySmall),
@@ -245,6 +235,34 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
           ],
         ],
       ],
+    );
+  }
+
+  Widget _buildSearchButton() {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          FilledButton(
+            onPressed: _searching ? null : () => _search(),
+            child: Text(
+              'Caută „${_name.text.trim()}” pe hartă',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Text(
+            _inCity
+                ? 'Din centru până la cel mai îndepărtat punct al graniței'
+                : '10 km în jurul tău',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
     );
   }
 
@@ -271,22 +289,14 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
     }
   }
 
-  String _title() {
+  String? _subtitle() {
     final products = widget.products;
-    if (products.isEmpty) return 'Alege magazinul';
-    if (products.length == 1) return 'Magazin pentru ${products.single.name}';
-    return 'Magazin pentru ${productCount(products.length)}';
+    if (products.isEmpty) return null;
+    return products.length == 1 ? products.single.name : productCount(products.length);
   }
 
   bool _isCurrent(StoreChoice store) =>
       _currentChoices.length == 1 && _currentChoices.single == store;
-
-  Widget _buildHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 4.0),
-      child: Text(title, style: Theme.of(context).textTheme.titleSmall),
-    );
-  }
 
   Widget _buildError(Object error, VoidCallback retry) {
     return ListTile(
@@ -296,13 +306,19 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
     );
   }
 
-  Widget _buildOption(StoreChoice store, {String? title, String? subtitle}) {
+  Widget _buildOption(StoreChoice store, {String? subtitle, double? distance}) {
     final isCurrent = _isCurrent(store);
-    return ListTile(
+    return ChoiceTile(
       leading: Icon(isCurrent ? Icons.radio_button_checked : Icons.radio_button_off),
-      title: Text(title ?? store.label),
+      title: store.label,
       subtitle: subtitle == null ? null : Text(subtitle),
-      selected: isCurrent,
+      trailing: distance == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(shortDistance(distance), style: Theme.of(context).textTheme.bodyMedium),
+            ),
+      isSelected: isCurrent,
       onTap: () => Navigator.pop<StoreChoice>(context, isCurrent ? null : store),
     );
   }
@@ -319,9 +335,5 @@ class _TargetShopScreenState extends State<TargetShopScreen> {
       if (_shops.any((nearby) => nearby.shop.isCompany)) 'firme',
     ];
     return 'Date magazine: ${sources.join(', ')}';
-  }
-
-  String _distance(double meters) {
-    return 'La ${(meters / 1000).toStringAsFixed(2).replaceAll('.', ',')} km';
   }
 }

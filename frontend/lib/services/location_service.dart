@@ -36,6 +36,8 @@ class LocationService extends ChangeNotifier {
 
   bool get needsPowerManagerPrompt => _needsPowerManagerPrompt;
 
+  bool get isTracking => _starter.isStarted;
+
   AppLocation _toAppLocation(tl.Location location) => AppLocation(
     latitude: location.coords.latitude,
     longitude: location.coords.longitude,
@@ -59,6 +61,7 @@ class LocationService extends ChangeNotifier {
     // (CannotPostForegroundServiceNotificationException), not just log an
     // error.
     await _starter.start();
+    notifyListeners();
 
     if (await tl.Tracelet.getLocationAuthorization() == tl.AuthorizationStatus.whenInUse) {
       _requestPermission();
@@ -68,6 +71,7 @@ class LocationService extends ChangeNotifier {
   Future<void> startIfPermitted() async {
     try {
       await _starter.retry();
+      notifyListeners();
     } catch (e) {
       log('[LocationService] Could not check the permission: $e', name: 'LocationService', error: e);
       DebugFileLogger().log('LocationService.startIfPermitted failed: $e');

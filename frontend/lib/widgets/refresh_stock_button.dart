@@ -6,8 +6,18 @@ import 'package:buy_beacon/utils/messages.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-const String stockNotRefreshedMessage =
-    'Stocul nu a putut fi actualizat. Verifică internetul.';
+const String stockNotRefreshedMessage = 'Stocul nu a putut fi actualizat. Verifică internetul.';
+
+Future<void> refreshStock(BuildContext context) async {
+  final refreshed = await context.read<ShoppingOrchestrator>().refreshStock();
+  final message = switch (refreshed) {
+    StockRefresh.done => 'Stoc actualizat.',
+    StockRefresh.failed => stockNotRefreshedMessage,
+    StockRefresh.noLocation => errorMessage(const LocationUnavailableException()),
+    StockRefresh.skipped => null,
+  };
+  if (message != null && context.mounted) showMessage(context, message);
+}
 
 class RefreshStockButton extends StatefulWidget {
   const RefreshStockButton({super.key});
@@ -21,16 +31,8 @@ class _RefreshStockButtonState extends State<RefreshStockButton> {
 
   Future<void> _refresh() async {
     setState(() => _refreshing = true);
-    final refreshed = await context.read<ShoppingOrchestrator>().refreshStock();
-    if (!mounted) return;
-    setState(() => _refreshing = false);
-    final message = switch (refreshed) {
-      StockRefresh.done => 'Stoc actualizat.',
-      StockRefresh.failed => stockNotRefreshedMessage,
-      StockRefresh.noLocation => errorMessage(const LocationUnavailableException()),
-      StockRefresh.skipped => null,
-    };
-    if (message != null) showMessage(context, message);
+    await refreshStock(context);
+    if (mounted) setState(() => _refreshing = false);
   }
 
   @override

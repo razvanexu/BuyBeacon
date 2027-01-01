@@ -132,6 +132,36 @@ abstract final class AppTheme {
         titleTextStyle: text.titleLarge,
         contentTextStyle: text.bodyMedium!.copyWith(color: AppColors.muted),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.surface,
+        elevation: 8,
+        position: PopupMenuPosition.under,
+        shape: const RoundedRectangleBorder(borderRadius: _cardRadius),
+        labelTextStyle: WidgetStatePropertyAll(text.labelLarge!.copyWith(color: AppColors.ink)),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? AppColors.lime : AppColors.surface,
+        ),
+        checkColor: const WidgetStatePropertyAll(AppColors.ink),
+        side: const WidgetStateBorderSide.fromMap({
+          WidgetState.selected: BorderSide(color: AppColors.ink),
+          WidgetState.any: BorderSide(color: AppColors.border),
+        }),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ? AppColors.limeSoft : AppColors.surface,
+          ),
+          foregroundColor: const WidgetStatePropertyAll(AppColors.ink),
+          side: const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
+          minimumSize: const WidgetStatePropertyAll(_buttonSize),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+          shape: const WidgetStatePropertyAll(_buttonShape),
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.ink,
